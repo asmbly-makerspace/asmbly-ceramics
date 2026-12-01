@@ -50,7 +50,7 @@ issue → plan → branch → commits → checks → pull request → PR check �
    ([decision 0009](docs/decisions/0009-the-upload-script-is-tested-with-nodes-own-test-runner.md)).
 
    After a change to a template in `infra/`, also
-   `uvx cfn-lint==1.57.1 infra/*.yaml`; after a change to `infra/app.yaml`, also
+   `uvx cfn-lint==1.61.0 infra/*.yaml`; after a change to `infra/app.yaml`, also
    `sam validate --lint -t infra/app.yaml && sam build -t infra/app.yaml` (the
    [SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html),
    no AWS credentials needed). After a dependency change, regenerate

@@ -97,7 +97,7 @@ uv sync
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
 uv run pytest --cov
-uvx cfn-lint==1.57.1 infra/*.yaml   # after a template change
+uvx cfn-lint==1.61.0 infra/*.yaml   # after a template change
 sam validate --lint -t infra/app.yaml && sam build -t infra/app.yaml   # after an app template change
 uv export --frozen --no-dev --no-emit-project -o src/requirements.txt  # after a dependency change
 ```
