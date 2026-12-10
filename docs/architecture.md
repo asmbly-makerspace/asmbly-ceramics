@@ -29,7 +29,9 @@ and the emails share are in `brand.py`. `infra/bootstrap.yaml` is the bootstrap 
 [its runbook](runbooks/aws-bootstrap.md). `infra/app.yaml` is the app's SAM template
 for one environment (the records table, the private photo bucket, the form and the console behind an
 HTTP API, the mailer on the table's stream, the daily close, the alarms, among them one on the
-mailer's send volume); a merge to `main` deploys it to
+mailer's send volume); the form's function has 25 reserved executions, is invoked through a
+`live` alias with SnapStart on in prod only, and the form's app answers the site's icons and
+serves static files with long cache headers; a merge to `main` deploys it to
 stage and then prod (`.github/workflows/deploy.yml`, [the operations runbook](runbooks/operations.md)).
 The deployed functions start from `entry/` (`run.sh` for the form and the console through the Lambda
 Web Adapter, `mailer.py` for the stream, `close.py` for the daily schedule), read their environment once in
@@ -198,3 +200,8 @@ A later choice that changes one of these needs a new decision record.
 setting, and a limit per recipient address, with an alarm on the mailer's send volume;
 both are built, planned in
 [harden-outgoing-email](../.implementation_plans/harden-outgoing-email/README.md).
+[Decision 0010](decisions/0010-the-form-starts-from-a-snapstart-snapshot.md)
+(proposed) adds to the hosting: the HTTP API invokes the form's function through a
+`live` alias in both environments, and in prod the function starts from a Lambda
+SnapStart snapshot, so a phone's first load doesn't wait for Python to start; planned in
+[form-503s-cold-starts](../.implementation_plans/form-503s-cold-starts/README.md).

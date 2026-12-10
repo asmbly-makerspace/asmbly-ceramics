@@ -1,0 +1,281 @@
+{
+  "plan_name": "form-503s-cold-starts",
+  "run": "form-503s-cold-starts",
+  "issue": 64,
+  "feature_branch": "feat/form-503s-cold-starts",
+  "worktree": ".claude/worktrees/offshore-form-503s-cold-starts",
+  "status": "complete",
+  "stage": "done",
+  "selected_phases": "all",
+  "environment": {
+    "uv": "ready",
+    "jq": true,
+    "github": "gh",
+    "sam": true,
+    "aws_read": true
+  },
+  "plan_sha": "a4999b20e57033b84ce53001f2739151877f9fa1",
+  "phases": [
+    {
+      "id": "phase-1-concurrency-icons-caching-and-access-log",
+      "number": "1",
+      "title": "Form concurrency, icons, caching and the access log",
+      "domain": [
+        "web",
+        "infra",
+        "docs"
+      ],
+      "depends_on": [],
+      "status": "done",
+      "base_sha": "a4999b20e57033b84ce53001f2739151877f9fa1",
+      "squashed_sha": "8bc3a1d6d3966747ab5fda04ae7b2e730d00c66c",
+      "review_rounds": 1,
+      "cold_review": "skipped (whole-branch only)",
+      "split_from": null,
+      "parked_branch": null,
+      "closes": [],
+      "refs": [
+        64
+      ],
+      "admin_actions": [
+        "after deploy: smoke icons ok, concurrency 25, new log fields; then set phase 1 [x]"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "phase-2-deploy-rights-for-versions-and-aliases",
+      "number": "2",
+      "title": "Deploy rights for Lambda versions and aliases",
+      "domain": [
+        "infra"
+      ],
+      "depends_on": [],
+      "status": "done",
+      "base_sha": "8bc3a1d6d3966747ab5fda04ae7b2e730d00c66c",
+      "squashed_sha": "f3cd122c106548a9d5fc87611f34c633c83eaaec",
+      "review_rounds": 1,
+      "cold_review": "skipped (whole-branch only)",
+      "split_from": null,
+      "parked_branch": null,
+      "closes": [],
+      "refs": [
+        64
+      ],
+      "admin_actions": [
+        "Claude, with the maintainer, before merge: apply the bootstrap change set (only ChangeOwnPolicy Modify)"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "phase-3-snapstart-for-the-form",
+      "number": "3",
+      "title": "SnapStart for the form",
+      "domain": [
+        "app",
+        "web",
+        "infra",
+        "ci",
+        "docs"
+      ],
+      "depends_on": [
+        "1",
+        "2"
+      ],
+      "status": "done",
+      "base_sha": "f3cd122c106548a9d5fc87611f34c633c83eaaec",
+      "squashed_sha": "28e6a46c1d0470b7bf8f5b77463e8cb0ec945132",
+      "review_rounds": 1,
+      "cold_review": "skipped (whole-branch only)",
+      "split_from": null,
+      "parked_branch": null,
+      "closes": [
+        64
+      ],
+      "refs": [],
+      "admin_actions": [
+        "Claude, before merge: apply phase 2 bootstrap update"
+      ],
+      "notes": ""
+    }
+  ],
+  "gate": {
+    "base_sha": "28e6a46c1d0470b7bf8f5b77463e8cb0ec945132",
+    "result": "clean",
+    "squashed_sha": null,
+    "test_count": 3954,
+    "coverage": "99.35%",
+    "steps_skipped": []
+  },
+  "final_review": {
+    "base_sha": "28e6a46c1d0470b7bf8f5b77463e8cb0ec945132",
+    "result": "fixed",
+    "squashed_sha": "a676ca6f6a0a2057fd36e3ef917daa13e1ee978b"
+  },
+  "docs": {
+    "base_sha": "a676ca6f6a0a2057fd36e3ef917daa13e1ee978b",
+    "squashed_sha": "90a57159265d0ca6d4ba628aad1eda252ccd024c"
+  },
+  "qa": {
+    "base_sha": null,
+    "squashed_sha": "90a57159265d0ca6d4ba628aad1eda252ccd024c",
+    "closes": [
+      64
+    ],
+    "refs": []
+  },
+  "pr": {
+    "number": 65,
+    "result": "green",
+    "rounds": []
+  },
+  "events": [
+    {
+      "ts": "2026-12-09T22:35:14Z",
+      "type": "run_start"
+    },
+    {
+      "ts": "2026-12-10T01:20:29Z",
+      "type": "agent_retry",
+      "reason": "computer slept"
+    },
+    {
+      "ts": "2026-12-10T01:20:29Z",
+      "type": "decision",
+      "topic": "issue",
+      "choice": "#64"
+    },
+    {
+      "ts": "2026-12-10T01:20:29Z",
+      "type": "decision",
+      "topic": "cold start",
+      "choice": "SnapStart for the form in both envs, decision 0010 proposed",
+      "reason": "about $16 a month"
+    },
+    {
+      "ts": "2026-12-10T01:20:29Z",
+      "type": "decision",
+      "topic": "bootstrap",
+      "choice": "apply before the merge",
+      "reason": "PublishVersion rights"
+    },
+    {
+      "ts": "2026-12-10T01:20:29Z",
+      "type": "planned"
+    },
+    {
+      "ts": "2026-12-10T01:43:59Z",
+      "type": "decision",
+      "topic": "pull requests",
+      "choice": "one PR for phases 1-3, phase 3 its own commit",
+      "reason": "offshore opens one PR to main; a phase-3 merge without the bootstrap fails safe on stage; the briefing offers applying the bootstrap from the PR head or splitting phase 3"
+    },
+    {
+      "ts": "2026-12-10T01:43:59Z",
+      "type": "phase_start",
+      "phase": "1"
+    },
+    {
+      "ts": "2026-12-10T02:00:41Z",
+      "type": "decision",
+      "topic": "snapstart scope",
+      "choice": "prod only; stage keeps version+alias without SnapStart",
+      "reason": "maintainer instruction"
+    },
+    {
+      "ts": "2026-12-10T02:00:41Z",
+      "type": "decision",
+      "topic": "bootstrap update",
+      "choice": "Claude applies it after the run ends, from the reviewed branch, before merge",
+      "reason": "maintainer instruction; no by-hand step for him"
+    },
+    {
+      "ts": "2026-12-10T02:01:26Z",
+      "type": "decision",
+      "topic": "review depth",
+      "choice": "one review round per phase; no per-phase cold reviews; cold review-lead and privacy-guardian on the whole branch",
+      "reason": "maintainer instruction, to save time"
+    },
+    {
+      "ts": "2026-12-10T12:48:33Z",
+      "type": "phase_done",
+      "phase": "1"
+    },
+    {
+      "ts": "2026-12-10T12:48:33Z",
+      "type": "squash",
+      "unit": "phase 1",
+      "sha": "8bc3a1d6d3966747ab5fda04ae7b2e730d00c66c"
+    },
+    {
+      "ts": "2026-12-10T12:48:33Z",
+      "type": "phase_start",
+      "phase": "2"
+    },
+    {
+      "ts": "2026-12-10T15:25:22Z",
+      "type": "phase_done",
+      "phase": "2"
+    },
+    {
+      "ts": "2026-12-10T15:25:22Z",
+      "type": "squash",
+      "unit": "phase 2",
+      "sha": "f3cd122c106548a9d5fc87611f34c633c83eaaec"
+    },
+    {
+      "ts": "2026-12-10T15:25:22Z",
+      "type": "phase_start",
+      "phase": "3"
+    },
+    {
+      "ts": "2026-12-10T16:02:19Z",
+      "type": "phase_done",
+      "phase": "3"
+    },
+    {
+      "ts": "2026-12-10T16:02:19Z",
+      "type": "squash",
+      "unit": "phase 3",
+      "sha": "28e6a46c1d0470b7bf8f5b77463e8cb0ec945132"
+    },
+    {
+      "ts": "2026-12-10T16:12:09Z",
+      "type": "gate_result",
+      "result": "clean",
+      "note": "one unidentified test failed once, then passed on two full reruns (flaky)"
+    },
+    {
+      "ts": "2026-12-10T16:30:41Z",
+      "type": "final_review",
+      "review_lead": "APPROVED, 0 BLOCK, 4 WARN",
+      "privacy": "CLEAR, 0 BLOCK, 0 WARN",
+      "fixed": 6
+    },
+    {
+      "ts": "2026-12-10T16:30:41Z",
+      "type": "decision",
+      "topic": "key events",
+      "choice": "one key minimum in Secrets; hash_key_missing/unusable events"
+    },
+    {
+      "ts": "2026-12-10T16:30:41Z",
+      "type": "squash",
+      "unit": "final review",
+      "sha": "a676ca6f6a0a2057fd36e3ef917daa13e1ee978b"
+    },
+    {
+      "ts": "2026-12-10T16:33:21Z",
+      "type": "qa_written",
+      "steps": 20
+    },
+    {
+      "ts": "2026-12-10T16:38:03Z",
+      "type": "pr_opened",
+      "number": 65
+    },
+    {
+      "ts": "2026-12-10T16:38:03Z",
+      "type": "complete"
+    }
+  ]
+}

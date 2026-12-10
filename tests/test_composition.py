@@ -10,6 +10,7 @@ from typing import Any
 import boto3
 import pytest
 from botocore.stub import Stubber
+from starlette.testclient import TestClient
 
 from asmbly_ceramics.adapters.aws.clients import (
     CLIENT_CONFIG,
@@ -20,7 +21,9 @@ from asmbly_ceramics.adapters.aws.clients import (
     MailerClients,
 )
 from asmbly_ceramics.adapters.aws.photos import S3PhotoStore
+from asmbly_ceramics.adapters.aws.secrets import SsmSecrets
 from asmbly_ceramics.composition import build_form_services, build_mailer
+from asmbly_ceramics.ports.errors import SecretsUnavailable
 from asmbly_ceramics.settings import Settings
 from asmbly_ceramics.use_cases.emails import SendPendingEmail
 from asmbly_ceramics.use_cases.firing_log import FiringLog
@@ -33,7 +36,8 @@ from asmbly_ceramics.use_cases.notes import (
     SearchNotes,
     WriteNote,
 )
-from asmbly_ceramics.web.app import WebServices
+from asmbly_ceramics.web.app import WebServices, create_app
+from asmbly_ceramics.web.security import RECEIVED_COOKIE
 from tests.test_settings import ENVIRONMENT
 
 KEY = base64.b64encode(bytes(range(32))).decode()  # a made-up value, built in code
@@ -51,18 +55,6 @@ def fake_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def form_clients() -> Iterator[tuple[FormClients, Stubber]]:
-    region = SETTINGS.region
-    clients = FormClients(
-        boto3.client("dynamodb", region_name=region, config=CLIENT_CONFIG),
-        boto3.client("s3", region_name=region, config=CLIENT_CONFIG),
-        boto3.client("ssm", region_name=region, config=CLIENT_CONFIG),
-    )
-    with Stubber(clients.ssm) as ssm:
-        yield clients, ssm
-
-
-@pytest.fixture
 def console_clients() -> Iterator[tuple[ConsoleClients, Stubber]]:
     region = SETTINGS.region
     clients = ConsoleClients(
@@ -75,22 +67,62 @@ def console_clients() -> Iterator[tuple[ConsoleClients, Stubber]]:
         yield clients, ssm
 
 
-def test_form_services_build_on_stubbed_clients(form_clients: tuple[FormClients, Stubber]) -> None:
-    clients, ssm = form_clients
+@pytest.fixture
+def stubbed_form_clients() -> Iterator[tuple[FormClients, Stubber, Stubber, Stubber]]:
+    """The form's three clients, each stubbed: a call without a response added fails."""
+    region = SETTINGS.region
+    clients = FormClients(
+        boto3.client("dynamodb", region_name=region, config=CLIENT_CONFIG),
+        boto3.client("s3", region_name=region, config=CLIENT_CONFIG),
+        boto3.client("ssm", region_name=region, config=CLIENT_CONFIG),
+    )
+    with Stubber(clients.dynamodb) as dynamodb, Stubber(clients.s3) as s3, Stubber(clients.ssm) as ssm:
+        yield clients, dynamodb, s3, ssm
+
+
+def test_the_form_starts_without_calling_aws(
+    stubbed_form_clients: tuple[FormClients, Stubber, Stubber, Stubber],
+) -> None:
+    """A SnapStart snapshot of the form's start holds no key and nothing read from AWS
+    (decision 0010): building the form calls no AWS API."""
+    clients, *stubbers = stubbed_form_clients
+    services, web_settings = build_form_services(SETTINGS, clients)
+    # The snapshot is taken after the adapter's readiness check on /health: it reads
+    # nothing either.
+    with TestClient(create_app(services, web_settings), base_url=SETTINGS.site_url) as client:
+        assert client.get("/health").status_code == 200
+    for stubber in stubbers:
+        stubber.assert_no_pending_responses()
+    assert isinstance(services, WebServices)
+    assert isinstance(services.keys, SsmSecrets)
+    assert web_settings.site_url == SETTINGS.site_url
+    assert web_settings.version == SETTINGS.version
+    # The S3 client presigns to the host the form's CSP allows.
+    slot = S3PhotoStore(clients.s3, SETTINGS.photo_bucket).upload_slots(1, datetime.now(UTC))[0]
+    assert slot.post.url.startswith(web_settings.photo_upload_origin)
+
+
+def test_the_form_reads_its_cookie_key_when_a_request_needs_it(
+    stubbed_form_clients: tuple[FormClients, Stubber, Stubber, Stubber],
+) -> None:
+    clients, _, _, ssm = stubbed_form_clients
     ssm.add_response(
         "get_parameter",
         {"Parameter": {"Value": KEY}},
         {"Name": "/asmbly-ceramics/stage/form-key", "WithDecryption": True},
     )
     services, web_settings = build_form_services(SETTINGS, clients)
-    ssm.assert_no_pending_responses()
-    assert isinstance(services, WebServices)
-    assert len(web_settings.cookie_key) == 32
-    assert web_settings.site_url == SETTINGS.site_url
-    assert web_settings.version == SETTINGS.version
-    # The S3 client presigns to the host the form's CSP allows.
-    slot = S3PhotoStore(clients.s3, SETTINGS.photo_bucket).upload_slots(1, datetime.now(UTC))[0]
-    assert slot.post.url.startswith(web_settings.photo_upload_origin)
+    with TestClient(create_app(services, web_settings), base_url=SETTINGS.site_url) as client:
+        # No cookie: back to the form before any read.
+        assert client.get("/drop-off/received", follow_redirects=False).status_code == 303
+        with pytest.raises(AssertionError):  # the key's response is still unused
+            ssm.assert_no_pending_responses()
+        # A cookie (not a valid one): the key is read once to check it ...
+        client.cookies.set(RECEIVED_COOKIE, "a.b.c")
+        assert client.get("/drop-off/received", follow_redirects=False).status_code == 303
+        ssm.assert_no_pending_responses()
+        # ... and the next request within the cache reads nothing (a call would fail).
+        assert client.get("/drop-off/received", follow_redirects=False).status_code == 303
 
 
 def test_the_mailer_builds() -> None:
@@ -215,11 +247,30 @@ def test_console_services_build_on_stubbed_clients_reading_only_the_session_key(
     assert services.site_url == SETTINGS.site_url
     assert services.callback_url == SETTINGS.site_url + "/console/auth/callback"
     assert services.signed_out_url == SETTINGS.site_url + "/console/signed-out"
-    assert web_settings.cookie_key == bytes(range(32))  # the session key, read at start
+    # The session key was read at start (its stubbed response is used), so a missing key
+    # still fails the console's start; it isn't kept in WebSettings.
+    assert not hasattr(web_settings, "cookie_key")
     sign_in = services.staff_tokens.sign_in_url(
         state="s", code_challenge="c", redirect_uri=services.callback_url
     )
     assert sign_in.startswith(STAFF_ENVIRONMENT["STAFF_SIGN_IN_URL"] + "/oauth2/authorize?")
+
+
+def test_the_console_refuses_to_start_with_a_short_session_key(
+    console_clients: tuple[ConsoleClients, Stubber],
+) -> None:
+    from asmbly_ceramics.composition import build_console_services
+    from asmbly_ceramics.settings import StaffSignIn
+    from tests.test_settings import STAFF_ENVIRONMENT
+
+    clients, ssm = console_clients
+    ssm.add_response(
+        "get_parameter",
+        {"Parameter": {"Value": base64.b64encode(bytes(16)).decode()}},
+        {"Name": "/asmbly-ceramics/stage/session-key", "WithDecryption": True},
+    )
+    with pytest.raises(SecretsUnavailable, match="SecretTooShort"):
+        build_console_services(SETTINGS, StaffSignIn.from_environment(STAFF_ENVIRONMENT), clients)
 
 
 def test_the_console_refuses_to_start_without_its_staff_values(monkeypatch: pytest.MonkeyPatch) -> None:

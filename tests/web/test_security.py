@@ -3,6 +3,7 @@ signed cookies, the health check, and the 500 page."""
 
 import logging
 import re
+from dataclasses import fields
 from datetime import UTC, datetime, timedelta
 
 import httpx2
@@ -160,9 +161,8 @@ def test_settings_are_checked(world: World) -> None:
         "site_url": SITE,
         "photo_upload_origin": BUCKET_ORIGIN,
         "version": VERSION,
-        "cookie_key": COOKIE_KEY,
     }
-    WebSettings(**good)  # type: ignore[arg-type]  # a dict of mixed values, checked at run time
+    WebSettings(**good)
     for bad in (
         {"site_url": "testserver"},
         {"photo_upload_origin": "a b"},
@@ -170,22 +170,28 @@ def test_settings_are_checked(world: World) -> None:
         {"photo_upload_origin": "https:"},
         {"photo_upload_origin": "https://*.s3.us-east-2.amazonaws.com"},
         {"photo_upload_origin": BUCKET_ORIGIN + "/path"},
-        {"cookie_key": b"short"},
         {"version": ""},
         {"version": "x\n"},
     ):
-        with pytest.raises(ValueError, match=r"origin|CSP|key|version"):
-            WebSettings(**{**good, **bad})  # type: ignore[arg-type]  # a dict of mixed values, checked at run time
+        with pytest.raises(ValueError, match=r"origin|CSP|version"):
+            WebSettings(**{**good, **bad})
     assert origin_of("HTTPS://Ceramics.Example.org/path") == "https://ceramics.example.org"
     with pytest.raises(ValueError, match="status"):
         PageError(418)
-    assert "cookie_key" not in repr(WebSettings(**good))  # type: ignore[arg-type]  # a dict of mixed values, checked at run time
+
+
+def test_websettings_holds_no_key() -> None:
+    """The form reads its key per request, so a SnapStart snapshot holds none (decision 0010)."""
+    assert {f.name for f in fields(WebSettings)} == {"site_url", "photo_upload_origin", "version"}
+    with pytest.raises(TypeError):
+        WebSettings(site_url=SITE, photo_upload_origin=BUCKET_ORIGIN, version=VERSION, cookie_key=COOKIE_KEY)  # type: ignore[call-arg]  # the field is gone
+    assert repr(WebSettings(site_url=SITE, photo_upload_origin=BUCKET_ORIGIN, version=VERSION)) == (
+        f"WebSettings(site_url={SITE!r}, photo_upload_origin={BUCKET_ORIGIN!r}, version={VERSION!r})"
+    )
 
 
 def test_the_app_builds_more_than_once(world: World) -> None:
-    settings = WebSettings(
-        site_url=SITE, photo_upload_origin=BUCKET_ORIGIN, version=VERSION, cookie_key=COOKIE_KEY
-    )
+    settings = WebSettings(site_url=SITE, photo_upload_origin=BUCKET_ORIGIN, version=VERSION)
     for _ in range(2):
         with TestClient(create_app(services(world), settings), base_url=SITE) as client:
             assert client.get("/health").status_code == 200
@@ -196,9 +202,29 @@ def test_post_routes_answer_with_same_origin_headers(site: Site) -> None:
 
 
 def test_a_static_file_that_isnt_there_isnt_cached(site: Site) -> None:
-    missing = site.client.get("/static/nothing.css")
-    assert missing.status_code == 404
-    assert missing.headers["cache-control"] == "no-store"
+    for path in ("/static/nothing.css", f"/static/nothing.css?v={VERSION}"):
+        missing = site.client.get(path)
+        assert missing.status_code == 404
+        assert missing.headers["cache-control"] == "no-store"
+
+
+def test_a_versioned_static_file_is_cached_for_a_year(site: Site) -> None:
+    for path in ("/static/app.css", "/static/upload.js", "/static/branding/icon.svg"):
+        answer = site.client.get(f"{path}?v={VERSION}")
+        assert answer.status_code == 200
+        assert_secure(answer, cache="public, max-age=31536000, immutable")
+
+
+def test_an_unversioned_or_stale_static_file_is_cached_for_an_hour(site: Site) -> None:
+    for query in ("", "?v=old", f"?v={VERSION}&x=1", f"?x=1&v={VERSION}"):
+        answer = site.client.get(f"/static/app.css{query}")
+        assert answer.status_code == 200
+        assert_secure(answer, cache="public, max-age=3600")
+
+
+def test_pages_are_never_cached(site: Site) -> None:
+    for path in ("/", f"/?v={VERSION}", "/health", f"/health?v={VERSION}"):
+        assert_secure(site.client.get(path))
 
 
 def test_refusals_at_the_edge_are_logged_by_kind_only(site: Site, caplog: pytest.LogCaptureFixture) -> None:
@@ -215,6 +241,10 @@ def test_a_revalidated_static_file_keeps_its_cache_header(site: Site) -> None:
     again = site.client.get("/static/app.css", headers={"if-none-match": first.headers["etag"]})
     assert again.status_code == 304
     assert again.headers["cache-control"] == "public, max-age=3600"
+    versioned = f"/static/app.css?v={VERSION}"
+    again = site.client.get(versioned, headers={"if-none-match": first.headers["etag"]})
+    assert again.status_code == 304
+    assert again.headers["cache-control"] == "public, max-age=31536000, immutable"
 
 
 def test_the_csp_allows_the_host_the_photo_store_presigns_for() -> None:
@@ -229,7 +259,5 @@ def test_the_csp_allows_the_host_the_photo_store_presigns_for() -> None:
     [slot] = S3PhotoStore(a_client("s3", CLIENT_CONFIG), bucket).upload_slots(1, datetime.now(UTC))
     presigned_origin = origin_of(slot.post.url)
     assert presigned_origin == BUCKET_ORIGIN
-    settings = WebSettings(
-        site_url=SITE, photo_upload_origin=presigned_origin, version=VERSION, cookie_key=COOKIE_KEY
-    )
+    settings = WebSettings(site_url=SITE, photo_upload_origin=presigned_origin, version=VERSION)
     assert f"connect-src 'self' {presigned_origin};" in csp(settings.photo_upload_origin)

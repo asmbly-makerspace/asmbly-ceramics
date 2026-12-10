@@ -488,6 +488,12 @@ def test_changing_the_session_key_signs_everyone_out(console: Console) -> None:
     assert "max-age=0" in answer.headers["set-cookie"].lower()
 
 
+def test_a_session_key_made_short_after_start_is_refused_per_request(console: Console) -> None:
+    console.sign_in()
+    console.world.secrets.set(SecretName.SESSION_KEY, b"k" * 16)
+    assert console.get("/console").status_code == 503  # `Secrets` refuses it on every read
+
+
 def test_a_tampered_session_seal_is_no_session(console: Console) -> None:
     token = console.sign_in()
     console.client.cookies.set(SESSION_COOKIE, token + ".0000")

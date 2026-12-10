@@ -68,7 +68,8 @@ SECURITY.md             how to report a security problem
 docs/                   architecture, decisions, runbooks (docs/README.md is the index)
 infra/                  CloudFormation templates: bootstrap.yaml (deployed by hand) and
                         app.yaml (SAM, deployed by a merge; samconfig.toml at the root)
-scripts/                the deploy's smoke test, parameter list and compose check
+scripts/                the deploy's smoke test, parameter list and compose check, and
+                        make_icons.py (draws the site's icons)
 .implementation_plans/  how each story is built, written by /plan-tech
 .claude/                Claude Code's settings, skills and agents
 .github/                pull request template, code owners, Dependabot, the ruleset, CI

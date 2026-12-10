@@ -79,7 +79,9 @@ from asmbly_ceramics.web.console import ConsoleServices
 def build_form_services(
     settings: Settings | None = None, clients: FormClients | None = None
 ) -> tuple[WebServices, WebSettings]:
-    """The public form's use cases. Its role reads `hash-key` and `form-key` only."""
+    """The public form's use cases. Its role reads `hash-key` and `form-key` only, each
+    when a request first needs it. Building them calls no AWS API, so a SnapStart
+    snapshot of the form's start holds no key (decision 0010)."""
     settings = settings or Settings.from_environment()
     clients = clients or FormClients.build(settings.region)
     records = DynamoDbRecords(clients.dynamodb, settings.table_name)
@@ -105,12 +107,12 @@ def build_form_services(
         ),
         received_summary=ReceivedSummary(records, clock),
         clock=clock,
+        keys=keys,
     )
     web_settings = WebSettings(
         site_url=settings.site_url,
         photo_upload_origin=settings.photo_upload_origin,
         version=settings.version,
-        cookie_key=keys.get(SecretName.FORM_KEY),
     )
     return services, web_settings
 
@@ -141,7 +143,7 @@ def build_console_services(
     """The console's use cases (#3 to #7, #17 and #42). Its role reads `session-key` only. The only
     email it sends itself is the test email, to the signed-in staff member; every other
     email goes through the outbox. It refuses to start when a `STAFF_*` variable is
-    empty, or the session key can't be read."""
+    empty, or the session key can't be read or is shorter than 32 bytes."""
     settings = settings or Settings.from_environment()
     staff = staff or StaffSignIn.from_environment()
     clients = clients or ConsoleClients.build(settings.region)
@@ -201,11 +203,14 @@ def build_console_services(
         record_new_elements=RecordNewElements(records, clock, studio),
         weekly_counts=WeeklyCounts(records, clock, studio),
     )
+    # Read once here only so a missing or unusable key (short included: `Secrets`
+    # refuses it) fails the console's start (it has no SnapStart); its routes read the
+    # key per request (`common.session_key`), through the same check.
+    keys.get(SecretName.SESSION_KEY)
     web_settings = WebSettings(
         site_url=settings.site_url,
         photo_upload_origin=settings.photo_upload_origin,
         version=settings.version,
-        cookie_key=keys.get(SecretName.SESSION_KEY),
     )
     return services, web_settings
 

@@ -53,7 +53,8 @@ class SecretsUnavailable(Unavailable):
 
 
 class SecretMissing(PortError):
-    """`Secrets`: the parameter doesn't exist, a setup error found at start."""
+    """`Secrets`: the parameter doesn't exist, a setup error (found at the console's
+    start, and at the form's first request that needs the key)."""
 
     def __init__(self, name: str) -> None:
         self.name = error_code(name)  # a parameter's name; any other text is `unknown`

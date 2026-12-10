@@ -69,6 +69,11 @@ class LocalForwardedFor:
         await self.app(scope, receive, send)
 
 
+def local_version() -> str:
+    """`local-` and 8 random hex digits: a version of its own for each start."""
+    return "local-" + secrets.token_hex(4)
+
+
 def build(photos: LocalPhotoStore | None = None) -> ASGIApp:
     records = MemoryRecords()
     photos = photos or LocalPhotoStore()
@@ -76,6 +81,7 @@ def build(photos: LocalPhotoStore | None = None) -> ASGIApp:
     clock = SystemClock()
     keys = MemorySecrets()
     keys.set(SecretName.HASH_KEY, secrets.token_bytes(32))
+    keys.set(SecretName.FORM_KEY, secrets.token_bytes(32))
     hasher = KeyHasher(keys)
     # A role address at asmbly.org, not a person's, and nothing is sent locally; built in
     # code only so the repository's address check doesn't flag the line.
@@ -88,10 +94,11 @@ def build(photos: LocalPhotoStore | None = None) -> ASGIApp:
         ),
         received_summary=ReceivedSummary(records, clock),
         clock=clock,
+        keys=keys,
     )
-    settings = WebSettings(
-        site_url=SITE_URL, photo_upload_origin=SITE_URL, version="local", cookie_key=secrets.token_bytes(32)
-    )
+    # A new version each start, so a browser never keeps an edited static file from an
+    # earlier start as immutable (`?v=` is this version).
+    settings = WebSettings(site_url=SITE_URL, photo_upload_origin=SITE_URL, version=local_version())
     web = create_app(services, settings)
 
     async def local_upload(request: Request) -> Response:

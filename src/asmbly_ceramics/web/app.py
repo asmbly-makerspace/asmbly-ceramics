@@ -8,14 +8,17 @@ request under its deadline. The tests and `local.py` build them on the in-memory
 """
 
 import os
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 
 from jinja2 import Environment, PackageLoader, StrictUndefined
 from starlette.applications import Starlette
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.requests import Request
+from starlette.responses import FileResponse
 from starlette.routing import BaseRoute, Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
@@ -25,6 +28,7 @@ from asmbly_ceramics import deadline
 from asmbly_ceramics.domain import limits
 from asmbly_ceramics.ports.clock import Clock
 from asmbly_ceramics.ports.errors import Unavailable
+from asmbly_ceramics.ports.secrets import Secrets
 from asmbly_ceramics.use_cases.received import ReceivedSummary
 from asmbly_ceramics.use_cases.studio import ViewStudioChoices
 from asmbly_ceramics.use_cases.submit import SubmitDropOff
@@ -32,13 +36,29 @@ from asmbly_ceramics.use_cases.uploads import RequestUploadSlots
 from asmbly_ceramics.web import errors, public
 from asmbly_ceramics.web.console import ConsoleServices, console_routes
 from asmbly_ceramics.web.console.common import Answer, answer
-from asmbly_ceramics.web.security import CACHE_STATIC, csp, origin_of, security_headers
+from asmbly_ceramics.web.security import (
+    CACHE_ICON,
+    CACHE_STATIC,
+    CACHE_STATIC_VERSIONED,
+    csp,
+    origin_of,
+    security_headers,
+)
 
-COOKIE_KEY_MIN_BYTES = 32
 APP_ROLES = ("form", "console")
 STATIC = Path(__file__).parent / "static"
 CONSOLE_PREFIX = "/console"
 STATIC_PATHS = ("/static/", CONSOLE_PREFIX + "/static/")  # the form's, the console's
+BRANDING = STATIC / "branding"  # drawn by scripts/make_icons.py
+# The root paths browsers ask for on their own (iOS asks for both touch icons when a
+# page links none): the form's app answers them, since the API sends root paths there.
+ICON_FILES: Mapping[str, tuple[str, str]] = MappingProxyType(
+    {
+        "/favicon.ico": ("favicon.ico", "image/x-icon"),
+        "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+        "/apple-touch-icon-precomposed.png": ("apple-touch-icon.png", "image/png"),
+    }
+)
 _CSP = b"content-security-policy"
 
 
@@ -47,9 +67,8 @@ class WebSettings:
     site_url: str  # "https://ceramics.asmbly.org"; its scheme and host are the only allowed Origin
     photo_upload_origin: str  # "https://<bucket>.s3.us-east-2.amazonaws.com", for connect-src
     version: str  # shown by /health and on static URLs
-    # Signs __Host-received: SecretName.FORM_KEY on the form's app (phase 7). The console's
-    # app sets the session key here, which it reads at start so a missing key fails then.
-    cookie_key: bytes = field(repr=False)
+    # No key: the form reads `form-key` per request through `WebServices.keys`, so a
+    # SnapStart snapshot holds none (decision 0010).
 
     def __post_init__(self) -> None:
         origin_of(self.site_url)  # ValueError when it has no scheme and host
@@ -59,8 +78,6 @@ class WebSettings:
             or "*" in self.photo_upload_origin
         ):
             raise ValueError("the photo upload origin is one scheme and host, no wildcard")
-        if len(self.cookie_key) < COOKIE_KEY_MIN_BYTES:
-            raise ValueError("the cookie key is too short")
         if not self.version or not self.version.isprintable() or len(self.version) > 64:
             raise ValueError("a version is a short printable string")
 
@@ -72,6 +89,9 @@ class WebServices:
     submit_drop_off: SubmitDropOff
     received_summary: ReceivedSummary  # the ID page's summary, no contact details
     clock: Clock  # the __Host-received cookie's expiry
+    # FORM_KEY signs __Host-received: read per request (cached 5 minutes), never at
+    # start, so a SnapStart snapshot holds no key (decision 0010).
+    keys: Secrets
 
 
 class SecurityHeaders:
@@ -80,10 +100,16 @@ class SecurityHeaders:
     this middleware so that page carries the headers too (Starlette's own `Exception`
     handler runs outside every middleware). A response that sets its own
     `Content-Security-Policy` keeps it: only the console's rejection preview does, with
-    `csp(..., email_preview=True)`."""
+    `csp(..., email_preview=True)`.
 
-    def __init__(self, app: ASGIApp, *, policy: str) -> None:
+    A 200 or 304 under `STATIC_PATHS` is cached: for a year when its query string is
+    exactly `v=<version>` (this deploy's), for an hour otherwise, so a stale `?v=` never
+    pins new content under an old address. A root icon (`ICON_FILES`) is cached for a
+    week. Everything else, a static 404 included, is `no-store`."""
+
+    def __init__(self, app: ASGIApp, *, policy: str, version: str) -> None:
         self.app = app
+        self.versioned = f"v={version}".encode()
         self.headers = [
             (name.lower().encode(), value.encode()) for name, value in security_headers(policy).items()
         ]
@@ -92,19 +118,19 @@ class SecurityHeaders:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        static = scope["path"].startswith(STATIC_PATHS)
+        cache = self.cache_for(scope)
         started = False
 
         async def send_with_headers(message: Message) -> None:
             nonlocal started
             if message["type"] == "http.response.start":
                 started = True
-                cached = static and message["status"] in (200, 304)
+                cached = cache if message["status"] in (200, 304) else None
                 own = {name for name, _ in message.get("headers", []) if name == _CSP}
                 names = {name for name, _ in self.headers} - own
                 kept = [(name, value) for name, value in message.get("headers", []) if name not in names]
                 added = [
-                    (name, CACHE_STATIC.encode() if cached and name == b"cache-control" else value)
+                    (name, cached if cached is not None and name == b"cache-control" else value)
                     for name, value in self.headers
                     if name not in own
                 ]
@@ -118,6 +144,16 @@ class SecurityHeaders:
                 raise
             response = await errors.crashed(Request(scope, receive), exc)
             await response(scope, receive, send_with_headers)
+
+    def cache_for(self, scope: Scope) -> bytes | None:
+        """The `Cache-Control` value a 200 or 304 at this path gets, or `None` for `no-store`."""
+        path = scope["path"]
+        if path.startswith(STATIC_PATHS):
+            versioned = scope.get("query_string", b"") == self.versioned
+            return (CACHE_STATIC_VERSIONED if versioned else CACHE_STATIC).encode()
+        if path in ICON_FILES:
+            return CACHE_ICON.encode()
+        return None
 
 
 class RequestDeadline:
@@ -134,6 +170,12 @@ class RequestDeadline:
             return
         with deadline.request_deadline(self.seconds):
             await self.app(scope, receive, send)
+
+
+async def icon(request: Request) -> FileResponse:
+    """One of `ICON_FILES`: a file from `BRANDING`. It reads only the request's path."""
+    name, media_type = ICON_FILES[request.scope["path"]]
+    return FileResponse(BRANDING / name, media_type=media_type)
 
 
 def templates_for(settings: WebSettings) -> Jinja2Templates:
@@ -165,6 +207,7 @@ def create_app(
             Route("/drop-off/uploads", public.upload_slots, methods=["POST"]),
             Route("/drop-off", public.submit, methods=["POST"]),
             Route("/drop-off/received", public.received, methods=["GET"]),
+            *(Route(path, icon, methods=["GET"]) for path in ICON_FILES),
         ]
     if console is not None:
         routes += console_routes()
@@ -178,7 +221,9 @@ def create_app(
     ]
     app = Starlette(
         routes=routes,
-        middleware=[Middleware(SecurityHeaders, policy=csp(settings.photo_upload_origin))],
+        middleware=[
+            Middleware(SecurityHeaders, policy=csp(settings.photo_upload_origin), version=settings.version)
+        ],
         exception_handlers={
             Answer: answer,
             errors.PageError: errors.page_error,

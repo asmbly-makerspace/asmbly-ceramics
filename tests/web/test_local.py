@@ -4,7 +4,7 @@ import re
 
 from starlette.testclient import TestClient
 
-from asmbly_ceramics.web.local import SITE_URL, LocalPhotoStore, build
+from asmbly_ceramics.web.local import SITE_URL, LocalPhotoStore, build, local_version
 from tests.domain.builders import TEST_EMAIL, TEST_NAME, TEST_PHONE
 from tests.web.conftest import PHOTO
 
@@ -61,3 +61,14 @@ def test_local_uploads_refuse_what_s3_would() -> None:
         assert response.status_code == 403
         no_file = client.post("/local-uploads/" + unknown, data={"Content-Type": "image/jpeg"})
         assert no_file.status_code == 400
+
+
+def test_each_local_start_has_its_own_static_version() -> None:
+    assert re.fullmatch(r"local-[0-9a-f]{8}", local_version())
+    versions = []
+    for _ in range(2):
+        with TestClient(build(), base_url=BASE) as client:
+            found = re.search(r"\?v=([^\"&]+)", client.get("/").text)
+            assert found is not None
+            versions.append(found.group(1))
+    assert versions[0] != versions[1]

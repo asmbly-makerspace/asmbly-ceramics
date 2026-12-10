@@ -188,13 +188,16 @@ Resources:
   # tags, so the execution role may change only that API's, by its ID. This stack adds
   # the integrations, routes and stage, in plain CloudFormation (decision 0003).
 
+  # The form is invoked through its `live` alias (decision 0010).
   FormIntegration:
     Type: AWS::ApiGatewayV2::Integration
+    # The alias's permission exists before the API is pointed at the alias.
+    DependsOn: FormInvokePermission
     Properties:
       ApiId:
         Fn::ImportValue: !Sub '${ProjectSlug}-${AppEnv}-api-id'
       IntegrationType: AWS_PROXY
-      IntegrationUri: !GetAtt FormFunction.Arn
+      IntegrationUri: !Ref FormFunction.Alias
       PayloadFormatVersion: '2.0'
 
   DefaultRoute:
@@ -242,7 +245,10 @@ Resources:
       RouteKey: GET /console/drop-offs/{id}/photos/{proxy+}
       Target: !Sub 'integrations/${ConsoleIntegration}'
 
-  # Access logs hold no source address, user agent or query string.
+  # Access logs hold no source address, user agent, query string, authorizer field or
+  # integration error text. `path` is `$context.path`, which excludes the query string;
+  # the app's paths hold drop-off, load and note IDs and photo numbers at most, never a
+  # person's details. `lambdaStatus` is Lambda's own answer: 429 is a throttle (#64).
   HttpApiStage:
     Type: AWS::ApiGatewayV2::Stage
     DependsOn: [ConsoleRoute, ConsoleProxyRoute, ConsolePhotosRoute]
@@ -266,7 +272,7 @@ Resources:
           ThrottlingRateLimit: 30
       AccessLogSettings:
         DestinationArn: !GetAtt HttpApiLogGroup.Arn
-        Format: '{"requestId":"$context.requestId","routeKey":"$context.routeKey","status":"$context.status","responseLength":"$context.responseLength","integrationLatency":"$context.integrationLatency"}'
+        Format: '{"requestId":"$context.requestId","requestTime":"$context.requestTimeEpoch","httpMethod":"$context.httpMethod","path":"$context.path","routeKey":"$context.routeKey","status":"$context.status","lambdaStatus":"$context.integrationStatus","responseLength":"$context.responseLength","integrationLatency":"$context.integrationLatency","responseLatency":"$context.responseLatency"}'
       Tags:
         Project: !Ref ProjectSlug
         Component: App
@@ -278,7 +284,7 @@ Resources:
     Type: AWS::Lambda::Permission
     Properties:
       Action: lambda:InvokeFunction
-      FunctionName: !Ref FormFunction
+      FunctionName: !Ref FormFunction.Alias
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub
         - 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${ApiId}/*'
@@ -315,7 +321,21 @@ Resources:
       Handler: asmbly_ceramics/entry/run.sh
       MemorySize: 2048 # Pillow decodes up to six 10 MB photos on submit
       Timeout: 29
-      ReservedConcurrentExecutions: 5
+      # One request per environment behind the Web Adapter: a phone's first load asks
+      # for the page, its stylesheet, its script and its icons at once, so a cold form
+      # needs several environments together (#64: 5 throttled into 503s).
+      ReservedConcurrentExecutions: 25
+      # Decision 0010: each deploy publishes a version and the API invokes the `live`
+      # alias, in both environments. In prod only, Lambda snapshots the version's start
+      # and a cold request restores the snapshot; stage runs the same version and alias
+      # without SnapStart's cost. Only the live version is kept (old ones are deleted in
+      # the update's cleanup, so their snapshots stop being charged). Reserved
+      # concurrency covers every version. The deploy stamps the package with its commit,
+      # so every deploy publishes.
+      AutoPublishAlias: live
+      VersionDeletionPolicy: Delete
+      SnapStart:
+        ApplyOn: !If [IsProd, PublishedVersions, None]
       Layers: [!Ref WebAdapterLayerArn]
       Environment:
         Variables:

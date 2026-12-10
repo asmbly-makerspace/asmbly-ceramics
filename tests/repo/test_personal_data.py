@@ -29,7 +29,19 @@ PHONE = re.compile(r"(?<![\w.])(?:\+?1[ .-]?)?\(?[2-9]\d{2}\)?[ .-]\d{3}[ .-]\d{
 # An AWS account ID is twelve digits. Nothing here needs one: a deploy will take it
 # from the GitHub environment, not from a file.
 ACCOUNT_ID = re.compile(r"(?<![\w.])\d{12}(?![\w.])")
-IMAGES = ("*.jpg", "*.jpeg", "*.png", "*.gif", "*.webp", "*.heic", "*.heif", "*.tif", "*.tiff", "*.bmp")
+IMAGES = (
+    "*.jpg",
+    "*.jpeg",
+    "*.png",
+    "*.gif",
+    "*.webp",
+    "*.heic",
+    "*.heif",
+    "*.tif",
+    "*.tiff",
+    "*.bmp",
+    "*.ico",
+)
 # Where the app's own artwork (the Asmbly logo) may live, once it has some.
 ARTWORK = "branding"
 

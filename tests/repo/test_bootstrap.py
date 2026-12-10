@@ -6,6 +6,7 @@ and the most a function can ever do. These tests pin those properties so that a 
 edit can't widen them unnoticed. They read the file only; none calls AWS.
 """
 
+import fnmatch
 import json
 import re
 from collections.abc import Iterator
@@ -301,7 +302,9 @@ def test_every_create_statement_requires_the_project_request_tag() -> None:
                 "CreateEventSourceMappings",
                 "CreateStageFunctionRoles",
                 "CreateProdFunctionRoles",
-                "ChangeOwn",  # PutMetricAlarm also updates an alarm
+                # PutMetricAlarm also updates an alarm; CreateAlias is checked against its
+                # function's tag (an alias takes none)
+                "ChangeOwn",
                 "SchedulesByName",  # schedules take no tags
             }, sid
     # The app creates no API: the two are the bootstrap's (decision 0005).
@@ -825,6 +828,67 @@ def test_only_api_gateway_may_be_given_invoke_permission() -> None:
             "lambda:RemovePermission",
         }:
             assert sid == "InvokePermissionsForApiGatewayOnly", sid
+
+
+# SAM's AutoPublishAlias and VersionDeletionPolicy (decision 0010) make CloudFormation
+# publish, read, list and delete a function's versions and its alias.
+VERSION_AND_ALIAS_ACTIONS = {
+    "lambda:PublishVersion",
+    "lambda:ListVersionsByFunction",
+    "lambda:CreateAlias",
+    "lambda:UpdateAlias",
+    "lambda:DeleteAlias",
+    "lambda:GetAlias",
+    "lambda:ListAliases",
+    "lambda:GetProvisionedConcurrencyConfig",
+}
+
+
+def grants(statement: dict[str, Any], action: str) -> bool:
+    """Whether a statement's actions, wildcards included, cover an action (IAM ignores case)."""
+    return any(fnmatch.fnmatchcase(action.lower(), pattern.lower()) for pattern in actions(statement))
+
+
+def test_the_execution_role_may_publish_and_alias_its_own_functions_only() -> None:
+    change_own = EXEC["ChangeOwn"]
+    assert set(actions(change_own)) >= VERSION_AND_ALIAS_ACTIONS
+    assert change_own["Condition"] == {"StringEquals": {"aws:ResourceTag/Project": {"Ref": "ProjectSlug"}}}
+    functions = [r for r in resources(change_own) if ":lambda:" in r]
+    function_arn = "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:"
+    assert functions == [f"{function_arn}{SLUG}-*"]
+    for name in ("CloudFormationExecutionRole", *DEPLOY_ROLES, *BOUNDARIES):
+        for statement in allows(name):
+            if name == "CloudFormationExecutionRole" and statement.get("Sid") == "ChangeOwn":
+                continue
+            held = [action for action in VERSION_AND_ALIAS_ACTIONS if grants(statement, action)]
+            assert not held, (name, statement.get("Sid"), held)
+
+
+def test_the_execution_role_cannot_turn_on_provisioned_concurrency_or_other_scaling() -> None:
+    # Each is a standing cost or another feature the app doesn't use; CloudFormation's
+    # handlers call them only when a version or alias sets the property. Matched as IAM
+    # matches, so a wildcard (lambda:Put*) that would cover one fails too.
+    refused = (
+        "lambda:PutProvisionedConcurrencyConfig",
+        "lambda:DeleteProvisionedConcurrencyConfig",
+        "lambda:PutFunctionScalingConfig",
+        "lambda:PutRuntimeManagementConfig",
+        "codedeploy:CreateDeployment",
+        "codedeploy:StopDeployment",
+    )
+    for name in ("CloudFormationExecutionRole", *DEPLOY_ROLES, *BOUNDARIES):
+        for statement in allows(name):
+            held = [action for action in refused if grants(statement, action)]
+            assert not held, (name, statement.get("Sid"), held)
+            codedeploy = [action for action in actions(statement) if action.lower().startswith("codedeploy:")]
+            assert not codedeploy, (name, statement.get("Sid"))
+
+
+def test_grants_matches_wildcards_as_iam_does() -> None:
+    assert grants({"Action": "lambda:Put*"}, "lambda:PutProvisionedConcurrencyConfig")
+    assert grants({"Action": ["lambda:*"]}, "lambda:CreateAlias")
+    assert grants({"Action": "LAMBDA:createalias"}, "lambda:CreateAlias")
+    assert not grants({"Action": "lambda:Get*"}, "lambda:PutFunctionScalingConfig")
 
 
 def test_bucket_tagging_is_by_name_and_no_account_log_policy() -> None:

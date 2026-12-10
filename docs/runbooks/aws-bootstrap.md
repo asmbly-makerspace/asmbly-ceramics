@@ -12,10 +12,14 @@ pins what it allows.
 
 It is deployed **once, by hand**, by the maintainer, and only when the maintainer has
 asked for it in the conversation. An agent never runs a step of this runbook that
-changes anything. Every step below has **Do**, **Check**, **Who confirms** and
+changes anything, with one exception: [Later changes to the bootstrap stack](#later-changes-to-the-bootstrap-stack),
+which Claude may run when the maintainer has asked for that step in the conversation
+(CLAUDE.md allows a runbook step on his word). Every step below has **Do**, **Check**, **Who confirms** and
 **Undo**. Commands that only read are marked `# read only`; `# expect:` says what a
 good answer looks like. Nothing a command prints goes into a file, an issue, a pull
 request or a chat: the account ID, the role ARNs and the addresses stay on your screen.
+The one exception is a change set's `Action`, `LogicalResourceId` and `Replacement`
+table, which "Later changes" reports in its pull request.
 
 ## Before you start: the maintainer's questions
 
@@ -32,7 +36,7 @@ Before any step, in a shell signed in to Asmbly's AWS account with admin rights:
 
 ```bash
 export AWS_PROFILE=asmbly AWS_REGION=us-east-2
-cd <your clone of asmbly-ceramics, on an up-to-date main>
+cd <your clone of asmbly-ceramics, on an up-to-date main (or, for "Later changes", the reviewed head of a pull request)>
 ```
 
 ## 1. Read-only checks
@@ -327,7 +331,10 @@ done
 What each key is for, and what changing it does:
 
 - `form-key` (the public form's cookie; the form function only): changing it only
-  expires open ID pages. Safe at any time.
+  expires open ID pages. Every form instance uses the new key within 5 minutes (it is
+  read per request and cached for 5 minutes, never at start: decision 0010); until
+  then, an ID page opened right after a submit may go back to the form, so change it
+  at a quiet hour.
 - `session-key` (the console's sessions, sign-in state and CSRF tokens; the console
   only): changing it signs everyone out of the console at once. Safe at any time.
 - `hash-key` (the rate limit's and the submission tokens' keyed hashes): changing it
@@ -434,14 +441,46 @@ The deploy roles are first used for real by phase 7's first deploy.
 A change to `infra/bootstrap.yaml` is a reviewed pull request like any other; a merge
 deploys nothing. Changing the stack changes what the deploys may do (the roles) and
 what every function may do (the boundaries), so it gets the same four parts as the
-steps above. The maintainer runs it, only when he has asked for it.
+steps above. The maintainer runs it, or Claude does when the maintainer has asked for
+it in the conversation (an ordinary session with him, never an unattended `/offshore`
+run). Claude's shell calls keep no variable, `export` included, from one call to the
+next, so Claude runs the **Do** block below in **one** shell call, with
+`AWS_PROFILE=asmbly AWS_REGION=us-east-2` exported at its top.
 
-**Do**, from an up-to-date `main`: make a change set. No `--parameter-overrides`: every
+From a pull request's head, first:
+
+1. `git fetch origin`, bring the branch up to date with `main`, and check that
+   `git diff origin/main -- infra/bootstrap.yaml` shows only that pull request's change,
+   so the update can't undo a change that landed on `main` meanwhile.
+2. Check that the live stack is still `main`'s, so an earlier apply from another pull
+   request isn't silently undone: compare
+   `aws cloudformation get-template --stack-name asmbly-ceramics-bootstrap --template-stage Original --query TemplateBody --output text`
+   (read only) with `git show origin/main:infra/bootstrap.yaml`. Any difference: stop.
+3. Note `git rev-parse origin/main` as the **undo commit**, and the head's
+   `git rev-parse HEAD` as the commit applied.
+4. Show the maintainer the bootstrap diff and, before executing, the change set's table.
+5. After the apply, merge with `--match-head-commit` on the commit applied, or on a later
+   head whose `infra/bootstrap.yaml` is unchanged from it (a docs-only commit).
+
+Nothing with an ARN or the account ID goes into the pull request or the chat: of the
+change set, report only its `Action`, `LogicalResourceId` and `Replacement` table.
+`deploy --no-execute-changeset` prints the change set's ARN, so Claude sends its output to
+`/dev/null` and reads the change set's name with
+`aws cloudformation list-change-sets --stack-name asmbly-ceramics-bootstrap --query 'Summaries[].ChangeSetName' --output text`.
+
+**Do**, from an up-to-date `main`, or from a checkout of a pull request's reviewed head
+commit once its checks are green and before it merges (so the deploy that the merge
+starts already has the new rights): make a change set. "Reviewed" means a code owner's
+approving review, or, for the maintainer's own pull request (which has no second
+approver), his word in the conversation for that pull request. Never apply a fork pull
+request's head. The commit applied is the reviewed one, or a merge of `main` into it
+that leaves `infra/bootstrap.yaml` as reviewed. No `--parameter-overrides`: every
 parameter keeps its value (a new `ArtifactsBucketSuffix` would replace the artifacts
 bucket). Use the same `Environment` tag value as step 4.
 
 ```bash
-git rev-parse --short HEAD   # note the commit; the undo goes back to the one before it
+git rev-parse HEAD   # note the commit applied
+git rev-parse origin/main   # from a pull request's head: the undo commit (on main: HEAD~1 instead)
 export ENV_TAG=prod   # step 4's value: the stack's EnvironmentTag parameter
 BUCKET=$(aws cloudformation describe-stacks --stack-name asmbly-ceramics-bootstrap \
   --query "Stacks[0].Outputs[?OutputKey=='ArtifactsBucketName'].OutputValue" --output text)
@@ -496,12 +535,15 @@ Then run step 8 again (both boundaries). After a change to a deploy role or the
 execution role, the next deploy of stage (a merge, or the deploy workflow run by hand
 on `main`) must go green before prod's.
 
-**Who confirms:** the maintainer, who reads the change set before executing it.
+**Who confirms:** whoever runs it (the maintainer, or Claude at his request) reads the
+change set before executing it; Claude reports the change set and the check in the pull
+request.
 
 **Undo:** a failed update rolls back by itself (`UPDATE_ROLLBACK_COMPLETE`, the old
 template and rights). To undo an update that succeeded, revert the pull request, merge
-the revert, and run this section again from the new `main`. In an emergency, run the
-same `deploy` from a checkout of the commit noted above. Neither undoes a replaced
+the revert, and run this section again from the new `main`; if the pull request hasn't
+merged, run it from a checkout of the undo commit noted in **Do**. In an emergency, run
+the same `deploy` from a checkout of that undo commit. Neither undoes a replaced
 role's or bucket's new name: set step 5's secrets and variables again.
 
 Termination protection stays on; turn it off only for the undo in step 4.

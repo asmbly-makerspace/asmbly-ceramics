@@ -12,7 +12,6 @@ from asmbly_ceramics.domain.photos import is_slot_id
 from asmbly_ceramics.ports.errors import (
     PhotosUnavailable,
     RecordsUnavailable,
-    SecretMissing,
     SecretsUnavailable,
 )
 from asmbly_ceramics.ports.secrets import SecretName
@@ -126,8 +125,12 @@ def test_a_device_over_its_limit_doesnt_count_against_the_address(
             SecretsUnavailable,
             "ThrottlingException",
         ),
-        (lambda world: world.secrets.remove(SecretName.HASH_KEY), SecretMissing, "hash-key"),
-        (lambda world: world.secrets.set(SecretName.HASH_KEY, b"short"), ValueError, "hash-key is too short"),
+        (lambda world: world.secrets.remove(SecretName.HASH_KEY), SecretsUnavailable, "SecretMissing"),
+        (
+            lambda world: world.secrets.set(SecretName.HASH_KEY, b"short"),
+            SecretsUnavailable,
+            "SecretTooShort",
+        ),
     ],
 )
 def test_upload_slots_fail_closed_when_the_hash_key_cant_be_read(

@@ -1,5 +1,6 @@
 """Submit (#2): each field checked on the server, photos, repeats, the limits, the ID page."""
 
+import copy
 import html
 import logging
 import re
@@ -23,14 +24,16 @@ from asmbly_ceramics.domain.limits import (
 )
 from asmbly_ceramics.domain.photos import PhotoRefusal
 from asmbly_ceramics.domain.studio import CatalogList
-from asmbly_ceramics.ports.errors import IdsUnavailable, RecordsUnavailable
+from asmbly_ceramics.ports.errors import IdsUnavailable, RecordsUnavailable, SecretsUnavailable
 from asmbly_ceramics.ports.photos import PhotosAlreadyKept
 from asmbly_ceramics.ports.records import Conflict, Submission
+from asmbly_ceramics.ports.secrets import UNUSABLE_EMPTY, UNUSABLE_NOT_BASE64, UNUSABLE_TOO_SHORT, SecretName
 from asmbly_ceramics.use_cases.limits import RECEIVED_CAP_KEY
+from asmbly_ceramics.web.errors import TRY_AGAIN
 from asmbly_ceramics.web.fields import MESSAGES, PHOTO_MESSAGES, field_messages, message_for
-from asmbly_ceramics.web.security import RECEIVED_COOKIE, sign
+from asmbly_ceramics.web.security import RECEIVED_COOKIE, sign, verify
 from tests.domain.builders import TEST_EMAIL, TEST_NAME, TEST_PHONE, TEST_PHONE_DIGITS, an_address
-from tests.web.conftest import ADDRESS, COOKIE_KEY, PHOTO, SAME_ORIGIN, SITE, Site, set_cap
+from tests.web.conftest import ADDRESS, PHOTO, SAME_ORIGIN, SITE, Site, set_cap
 
 NAME = MESSAGES["name.required"]
 EMAIL = MESSAGES["email.invalid"]
@@ -48,6 +51,11 @@ def message_next_to(page: str, field: str) -> str:
     match = re.search(rf'id="{re.escape(field)}-error">([^<]*)<', page)
     assert match is not None, f"no message next to {field}"
     return html.unescape(match.group(1))
+
+
+def form_key(site: Site) -> bytes:
+    """The key the form signs `__Host-received` with, read per request (decision 0010)."""
+    return site.world.secrets.get(SecretName.FORM_KEY)
 
 
 def received_page(site: Site) -> str:
@@ -346,7 +354,7 @@ def test_a_tampered_or_expired_received_cookie_goes_back_to_the_form(site: Site,
     token_hash = real.split(".")[0]
     values = {
         "tampered": real[:-1] + ("0" if real[-1] != "0" else "1"),
-        "expired": sign(token_hash, site.world.clock.now() - timedelta(days=3650), COOKIE_KEY),
+        "expired": sign(token_hash, site.world.clock.now() - timedelta(days=3650), form_key(site)),
         "garbage": "a.b.c.d",
         "other-key": real.replace(token_hash, "submission#" + "0" * 64),
     }
@@ -583,8 +591,113 @@ def test_a_drop_off_that_cant_get_a_number_is_a_503_logged_by_its_class(
 def test_a_signed_cookie_whose_submission_is_gone_goes_back_to_the_form(site: Site) -> None:
     site.client.cookies.set(
         RECEIVED_COOKIE,
-        sign("submission#" + "0" * 64, site.world.clock.now() + timedelta(minutes=5), COOKIE_KEY),
+        sign("submission#" + "0" * 64, site.world.clock.now() + timedelta(minutes=5), form_key(site)),
     )
     answer = site.client.get("/drop-off/received", follow_redirects=False)
     assert answer.status_code == 303
     assert answer.headers["location"] == "/"
+
+
+# The form's key, read per request (decision 0010) ---------------------------------------
+
+
+def _nothing_stored(site: Site, hits_before: object) -> None:
+    assert all_drop_offs(site) == []
+    assert site.world.records.emails_in(set(EmailStatus)) == []
+    assert copy.deepcopy(vars(site.world.limiter)) == hits_before
+
+
+def test_a_missing_form_key_refuses_the_submit_with_try_again_and_stores_nothing(
+    site: Site, caplog: pytest.LogCaptureFixture
+) -> None:
+    fields = site.details()
+    hits_before = copy.deepcopy(vars(site.world.limiter))
+    site.world.secrets.remove(SecretName.FORM_KEY)
+    with caplog.at_level(logging.INFO):
+        answer = site.submit(fields)
+    assert answer.status_code == 503
+    assert TRY_AGAIN in html.unescape(answer.text)
+    # The form comes back with its token and what was typed, as for any outage.
+    assert f'name="submission" value="{fields["submission"]}"' in answer.text
+    assert f'value="{fields["pieces"]}"' in answer.text
+    assert RECEIVED_COOKIE not in answer.headers.get("set-cookie", "")
+    _nothing_stored(site, hits_before)
+    [line] = [r for r in caplog.records if r.getMessage() == "form_key_missing"]
+    assert line.levelno == logging.ERROR
+    assert set(vars(line)) - set(vars(logging.makeLogRecord({}))) <= {"event", "level", "message"}
+
+
+def test_a_short_form_key_is_refused(site: Site, caplog: pytest.LogCaptureFixture) -> None:
+    fields = site.details()
+    hits_before = copy.deepcopy(vars(site.world.limiter))
+    site.world.secrets.set(SecretName.FORM_KEY, b"k" * 16)
+    with caplog.at_level(logging.INFO):
+        answer = site.submit(fields)
+    assert answer.status_code == 503
+    _nothing_stored(site, hits_before)
+    [line] = [r for r in caplog.records if r.getMessage() == "form_key_unusable"]
+    assert (line.levelno, line.__dict__["error_code"]) == (logging.ERROR, UNUSABLE_TOO_SHORT)
+
+
+def test_a_missing_hash_key_refuses_the_submit_with_try_again_and_stores_nothing(
+    site: Site, caplog: pytest.LogCaptureFixture
+) -> None:
+    fields = site.details()
+    hits_before = copy.deepcopy(vars(site.world.limiter))
+    site.world.secrets.remove(SecretName.HASH_KEY)
+    with caplog.at_level(logging.INFO):
+        answer = site.submit(fields)
+    assert answer.status_code == 503
+    assert TRY_AGAIN in html.unescape(answer.text)
+    assert f'name="submission" value="{fields["submission"]}"' in answer.text
+    _nothing_stored(site, hits_before)
+    assert [r.levelno for r in caplog.records if r.getMessage() == "hash_key_missing"] == [logging.ERROR]
+
+
+@pytest.mark.parametrize("code", [UNUSABLE_NOT_BASE64, UNUSABLE_EMPTY])
+def test_an_unusable_form_key_is_logged_at_error(
+    site: Site, caplog: pytest.LogCaptureFixture, code: str
+) -> None:
+    fields = site.details()
+    site.world.secrets.fail_with = SecretsUnavailable(code)
+    with caplog.at_level(logging.INFO):
+        answer = site.submit(fields)
+    assert answer.status_code == 503
+    assert all_drop_offs(site) == []
+    [line] = [r for r in caplog.records if r.getMessage() == "form_key_unusable"]
+    assert (line.levelno, line.__dict__["error_code"]) == (logging.ERROR, code)
+
+
+def test_an_outage_reading_the_form_key_is_not_logged_as_a_setup_error(
+    site: Site, caplog: pytest.LogCaptureFixture
+) -> None:
+    fields = site.details()
+    site.world.secrets.fail_with = SecretsUnavailable("ThrottlingException")
+    with caplog.at_level(logging.INFO):
+        assert site.submit(fields).status_code == 503
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+def test_an_unavailable_form_key_shows_try_again_on_the_id_page(site: Site) -> None:
+    site.submit(site.details())
+    assert site.client.cookies.get(RECEIVED_COOKIE) is not None
+    site.world.secrets.fail_with = SecretsUnavailable("ThrottlingException")
+    answer = site.client.get("/drop-off/received", follow_redirects=False)
+    assert answer.status_code == 503
+    assert TRY_AGAIN in html.unescape(answer.text)
+
+
+def test_the_id_page_without_a_cookie_reads_no_key(site: Site) -> None:
+    site.world.secrets.fail_with = SecretsUnavailable("ThrottlingException")
+    answer = site.client.get("/drop-off/received", follow_redirects=False)
+    assert answer.status_code == 303
+    assert answer.headers["location"] == "/"
+
+
+def test_the_received_cookie_still_round_trips(site: Site) -> None:
+    site.submit(site.details())
+    [drop_off] = all_drop_offs(site)
+    cookie = site.client.cookies.get(RECEIVED_COOKIE)
+    assert cookie is not None
+    assert verify(cookie, site.world.clock.now(), form_key(site)) is not None
+    assert f'<p class="drop-off-id">{drop_off.id}</p>' in received_page(site)

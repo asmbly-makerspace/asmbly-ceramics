@@ -505,6 +505,19 @@ Resources:
               - lambda:DeleteFunction
               - lambda:PutFunctionConcurrency
               - lambda:DeleteFunctionConcurrency
+              # Versions and aliases (decision 0010: the form's SnapStart versions behind
+              # its `live` alias). A version or alias takes no tag of its own; Lambda
+              # checks aws:ResourceTag against its function's. DeleteFunction above also
+              # deletes a version (VersionDeletionPolicy: Delete). No
+              # Put*ProvisionedConcurrencyConfig: a standing cost the app doesn't use.
+              - lambda:PublishVersion
+              - lambda:ListVersionsByFunction
+              - lambda:CreateAlias
+              - lambda:UpdateAlias
+              - lambda:DeleteAlias
+              - lambda:GetAlias
+              - lambda:ListAliases
+              - lambda:GetProvisionedConcurrencyConfig
               - logs:PutRetentionPolicy
               - logs:DeleteRetentionPolicy
               - logs:PutMetricFilter
