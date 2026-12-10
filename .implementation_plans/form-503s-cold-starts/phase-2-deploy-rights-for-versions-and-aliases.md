@@ -1,6 +1,6 @@
 # Phase 2: Deploy rights for Lambda versions and aliases
 
-> **Status:** [~] In progress
+> **Status:** [x] Complete
 
 Refs #64. This phase only adds rights to the bootstrap's execution role. A merge
 deploys nothing: Claude applies the bootstrap update with `--profile asmbly` from the
