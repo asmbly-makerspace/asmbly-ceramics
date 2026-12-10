@@ -426,13 +426,13 @@ maintainer checks the Rollout's precondition (no form offline).
 
 ## Hand-off
 
-Filled in when the phase is done. Phase 3 relies on:
+Built on branch `feat/form-503s-cold-starts` (10 December 2026); the rollout checks wait for the merge. Phase 3 relies on:
 
-- [ ] `FormFunction.ReservedConcurrentExecutions: 25` in `infra/app.yaml`, pinned by
+- [x] `FormFunction.ReservedConcurrentExecutions: 25` in `infra/app.yaml`, pinned by
       `test_the_form_has_room_for_a_phones_first_load`.
-- [ ] The access log's `lambdaStatus` and `path`. Phase 3's rollout reads them to show
+- [x] The access log's `lambdaStatus` and `path`. Phase 3's rollout reads them to show
       no throttle after the switch to the alias.
-- [ ] `SecurityHeaders(app, policy=..., version=...)`, `ICON_FILES` and the form-only
+- [x] `SecurityHeaders(app, policy=..., version=...)`, `ICON_FILES` and the form-only
       icon routes in `web/app.py`. Phase 3 edits the same file (`WebSettings`).
-- [ ] The smoke test's `check_icons`, unchanged by phase 3.
-- [ ] `docs/runbooks/operations.md` saying 25. Phase 3 adds its SnapStart notes there.
+- [x] The smoke test's `check_icons`, unchanged by phase 3.
+- [x] `docs/runbooks/operations.md` saying 25. Phase 3 adds its SnapStart notes there.

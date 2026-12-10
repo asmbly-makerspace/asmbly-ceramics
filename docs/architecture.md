@@ -29,7 +29,9 @@ and the emails share are in `brand.py`. `infra/bootstrap.yaml` is the bootstrap 
 [its runbook](runbooks/aws-bootstrap.md). `infra/app.yaml` is the app's SAM template
 for one environment (the records table, the private photo bucket, the form and the console behind an
 HTTP API, the mailer on the table's stream, the daily close, the alarms, among them one on the
-mailer's send volume); a merge to `main` deploys it to
+mailer's send volume); the form's function has 25 reserved executions, is invoked through a
+`live` alias with SnapStart on in prod only, and the form's app answers the site's icons and
+serves static files with long cache headers; a merge to `main` deploys it to
 stage and then prod (`.github/workflows/deploy.yml`, [the operations runbook](runbooks/operations.md)).
 The deployed functions start from `entry/` (`run.sh` for the form and the console through the Lambda
 Web Adapter, `mailer.py` for the stream, `close.py` for the daily schedule), read their environment once in
