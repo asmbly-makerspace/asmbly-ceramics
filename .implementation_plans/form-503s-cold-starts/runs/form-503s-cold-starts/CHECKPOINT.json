@@ -4,8 +4,8 @@
   "issue": 64,
   "feature_branch": "feat/form-503s-cold-starts",
   "worktree": ".claude/worktrees/offshore-form-503s-cold-starts",
-  "status": "in-progress",
-  "stage": "docs",
+  "status": "complete",
+  "stage": "done",
   "selected_phases": "all",
   "environment": {
     "uv": "ready",
@@ -109,21 +109,23 @@
   "final_review": {
     "base_sha": "28e6a46c1d0470b7bf8f5b77463e8cb0ec945132",
     "result": "fixed",
-    "squashed_sha": null
+    "squashed_sha": "a676ca6f6a0a2057fd36e3ef917daa13e1ee978b"
   },
   "docs": {
-    "base_sha": null,
-    "squashed_sha": null
+    "base_sha": "a676ca6f6a0a2057fd36e3ef917daa13e1ee978b",
+    "squashed_sha": "90a57159265d0ca6d4ba628aad1eda252ccd024c"
   },
   "qa": {
     "base_sha": null,
-    "squashed_sha": null,
-    "closes": [],
+    "squashed_sha": "90a57159265d0ca6d4ba628aad1eda252ccd024c",
+    "closes": [
+      64
+    ],
     "refs": []
   },
   "pr": {
-    "number": null,
-    "result": null,
+    "number": 65,
+    "result": "green",
     "rounds": []
   },
   "events": [
@@ -254,6 +256,26 @@
       "type": "decision",
       "topic": "key events",
       "choice": "one key minimum in Secrets; hash_key_missing/unusable events"
+    },
+    {
+      "ts": "2026-12-10T16:30:41Z",
+      "type": "squash",
+      "unit": "final review",
+      "sha": "a676ca6f6a0a2057fd36e3ef917daa13e1ee978b"
+    },
+    {
+      "ts": "2026-12-10T16:33:21Z",
+      "type": "qa_written",
+      "steps": 20
+    },
+    {
+      "ts": "2026-12-10T16:38:03Z",
+      "type": "pr_opened",
+      "number": 65
+    },
+    {
+      "ts": "2026-12-10T16:38:03Z",
+      "type": "complete"
     }
   ]
 }
