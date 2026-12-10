@@ -68,7 +68,7 @@ from asmbly_ceramics.ports.records import (
     Submission,
     Update,
 )
-from asmbly_ceramics.ports.secrets import SecretName, Secrets
+from asmbly_ceramics.ports.secrets import UNUSABLE_EMPTY, UNUSABLE_TOO_SHORT, SecretName, Secrets
 from asmbly_ceramics.ports.staff import NotAllowed, NotSignedIn, StaffMember, StaffTokens
 from tests.domain.builders import (
     NOW,
@@ -981,6 +981,15 @@ def test_secrets_get_and_missing() -> None:
     secrets.fail_with = SecretsUnavailable("ParameterNotFound")
     with pytest.raises(SecretsUnavailable):
         secrets.get(SecretName.HASH_KEY)
+
+
+@pytest.mark.parametrize(("value", "code"), [(b"", UNUSABLE_EMPTY), (b"k" * 31, UNUSABLE_TOO_SHORT)])
+def test_secrets_refuse_an_empty_or_short_key_as_ssm_does(value: bytes, code: str) -> None:
+    secrets = MemorySecrets()
+    secrets.set(SecretName.SESSION_KEY, value)
+    with pytest.raises(SecretsUnavailable) as raised:
+        secrets.get(SecretName.SESSION_KEY)
+    assert raised.value.code == code
 
 
 def test_each_fake_satisfies_its_port() -> None:

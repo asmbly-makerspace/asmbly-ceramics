@@ -8,7 +8,7 @@ from botocore.stub import Stubber
 
 from asmbly_ceramics.adapters.aws.secrets import CACHE_SECONDS, SsmSecrets
 from asmbly_ceramics.ports.errors import SecretMissing, SecretsUnavailable
-from asmbly_ceramics.ports.secrets import UNUSABLE_EMPTY, UNUSABLE_NOT_BASE64, SecretName
+from asmbly_ceramics.ports.secrets import UNUSABLE_EMPTY, UNUSABLE_NOT_BASE64, UNUSABLE_TOO_SHORT, SecretName
 from tests.adapters.conftest import a_client, assert_nothing_holds
 
 VALUE = bytes(range(32))
@@ -60,6 +60,18 @@ def test_a_value_that_isnt_base64_is_unavailable_without_naming_it(value: str) -
         with pytest.raises(SecretsUnavailable) as raised:
             SsmSecrets(client, "stage").get(SecretName.FORM_KEY)
     assert raised.value.code in (UNUSABLE_NOT_BASE64, UNUSABLE_EMPTY)
+
+
+def test_a_key_under_32_bytes_is_unusable_and_not_cached() -> None:
+    client = a_client("ssm")
+    with Stubber(client) as stubber:
+        stubber.add_response("get_parameter", a_parameter(base64.b64encode(VALUE[:31]).decode()))
+        stubber.add_response("get_parameter", a_parameter())
+        secrets = SsmSecrets(client, "stage")
+        with pytest.raises(SecretsUnavailable) as raised:
+            secrets.get(SecretName.SESSION_KEY)
+        assert raised.value.code == UNUSABLE_TOO_SHORT
+        assert secrets.get(SecretName.SESSION_KEY) == VALUE
 
 
 def test_an_outage_is_secrets_unavailable_with_the_code() -> None:

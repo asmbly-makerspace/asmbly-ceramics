@@ -10,12 +10,14 @@ input too, so one raw value hashed for two purposes gives two unrelated digests.
 import hashlib
 import hmac
 import ipaddress
+import logging
 import re
 
 from asmbly_ceramics.domain.dropoff import normalized_recipient
-from asmbly_ceramics.ports.secrets import SecretName, Secrets
+from asmbly_ceramics.ports.errors import SecretMissing, SecretsUnavailable
+from asmbly_ceramics.ports.secrets import UNUSABLE_CODES, SecretName, Secrets
+from asmbly_ceramics.use_cases.log import log_event
 
-HASH_KEY_MIN_BYTES = 32
 IPV6_NETWORK_PREFIX = 64  # one IPv6 caller usually holds a whole /64
 _FORM_TOKEN = re.compile(r"[A-Za-z0-9_-]{22,64}", flags=re.ASCII)
 SUBMISSION_PREFIX = "submission#"
@@ -80,9 +82,17 @@ class KeyHasher:
         return prefix + digest
 
     def _load_key(self) -> bytes:
+        """The form's hash key. Missing or set but unusable (`UNUSABLE_CODES`: not
+        base64, empty, short) is a setup error, logged at ERROR with no value; every
+        failure goes up as `SecretsUnavailable`, so the page answers "try again"."""
         if self._key is None:
-            key = self._secrets.get(SecretName.HASH_KEY)  # SecretMissing, SecretsUnavailable go up
-            if len(key) < HASH_KEY_MIN_BYTES:
-                raise ValueError("hash-key is too short")
-            self._key = key
+            try:
+                self._key = self._secrets.get(SecretName.HASH_KEY)
+            except SecretMissing:
+                log_event("hash_key_missing", level=logging.ERROR)
+                raise SecretsUnavailable("SecretMissing") from None
+            except SecretsUnavailable as error:
+                if error.code in UNUSABLE_CODES:
+                    log_event("hash_key_unusable", level=logging.ERROR, error_code=error.code)
+                raise
         return self._key

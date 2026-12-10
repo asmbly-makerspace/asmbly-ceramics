@@ -27,7 +27,7 @@ from asmbly_ceramics.domain.studio import CatalogList
 from asmbly_ceramics.ports.errors import IdsUnavailable, RecordsUnavailable, SecretsUnavailable
 from asmbly_ceramics.ports.photos import PhotosAlreadyKept
 from asmbly_ceramics.ports.records import Conflict, Submission
-from asmbly_ceramics.ports.secrets import UNUSABLE_EMPTY, UNUSABLE_NOT_BASE64, SecretName
+from asmbly_ceramics.ports.secrets import UNUSABLE_EMPTY, UNUSABLE_NOT_BASE64, UNUSABLE_TOO_SHORT, SecretName
 from asmbly_ceramics.use_cases.limits import RECEIVED_CAP_KEY
 from asmbly_ceramics.web.errors import TRY_AGAIN
 from asmbly_ceramics.web.fields import MESSAGES, PHOTO_MESSAGES, field_messages, message_for
@@ -635,7 +635,23 @@ def test_a_short_form_key_is_refused(site: Site, caplog: pytest.LogCaptureFixtur
         answer = site.submit(fields)
     assert answer.status_code == 503
     _nothing_stored(site, hits_before)
-    assert [r.levelno for r in caplog.records if r.getMessage() == "form_key_too_short"] == [logging.ERROR]
+    [line] = [r for r in caplog.records if r.getMessage() == "form_key_unusable"]
+    assert (line.levelno, line.__dict__["error_code"]) == (logging.ERROR, UNUSABLE_TOO_SHORT)
+
+
+def test_a_missing_hash_key_refuses_the_submit_with_try_again_and_stores_nothing(
+    site: Site, caplog: pytest.LogCaptureFixture
+) -> None:
+    fields = site.details()
+    hits_before = copy.deepcopy(vars(site.world.limiter))
+    site.world.secrets.remove(SecretName.HASH_KEY)
+    with caplog.at_level(logging.INFO):
+        answer = site.submit(fields)
+    assert answer.status_code == 503
+    assert TRY_AGAIN in html.unescape(answer.text)
+    assert f'name="submission" value="{fields["submission"]}"' in answer.text
+    _nothing_stored(site, hits_before)
+    assert [r.levelno for r in caplog.records if r.getMessage() == "hash_key_missing"] == [logging.ERROR]
 
 
 @pytest.mark.parametrize("code", [UNUSABLE_NOT_BASE64, UNUSABLE_EMPTY])

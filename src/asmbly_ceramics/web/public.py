@@ -35,7 +35,7 @@ from asmbly_ceramics.ports.errors import (
 )
 from asmbly_ceramics.ports.photos import PhotosAlreadyKept
 from asmbly_ceramics.ports.records import Conflict
-from asmbly_ceramics.ports.secrets import UNUSABLE_EMPTY, UNUSABLE_NOT_BASE64, SecretName
+from asmbly_ceramics.ports.secrets import UNUSABLE_CODES, SecretName
 from asmbly_ceramics.use_cases.keys import is_form_token
 from asmbly_ceramics.use_cases.log import log_event
 from asmbly_ceramics.use_cases.studio import StudioChoices
@@ -74,8 +74,6 @@ FORM_BODY_MAX = 16 * 1024
 SLOTS_BODY_MAX = 1024
 RECEIVED_LIFETIME = timedelta(minutes=30)
 FORM_TYPE = "application/x-www-form-urlencoded"
-COOKIE_KEY_MIN_BYTES = 32
-UNUSABLE_KEY_CODES = frozenset({UNUSABLE_NOT_BASE64, UNUSABLE_EMPTY})  # a value set but unusable
 _NO_ERRORS = FieldMessages(by_field={}, photos=())
 
 
@@ -91,20 +89,18 @@ def _settings(request: Request) -> WebSettings:
 
 def _cookie_key(request: Request) -> bytes:
     """The form's cookie key, read when needed (decision 0010: never at start, so a
-    SnapStart snapshot holds no key; `Secrets` caches it for 5 minutes). A missing or
-    short key is `SecretsUnavailable`, so the person sees "try again"; no value is logged."""
+    SnapStart snapshot holds no key; `Secrets` caches it for 5 minutes, and refuses one
+    under 32 bytes). A missing or unusable key is `SecretsUnavailable`, so the person sees
+    "try again"; no value is logged."""
     try:
         key = _services(request).keys.get(SecretName.FORM_KEY)
     except SecretMissing:
         log_event("form_key_missing", level=logging.ERROR)
         raise SecretsUnavailable("SecretMissing") from None
     except SecretsUnavailable as error:
-        if error.code in UNUSABLE_KEY_CODES:  # a setup error, not an outage
+        if error.code in UNUSABLE_CODES:  # a setup error, not an outage
             log_event("form_key_unusable", level=logging.ERROR, error_code=error.code)
         raise
-    if len(key) < COOKIE_KEY_MIN_BYTES:
-        log_event("form_key_too_short", level=logging.ERROR)
-        raise SecretsUnavailable("SecretTooShort")
     return key
 
 

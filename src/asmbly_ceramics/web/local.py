@@ -69,6 +69,11 @@ class LocalForwardedFor:
         await self.app(scope, receive, send)
 
 
+def local_version() -> str:
+    """`local-` and 8 random hex digits: a version of its own for each start."""
+    return "local-" + secrets.token_hex(4)
+
+
 def build(photos: LocalPhotoStore | None = None) -> ASGIApp:
     records = MemoryRecords()
     photos = photos or LocalPhotoStore()
@@ -91,7 +96,9 @@ def build(photos: LocalPhotoStore | None = None) -> ASGIApp:
         clock=clock,
         keys=keys,
     )
-    settings = WebSettings(site_url=SITE_URL, photo_upload_origin=SITE_URL, version="local")
+    # A new version each start, so a browser never keeps an edited static file from an
+    # earlier start as immutable (`?v=` is this version).
+    settings = WebSettings(site_url=SITE_URL, photo_upload_origin=SITE_URL, version=local_version())
     web = create_app(services, settings)
 
     async def local_upload(request: Request) -> Response:

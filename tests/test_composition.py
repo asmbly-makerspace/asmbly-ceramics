@@ -23,6 +23,7 @@ from asmbly_ceramics.adapters.aws.clients import (
 from asmbly_ceramics.adapters.aws.photos import S3PhotoStore
 from asmbly_ceramics.adapters.aws.secrets import SsmSecrets
 from asmbly_ceramics.composition import build_form_services, build_mailer
+from asmbly_ceramics.ports.errors import SecretsUnavailable
 from asmbly_ceramics.settings import Settings
 from asmbly_ceramics.use_cases.emails import SendPendingEmail
 from asmbly_ceramics.use_cases.firing_log import FiringLog
@@ -268,7 +269,7 @@ def test_the_console_refuses_to_start_with_a_short_session_key(
         {"Parameter": {"Value": base64.b64encode(bytes(16)).decode()}},
         {"Name": "/asmbly-ceramics/stage/session-key", "WithDecryption": True},
     )
-    with pytest.raises(ValueError, match="session key is too short"):
+    with pytest.raises(SecretsUnavailable, match="SecretTooShort"):
         build_console_services(SETTINGS, StaffSignIn.from_environment(STAFF_ENVIRONMENT), clients)
 
 

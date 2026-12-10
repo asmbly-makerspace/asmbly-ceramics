@@ -2,8 +2,8 @@
 
 import hashlib
 
-from asmbly_ceramics.ports.errors import SecretMissing
-from asmbly_ceramics.ports.secrets import SecretName
+from asmbly_ceramics.ports.errors import SecretMissing, SecretsUnavailable
+from asmbly_ceramics.ports.secrets import KEY_MIN_BYTES, UNUSABLE_EMPTY, UNUSABLE_TOO_SHORT, SecretName
 
 
 class MemorySecrets:
@@ -17,7 +17,12 @@ class MemorySecrets:
             raise self.fail_with
         if name not in self._values:
             raise SecretMissing(name)
-        return self._values[name]
+        value = self._values[name]
+        if not value:  # as `SsmSecrets` does
+            raise SecretsUnavailable(UNUSABLE_EMPTY)
+        if len(value) < KEY_MIN_BYTES:
+            raise SecretsUnavailable(UNUSABLE_TOO_SHORT)
+        return value
 
     def set(self, name: SecretName, value: bytes) -> None:
         self._values[name] = value

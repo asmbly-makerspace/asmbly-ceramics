@@ -1,6 +1,7 @@
 """Upload slots (#2): counts, the device cookie, the origin, the rate limit, failing closed."""
 
 import logging
+from collections.abc import Callable
 
 import httpx2
 import pytest
@@ -9,6 +10,7 @@ from asmbly_ceramics.domain.errors import TooManySubmissions
 from asmbly_ceramics.domain.limits import SLOT_ADDRESS_LIMIT, SLOT_DEVICE_LIMIT
 from asmbly_ceramics.domain.photos import is_slot_id
 from asmbly_ceramics.ports.errors import PhotosUnavailable, RecordsUnavailable
+from asmbly_ceramics.ports.secrets import SecretName
 from tests.web.conftest import ADDRESS, BUCKET_ORIGIN, SAME_ORIGIN, SITE, Site
 
 
@@ -169,4 +171,24 @@ def test_the_page_refuses_a_json_true_count_by_itself(site: Site, monkeypatch: p
     answer = ask(site, {"count": True, "submission": site.form()})
     assert answer.status_code == 400
     assert answer.json() == {"error": "bad_request"}
+    assert site.world.photos.slot_count() == 0
+
+
+@pytest.mark.parametrize(
+    ("break_key", "event"),
+    [
+        (lambda site: site.world.secrets.remove(SecretName.HASH_KEY), "hash_key_missing"),
+        (lambda site: site.world.secrets.set(SecretName.HASH_KEY, b"k" * 16), "hash_key_unusable"),
+    ],
+)
+def test_a_missing_or_short_hash_key_is_a_503_with_a_named_error(
+    site: Site, caplog: pytest.LogCaptureFixture, break_key: Callable[[Site], None], event: str
+) -> None:
+    token = site.form()
+    break_key(site)
+    with caplog.at_level(logging.INFO):
+        answer = ask(site, {"count": 1, "submission": token})
+    assert answer.status_code == 503
+    assert answer.json() == {"error": "unavailable"}
+    assert [r.levelno for r in caplog.records if r.getMessage() == event] == [logging.ERROR]
     assert site.world.photos.slot_count() == 0

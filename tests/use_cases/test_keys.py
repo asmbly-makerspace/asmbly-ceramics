@@ -1,11 +1,13 @@
 """`KeyHasher` and `is_form_token`: no raw cookie, address or token gets past them."""
 
+import logging
+
 import pytest
 
 from asmbly_ceramics.adapters.memory.secrets import MemorySecrets
 from asmbly_ceramics.domain.dropoff import normalized_recipient
 from asmbly_ceramics.ports.errors import SecretMissing, SecretsUnavailable
-from asmbly_ceramics.ports.secrets import SecretName
+from asmbly_ceramics.ports.secrets import UNUSABLE_TOO_SHORT, SecretName
 from asmbly_ceramics.use_cases.keys import KeyHasher, is_form_token, is_submission_hash
 from tests.domain.builders import an_address
 
@@ -23,16 +25,6 @@ class CountingSecrets(MemorySecrets):
     def get(self, name: SecretName) -> bytes:
         self.calls += 1
         return super().get(name)
-
-
-class ShortSecrets(CountingSecrets):
-    def __init__(self) -> None:
-        super().__init__()
-        self.short = True
-
-    def get(self, name: SecretName) -> bytes:
-        value = super().get(name)
-        return value[:31] if self.short else value
 
 
 def test_is_form_token_takes_22_to_64_url_safe_characters() -> None:
@@ -148,26 +140,42 @@ def test_the_key_is_read_once() -> None:
     assert secrets.calls == 1
 
 
-def test_a_missing_key_raises_and_is_not_cached() -> None:
+def test_a_missing_key_is_unavailable_logged_at_error_and_not_cached(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     secrets = CountingSecrets()
     secrets.remove(SecretName.HASH_KEY)
     hasher = KeyHasher(secrets)
-    with pytest.raises(SecretMissing):
+    with caplog.at_level(logging.INFO, logger="asmbly_ceramics"), pytest.raises(SecretsUnavailable) as raised:
         hasher.device(COOKIE)
+    assert raised.value.code == "SecretMissing"
+    assert not isinstance(raised.value, SecretMissing)
+    [line] = caplog.records
+    assert (line.getMessage(), line.levelno) == ("hash_key_missing", logging.ERROR)
+    caplog.clear()
     secrets.fail_with = SecretsUnavailable("ThrottlingException")
-    with pytest.raises(SecretsUnavailable):
+    with caplog.at_level(logging.INFO, logger="asmbly_ceramics"), pytest.raises(SecretsUnavailable):
         hasher.device(COOKIE)
+    assert caplog.records == []  # an outage is not a setup error
     secrets.fail_with = None
     secrets.set(SecretName.HASH_KEY, b"k" * 32)
     assert hasher.device(COOKIE).startswith("device#")
     assert secrets.calls == 3
 
 
-def test_a_short_key_raises_and_is_not_cached() -> None:
-    secrets = ShortSecrets()
+def test_a_short_key_is_unusable_logged_at_error_and_not_cached(caplog: pytest.LogCaptureFixture) -> None:
+    secrets = CountingSecrets()
+    secrets.set(SecretName.HASH_KEY, b"k" * 31)
     hasher = KeyHasher(secrets)
-    with pytest.raises(ValueError, match="hash-key is too short"):
+    with caplog.at_level(logging.INFO, logger="asmbly_ceramics"), pytest.raises(SecretsUnavailable) as raised:
         hasher.device(COOKIE)
-    secrets.short = False
+    assert raised.value.code == UNUSABLE_TOO_SHORT
+    [line] = caplog.records
+    assert (line.getMessage(), line.levelno, vars(line)["error_code"]) == (
+        "hash_key_unusable",
+        logging.ERROR,
+        UNUSABLE_TOO_SHORT,
+    )
+    secrets.set(SecretName.HASH_KEY, b"k" * 32)
     assert hasher.device(COOKIE).startswith("device#")
     assert secrets.calls == 2

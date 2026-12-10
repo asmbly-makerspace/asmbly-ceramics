@@ -75,8 +75,6 @@ from asmbly_ceramics.use_cases.waiting import FindDropOffs, WaitingList
 from asmbly_ceramics.web.app import WebServices, WebSettings, create_app
 from asmbly_ceramics.web.console import ConsoleServices
 
-SESSION_KEY_MIN_BYTES = 32
-
 
 def build_form_services(
     settings: Settings | None = None, clients: FormClients | None = None
@@ -205,10 +203,10 @@ def build_console_services(
         record_new_elements=RecordNewElements(records, clock, studio),
         weekly_counts=WeeklyCounts(records, clock, studio),
     )
-    # Read once here only so a missing or short key fails the console's start (it has
-    # no SnapStart); its routes read the key per request (`common.session_key`).
-    if len(keys.get(SecretName.SESSION_KEY)) < SESSION_KEY_MIN_BYTES:
-        raise ValueError("the session key is too short")
+    # Read once here only so a missing or unusable key (short included: `Secrets`
+    # refuses it) fails the console's start (it has no SnapStart); its routes read the
+    # key per request (`common.session_key`), through the same check.
+    keys.get(SecretName.SESSION_KEY)
     web_settings = WebSettings(
         site_url=settings.site_url,
         photo_upload_origin=settings.photo_upload_origin,
