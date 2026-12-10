@@ -8,8 +8,8 @@ The public drop-off form sometimes answers **503**, and its first load takes abo
 almost every time someone scans the studio's QR code (#64, a bug, used here as the
 plan's story). This plan is a bug fix in three phases rather than a single `/bug-fix`
 run, for two reasons. The cold-start fix needs a decision record. And one phase needs
-a change to the bootstrap's deploy rights, which the maintainer applies by hand before
-the phase that uses them merges.
+a change to the bootstrap's deploy rights, which Claude applies from the reviewed pull
+request before it merges.
 
 What was found on 9 December 2026, read only, against `asmbly-ceramics-prod`
 (us-east-2):
@@ -100,7 +100,7 @@ Only the pull request that lands phase 3 says `Closes #64`. Earlier ones say `Re
 | Phase | Title | Domain | Size | Status |
 | --- | --- | --- | --- | --- |
 | [1](phase-1-concurrency-icons-caching-and-access-log.md) | Form concurrency, icons, caching and the access log | web, infra, docs | L (~600) | [~] In progress |
-| [2](phase-2-deploy-rights-for-versions-and-aliases.md) | Deploy rights for Lambda versions and aliases | infra | S (~90) | [ ] Pending |
+| [2](phase-2-deploy-rights-for-versions-and-aliases.md) | Deploy rights for Lambda versions and aliases | infra | S (~90) | [~] In progress |
 | [3](phase-3-snapstart-for-the-form.md) | SnapStart for the form | app, web, infra, ci, docs | L (~500) | [ ] Pending |
 
 ## Dependencies
@@ -111,8 +111,8 @@ Only the pull request that lands phase 3 says `Closes #64`. Earlier ones say `Re
   - on phase 1 for the form's reserved concurrency of 25 and the files it shares
     (`infra/app.yaml`, `web/app.py`, `tests/repo/test_app_template.py`,
     `docs/runbooks/operations.md`);
-  - on phase 2 for the execution role's rights, **and on the maintainer having applied
-    phase 2's bootstrap update in AWS** (see Admin actions).
+  - on phase 2 for the execution role's rights, **and on Claude having applied
+    phase 2's bootstrap update in AWS before the merge** (see Admin actions).
 - No other plan, issue or repository is needed.
 
 ## Parallelism
@@ -127,32 +127,38 @@ Only the pull request that lands phase 3 says `Closes #64`. Earlier ones say `Re
 
 ## Admin actions
 
-1. **Apply phase 2's bootstrap update (the maintainer, by hand).** This must happen
-   after phase 2 is on `main` and **before phase 3 merges**. It is *not* needed before
-   phases 1 and 2 merge. Follow
-   [the bootstrap runbook's "Later changes to the bootstrap stack"](../../docs/runbooks/aws-bootstrap.md#later-changes-to-the-bootstrap-stack),
-   from an up-to-date `main`.
+1. **Claude applies phase 2's bootstrap update.** After the pull request carrying
+   phase 2 is green and reviewed, and **before it merges**, Claude runs
+   [the bootstrap runbook's "Later changes to the bootstrap stack"](../../docs/runbooks/aws-bootstrap.md#later-changes-to-the-bootstrap-stack)
+   with `--profile asmbly` from a checkout of the pull request's reviewed head commit:
+   make the change set, check it, execute it.
    - Expected change set: one `Modify` of `ChangeOwnPolicy`
-     (`asmbly-ceramics-cfn-exec-change`), `Replacement: False`.
-   - Why by hand: the execution role and the deploy roles can't change their own
-     rights. The bootstrap stack is deployed only by the maintainer (decisions 0002 and
-     0003), and nothing in a merge deploys it.
-   - If phase 3 merges first anyway, stage's deploy is refused `lambda:PublishVersion`
-     and rolls back by itself. Prod's job never runs, and the live app stays as it was.
-     The fix is to apply this update, then run **Deploy** on `main` by hand.
-   - **How the pull requests carry it:** phases 1 and 2 may ride one pull request.
-     Phase 3 should be a second pull request, merged only after this update is applied
-     and checked. If all three ride one pull request, the maintainer would have to
-     apply the bootstrap from that pull request's reviewed head commit before merging.
-     That departs from the runbook's "from an up-to-date `main`", and only he can
-     choose it.
+     (`asmbly-ceramics-cfn-exec-change`), `Replacement: False`, and nothing else.
+     Anything else: Claude deletes the change set and stops.
+   - Why not in a merge: the execution role and the deploy roles can't change their own
+     rights, and nothing in a merge deploys the bootstrap stack (decisions 0002 and
+     0003).
+   - Where and how: in an ordinary session with the maintainer (never the `/offshore`
+     run, whose guardrails block it), on the maintainer's word there, with `--profile asmbly --region us-east-2` on
+     every command. First bring the branch up to date with `main` and check
+     `git diff origin/main -- infra/bootstrap.yaml` shows only phase 2's lines; note the
+     applied SHA and merge with `--match-head-commit`. Report the change set's
+     `Action`/`LogicalResourceId`/`Replacement` table (no ARNs) and the check in a pull
+     request comment.
+   - One pull request carries phases 1 to 3: if stage still refuses phase 3, phase 1's
+     fix doesn't reach prod either until a follow-up lands, and a revert removes all
+     three.
+   - If the merge happens without it, stage's deploy is refused
+     `lambda:PublishVersion` and rolls back by itself. Prod's job never runs, and the
+     live app stays as it was. The fix is to apply this update, then run **Deploy** on
+     `main` by hand.
 2. **Telling ceramics staff:** nothing to tell. The form looks the same apart from a
    tab and home-screen icon. The console is unchanged.
 
 **Infrastructure clearance:** passed.
 
 - Every change is in `infra/app.yaml`, which a merge deploys, or `infra/bootstrap.yaml`,
-  which the maintainer deploys.
+  which the runbook's section applies (here, Claude, at the maintainer's request).
 - The new rights are tag-conditioned (`aws:ResourceTag/Project`) on
   `asmbly-ceramics-*` function names, and each Lambda action is listed under
   `aws:ResourceTag` in Lambda's ABAC support.
@@ -163,30 +169,38 @@ Only the pull request that lands phase 3 says `Closes #64`. Earlier ones say `Re
 
 ## Rollout
 
-1. **Phase 1** merges. **Deploy** updates stage, then prod.
-   - Check: each smoke test, including its new icon and cache checks. Then
-     `aws lambda get-function-concurrency --function-name asmbly-ceramics-<env>-form`
-     shows 25, and the access log's next lines carry `path`, `httpMethod`,
-     `requestTime` and `lambdaStatus`.
-   - Undo: a revert pull request. It puts back 5 and the old log format; the icons go
-     back to 404.
-2. **Phase 2** merges. Nothing deploys. The maintainer then applies the bootstrap update
-   (Admin action 1).
-   - Check: the stack is `UPDATE_COMPLETE`, and
-     `asmbly-ceramics-cfn-exec-change`'s default version lists the new actions.
-   - Undo: revert, merge, and apply again from the new `main`. The rights are unused
-     until phase 3.
-3. **Phase 3** merges after that. Stage's deploy publishes the form's first SnapStart
-   version and moves the HTTP API to the `live` alias, then prod's does the same.
+One pull request carries phases 1 to 3 (the maintainer's choice).
+
+1. **Phase 2's bootstrap update, before the merge.** Claude applies it from the pull
+   request's reviewed head (Admin action 1). A merge deploys nothing of it.
+   - Check: the change set is only the expected `Modify`; afterwards the stack is
+     `UPDATE_COMPLETE`, and the live `ChangeOwn` equals the template's (phase 2's
+     Verification).
+   - Undo: apply the same runbook section from the base commit (or, after the merge,
+     revert and apply from the new `main`). The rights are unused until phase 3's alias
+     is deployed; once it is, undo phases 1 and 3 first.
+2. **The merge.** **Deploy** updates stage, then prod, with phases 1 and 3 together:
+   the form's reserved concurrency of 25, the icons, the cache headers and the access
+   log, then the form's first SnapStart version on prod (stage gets the published
+   version and `live` alias without SnapStart) with the HTTP API moved to the `live`
+   alias.
    - Check:
-     - the smoke tests, whose `/health` version check shows the alias serves the new
-       commit;
-     - `aws lambda get-function-configuration --function-name asmbly-ceramics-<env>-form --qualifier live`
-       shows `SnapStart.OptimizationStatus: On`;
-     - the form's log shows `Restore Duration` on cold requests;
+     - each smoke test, including its icon and cache checks and the `/health` version
+       check that shows the alias serves the new commit;
+     - `aws lambda get-function-concurrency --function-name asmbly-ceramics-<env>-form`
+       shows 25, and the access log's next lines carry `path`, `httpMethod`,
+       `requestTime` and `lambdaStatus`;
+     - on prod, `aws lambda get-function-configuration --function-name asmbly-ceramics-prod-form --qualifier live`
+       shows `SnapStart.OptimizationStatus: On`, and the form's log shows
+       `Restore Duration` on cold requests;
      - `list-versions-by-function` shows `$LATEST` and one numbered version.
-   - Undo: a revert pull request. It returns the integration to the function and turns
-     SnapStart off. CloudFormation removes the alias and the version.
+   - Undo: one revert pull request, which removes all three phases' app changes: it
+     puts back 5 and the old log format, the icons go back to 404, the integration
+     returns to the function and SnapStart goes off; CloudFormation removes the alias
+     and the version. Then, if wanted, undo the bootstrap update as in step 1.
+   - If stage refuses phase 3 (a right phase 2 left out), stage rolls back and prod's
+     job doesn't run, so phase 1's fix doesn't reach prod either until a follow-up
+     pull request lands.
 
 Staff are not told. The maintainer watches both smoke tests to the end, as for every
 deploy.

@@ -28,7 +28,7 @@
       "depends_on": [],
       "status": "done",
       "base_sha": "a4999b20e57033b84ce53001f2739151877f9fa1",
-      "squashed_sha": null,
+      "squashed_sha": "8bc3a1d6d3966747ab5fda04ae7b2e730d00c66c",
       "review_rounds": 1,
       "cold_review": "skipped (whole-branch only)",
       "split_from": null,
@@ -50,16 +50,20 @@
         "infra"
       ],
       "depends_on": [],
-      "status": "pending",
-      "base_sha": null,
+      "status": "done",
+      "base_sha": "8bc3a1d6d3966747ab5fda04ae7b2e730d00c66c",
       "squashed_sha": null,
-      "review_rounds": null,
-      "cold_review": null,
+      "review_rounds": 1,
+      "cold_review": "skipped (whole-branch only)",
       "split_from": null,
       "parked_branch": null,
       "closes": [],
-      "refs": [],
-      "admin_actions": [],
+      "refs": [
+        64
+      ],
+      "admin_actions": [
+        "Claude, with the maintainer, before merge: apply the bootstrap change set (only ChangeOwnPolicy Modify)"
+      ],
       "notes": ""
     },
     {
@@ -189,6 +193,22 @@
       "ts": "2026-12-10T12:48:33Z",
       "type": "phase_done",
       "phase": "1"
+    },
+    {
+      "ts": "2026-12-10T12:48:33Z",
+      "type": "squash",
+      "unit": "phase 1",
+      "sha": "8bc3a1d6d3966747ab5fda04ae7b2e730d00c66c"
+    },
+    {
+      "ts": "2026-12-10T12:48:33Z",
+      "type": "phase_start",
+      "phase": "2"
+    },
+    {
+      "ts": "2026-12-10T15:25:22Z",
+      "type": "phase_done",
+      "phase": "2"
     }
   ]
 }

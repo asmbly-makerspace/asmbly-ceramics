@@ -4,11 +4,11 @@
 
 Closes #64.
 
-**Do not merge this phase until the maintainer has applied phase 2's bootstrap update
-in AWS** and said so (phase 2's Hand-off). Without that update, stage's deploy is
-refused `lambda:PublishVersion` and rolls back. That is safe, but nothing reaches
-production until the update is applied and **Deploy** runs again. The recommended way
-to get there is a second pull request for this phase (README, Admin actions).
+**Do not merge this phase until Claude has applied phase 2's bootstrap update in AWS**
+from the pull request's reviewed head and confirmed it (phase 2's Hand-off). Without
+that update, stage's deploy is refused `lambda:PublishVersion` and rolls back. That is
+safe, but nothing reaches production until the update is applied and **Deploy** runs
+again (README, Admin actions).
 
 ## Required reading
 
@@ -385,7 +385,7 @@ After the merge, by the maintainer (all read only):
 
 ## Admin actions
 
-**Before the merge:** phase 2's bootstrap update applied by the maintainer, and
+**Before the merge:** phase 2's bootstrap update applied by Claude, and
 confirmed (phase 2's Admin actions and Hand-off). Nothing else.
 
 ## Hand-off
