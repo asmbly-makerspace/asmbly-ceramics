@@ -69,7 +69,7 @@ then set the GitHub environment `<env>`'s variable `FORM_OFFLINE` to `true`.
 answers 200 (API Gateway can't invoke the function; note the code it gives), and
 `https://<site>/console/health` still does: the console has its own function, health
 check and stylesheet (every `/console` path goes to it), so staff keep working.
-**Undo:** `aws lambda put-function-concurrency --function-name asmbly-ceramics-<env>-form --reserved-concurrent-executions 5`,
+**Undo:** `aws lambda put-function-concurrency --function-name asmbly-ceramics-<env>-form --reserved-concurrent-executions 25`,
 then delete the variable `FORM_OFFLINE` (or set it to anything but `true`); check
 `/health` answers 200.
 
@@ -77,11 +77,14 @@ While `FORM_OFFLINE` is `true`, each **Deploy**'s smoke test for that environmen
 only the console's checks and then checks the form's `/health` is *not* 200
 (`scripts/smoke.py --form-offline`); without the variable, the smoke test fails at its
 first check, `health`, on every deploy. Forgetting to delete it after the undo fails the
-next smoke test at `form-offline`, which is how it is noticed. Whether a **Deploy** puts it back to 5 isn't known yet
+next smoke test at `form-offline`, which is how it is noticed. Whether a **Deploy** puts it back to 25 isn't known yet
 (every deploy updates the function): the smoke test's `form-offline` check fails if
 it did. While the form is meant to stay offline, check after each Deploy with
 `aws lambda get-function-concurrency --function-name asmbly-ceramics-<env>-form` and set
 it to 0 again if it changed. The first time on stage settles it; write the answer here.
+A deploy that changes the form's `ReservedConcurrentExecutions` in `infra/app.yaml`
+does set it again, and so brings an offline form back: don't merge one while the form
+is offline.
 
 The mailer keeps sending emails already queued. To stop it too, do the same for
 `asmbly-ceramics-<env>-mailer`; the stream keeps its records for 24 hours, and the
@@ -195,10 +198,32 @@ by drop-off ID only; never open a drop-off's details with the CLI.
 | `function-errors` | the function's log group around the alarm's time | a deploy's bad version: roll back |
 | `close-errors` | the close's log group, `close_failed` lines (a drop-off's ID and an error code) or `close_aborted` (a code) | Lambda runs it again (closing is idempotent), and the next daily run tries every drop-off still due, so fix the cause; a drop-off that keeps failing keeps its details past #7's close until it is fixed |
 | `close-dead-letters` | the close's log group around the alarm's time; the dead-letter queue `asmbly-ceramics-<env>-close-dlq`'s message count (`aws sqs get-queue-attributes`) | the run gave up after its retries, or the scheduler couldn't invoke the close: fix the cause; the next daily run closes what is due |
-| `api-5xx` | the API's access log group (status only) and the form's and console's log groups | as for `function-errors`; with no errors logged, many people at once may have used up the form's 5 or the console's 25 reserved executions (the console's thumbnails are each a request; API Gateway answers for it) |
+| `api-5xx` | the API's access log group (`/aws/apigateway/asmbly-ceramics-<env>`) and the form's and console's log groups | as for `function-errors`; with no errors logged, many people at once may have used up the form's 25 or the console's 25 reserved executions (the console's thumbnails are each a request; API Gateway answers for it). The access log tells them apart: see [Reading the API's access log](#reading-the-apis-access-log) |
 
 Each returns to OK by itself when the next five minutes are quiet; `email-volume`, which
 counts by the clock hour, when the next hour is quiet.
+
+### Reading the API's access log
+
+Each line of the API's access log (`/aws/apigateway/asmbly-ceramics-<env>`) holds the
+request's ID, its time (`requestTime`, epoch time), `httpMethod`, `path`, `routeKey`,
+`status`, Lambda's own answer (`lambdaStatus`), the response's length and the latencies.
+`path` never holds the query string, and no line holds the caller's address or user
+agent. To find the 503s and what they asked for, run this read-only Logs Insights query
+over that log group:
+
+```
+filter status = "503" | fields requestTime, httpMethod, path, lambdaStatus | sort @timestamp desc
+```
+
+`lambdaStatus` beside a `503` says who answered:
+
+- `429`: Lambda throttled the request: the function's reserved executions were used up.
+- `200`: the app itself answered 503 (its request deadline, or an AWS service it calls
+  was unavailable); its own log group says which.
+- `-`: Lambda gave no answer of its own: API Gateway answered by itself (its stage
+  throttle answers 429; an integration timeout or failure can show as a 5xx). Check the
+  form's or the console's log group for the same time.
 
 ## Things that don't change with a deploy
 

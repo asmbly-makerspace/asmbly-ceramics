@@ -99,7 +99,7 @@ Only the pull request that lands phase 3 says `Closes #64`. Earlier ones say `Re
 
 | Phase | Title | Domain | Size | Status |
 | --- | --- | --- | --- | --- |
-| [1](phase-1-concurrency-icons-caching-and-access-log.md) | Form concurrency, icons, caching and the access log | web, infra, docs | L (~600) | [ ] Pending |
+| [1](phase-1-concurrency-icons-caching-and-access-log.md) | Form concurrency, icons, caching and the access log | web, infra, docs | L (~600) | [~] In progress |
 | [2](phase-2-deploy-rights-for-versions-and-aliases.md) | Deploy rights for Lambda versions and aliases | infra | S (~90) | [ ] Pending |
 | [3](phase-3-snapstart-for-the-form.md) | SnapStart for the form | app, web, infra, ci, docs | L (~500) | [ ] Pending |
 

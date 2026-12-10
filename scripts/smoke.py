@@ -12,7 +12,9 @@ count once against the rate limit; the one-byte upload expires with `uploads/`. 
    expected version (retried, for the new version to be live). console-health: the
    same for `GET /console/health` (the console's function).
 2. form: `GET /` is 200 with the form's security headers; its device cookie and
-   submission token are kept for check 5.
+   submission token are kept for check 5. icons: `GET /favicon.ico` and
+   `GET /apple-touch-icon.png` are 200 with an image and a week's cache, and
+   `GET /static/app.css?v=<version>` is 200 with a year's cache (#64).
 3. console: `GET /console` without a session is a 302 to
    `/console/auth/sign-in?next=%2Fconsole`, which is a 302 to the staff sign-in: an
    https address on another host, path `/oauth2/authorize`, with `client_id`,
@@ -31,7 +33,7 @@ count once against the rate limit; the one-byte upload expires with `uploads/`. 
 With `--form-offline` (the environment's `FORM_OFFLINE` variable, set while the form is
 taken offline, `docs/runbooks/operations.md`), it runs console-health and the console's
 checks (3), then form-offline: `GET /health` must not be 200, so a deploy that brought
-the form back fails. Checks 1's health, 2, 4, 5 and 6 need the form, and are skipped.
+the form back fails. Checks 1's health, 2 (icons included), 4, 5 and 6 need the form, and are skipped.
 """
 
 import http.client
@@ -52,6 +54,9 @@ FOREIGN_ORIGIN = "https://example.org"
 TIMEOUT_SECONDS = 30
 HEALTH_TRIES = 10  # 6 s apart: a minute for the new version to go live
 HEALTH_WAIT_SECONDS = 6.0
+ICON_PATHS = ("/favicon.ico", "/apple-touch-icon.png")
+CACHE_ICON = "public, max-age=604800"  # web.security.CACHE_ICON; the script imports nothing
+CACHE_STATIC_VERSIONED = "public, max-age=31536000, immutable"  # web.security.CACHE_STATIC_VERSIONED
 _TOKEN = re.compile(r'name="submission" value="([A-Za-z0-9_-]+)"')
 _S3_CODE = re.compile(r"<Code>([A-Za-z]{1,64})</Code>")
 
@@ -149,6 +154,25 @@ def check_form(site: str) -> tuple[str, str]:
     if not cookies or token is None:
         raise SmokeError("form", "no device cookie or submission token")
     return "; ".join(cookies), token.group(1)
+
+
+def check_icons(site: str, version: str) -> None:
+    """The root icons answer with an image and a week's cache; the versioned stylesheet
+    with a year's."""
+    for path in ICON_PATHS:
+        answer = request(f"{site}{path}")
+        if answer.status != 200:
+            raise SmokeError("icons", f"{path}: expected 200, got {answer.status}")
+        if not answer.headers.get("Content-Type", "").startswith("image/"):
+            raise SmokeError("icons", f"{path}: not an image")
+        if answer.headers.get("Cache-Control") != CACHE_ICON:
+            raise SmokeError("icons", f"{path}: no Cache-Control: {CACHE_ICON}")
+    stylesheet = f"/static/app.css?v={version}"
+    answer = request(f"{site}{stylesheet}")
+    if answer.status != 200:
+        raise SmokeError("icons", f"{stylesheet}: expected 200, got {answer.status}")
+    if answer.headers.get("Cache-Control") != CACHE_STATIC_VERSIONED:
+        raise SmokeError("icons", f"{stylesheet}: no Cache-Control: {CACHE_STATIC_VERSIONED}")
 
 
 def check_console(site: str) -> None:
@@ -272,6 +296,8 @@ def run(
     report.append("health: ok")
     cookie, token = check_form(site)
     report.append("form: ok")
+    check_icons(site, version)
+    report.append("icons: ok")
     run_console_checks(site, version, tries, wait, report)
     expect("foreign-origin", slots_request(site, FOREIGN_ORIGIN, cookie, token), 403)
     report.append("foreign-origin: ok")

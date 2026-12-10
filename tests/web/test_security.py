@@ -196,9 +196,29 @@ def test_post_routes_answer_with_same_origin_headers(site: Site) -> None:
 
 
 def test_a_static_file_that_isnt_there_isnt_cached(site: Site) -> None:
-    missing = site.client.get("/static/nothing.css")
-    assert missing.status_code == 404
-    assert missing.headers["cache-control"] == "no-store"
+    for path in ("/static/nothing.css", f"/static/nothing.css?v={VERSION}"):
+        missing = site.client.get(path)
+        assert missing.status_code == 404
+        assert missing.headers["cache-control"] == "no-store"
+
+
+def test_a_versioned_static_file_is_cached_for_a_year(site: Site) -> None:
+    for path in ("/static/app.css", "/static/upload.js", "/static/branding/icon.svg"):
+        answer = site.client.get(f"{path}?v={VERSION}")
+        assert answer.status_code == 200
+        assert_secure(answer, cache="public, max-age=31536000, immutable")
+
+
+def test_an_unversioned_or_stale_static_file_is_cached_for_an_hour(site: Site) -> None:
+    for query in ("", "?v=old", f"?v={VERSION}&x=1", f"?x=1&v={VERSION}"):
+        answer = site.client.get(f"/static/app.css{query}")
+        assert answer.status_code == 200
+        assert_secure(answer, cache="public, max-age=3600")
+
+
+def test_pages_are_never_cached(site: Site) -> None:
+    for path in ("/", f"/?v={VERSION}", "/health", f"/health?v={VERSION}"):
+        assert_secure(site.client.get(path))
 
 
 def test_refusals_at_the_edge_are_logged_by_kind_only(site: Site, caplog: pytest.LogCaptureFixture) -> None:
@@ -215,6 +235,10 @@ def test_a_revalidated_static_file_keeps_its_cache_header(site: Site) -> None:
     again = site.client.get("/static/app.css", headers={"if-none-match": first.headers["etag"]})
     assert again.status_code == 304
     assert again.headers["cache-control"] == "public, max-age=3600"
+    versioned = f"/static/app.css?v={VERSION}"
+    again = site.client.get(versioned, headers={"if-none-match": first.headers["etag"]})
+    assert again.status_code == 304
+    assert again.headers["cache-control"] == "public, max-age=31536000, immutable"
 
 
 def test_the_csp_allows_the_host_the_photo_store_presigns_for() -> None:

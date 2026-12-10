@@ -17,6 +17,12 @@ def test_the_console_serves_its_own_stylesheet_cached(console: Console) -> None:
     assert answer.status_code == 200
     assert answer.headers["cache-control"] == "public, max-age=3600"
     assert answer.headers["x-content-type-options"] == "nosniff"
+    versioned = console.get(f"/console/static/app.css?v={VERSION}")
+    assert versioned.status_code == 200
+    assert versioned.headers["cache-control"] == "public, max-age=31536000, immutable"
+    icon = console.get(f"/console/static/branding/icon.svg?v={VERSION}")
+    assert icon.status_code == 200
+    assert icon.headers["cache-control"] == "public, max-age=31536000, immutable"
     missing = console.get("/console/static/nothing.css")
     assert missing.status_code == 404
     assert missing.headers["cache-control"] == "no-store"

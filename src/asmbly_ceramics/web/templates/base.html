@@ -7,6 +7,9 @@
 {# The console's pages take its own copy: the form's function may be offline. #}
 {% set static_root = "/console/static" if request.url.path.startswith("/console") else "/static" %}
 <link rel="stylesheet" href="{{ static_root }}/app.css?v={{ version }}">
+<link rel="icon" href="{{ static_root }}/branding/favicon.ico?v={{ version }}" sizes="16x16 32x32 48x48">
+<link rel="icon" href="{{ static_root }}/branding/icon.svg?v={{ version }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{ static_root }}/branding/apple-touch-icon.png?v={{ version }}">
 {% block scripts %}{% endblock %}
 {% block head_extra %}{% endblock %}
 </head>

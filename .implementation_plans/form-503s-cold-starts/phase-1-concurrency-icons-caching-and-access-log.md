@@ -1,6 +1,6 @@
 # Phase 1: Form concurrency, icons, caching and the access log
 
-> **Status:** [ ] Pending
+> **Status:** [~] In progress
 
 Refs #64. This phase stops the 503s. It doesn't touch the cold start itself; phase 3
 does.
@@ -66,7 +66,7 @@ does.
 | `scripts/make_icons.py` | Draws the icons from `brand.py` and `partials/ceramics-icon.svg` and writes the three files below. `--check DIR` writes them to `DIR` instead, for the test |
 | `src/asmbly_ceramics/web/static/branding/icon.svg` | The mark as a standalone SVG: `viewBox="0 0 38.4 38.4"`, the partial's path `d` unchanged, `fill` set to `CERAMICS`. Written by the script |
 | `src/asmbly_ceramics/web/static/branding/favicon.ico` | 16, 32 and 48 px, the mark in `CERAMICS` on transparency. Written by the script |
-| `src/asmbly_ceramics/web/static/branding/apple-touch-icon.png` | 180 × 180, RGB with no alpha (iOS fills transparency with black), the mark in `CERAMICS` on `ASMBLY_WHITE` with a margin. Written by the script |
+| `src/asmbly_ceramics/web/static/branding/apple-touch-icon.png` | 180 × 180, RGB with no alpha (iOS fills transparency with black), the mark in `CERAMICS` on `ASMBLY_WHITE`, 144 × 144 with an 18 px margin on every side. Written by the script |
 | `tests/web/test_icons.py` | The icons' tests (Tests below) |
 
 ## Files to modify
@@ -74,7 +74,7 @@ does.
 | Path | Change |
 | --- | --- |
 | `infra/app.yaml` | `FormFunction.ReservedConcurrentExecutions`: 5 to 25, with a comment. `HttpApiStage.AccessLogSettings.Format`: the new fields. The comment above `HttpApiStage` updated |
-| `src/asmbly_ceramics/web/security.py` | `CACHE_STATIC_VERSIONED`, `CACHE_ICON`; `CACHE_STATIC` keeps `public, max-age=3600` for an unversioned request |
+| `src/asmbly_ceramics/web/security.py` | `CACHE_STATIC_VERSIONED`, `CACHE_ICON`; `CACHE_STATIC` keeps `public, max-age=3600` for an unversioned request; `security_headers`' docstring names the three |
 | `src/asmbly_ceramics/web/app.py` | `ICON_FILES` and the form's three root icon routes; `SecurityHeaders` picks the cache value per path and query |
 | `src/asmbly_ceramics/web/templates/base.html` | Three `<link>`s for the icons, under `static_root`, each with `?v={{ version }}` |
 | `scripts/smoke.py` | `check_icons(site, version)`, run after `check_form` in `run` (not with `--form-offline`) |
@@ -154,11 +154,13 @@ The middleware needs the version: pass `version=settings.version` to it in
 
 ```python
 BRANDING = STATIC / "branding"
-ICON_FILES: Mapping[str, tuple[str, str]] = MappingProxyType({
-    "/favicon.ico": ("favicon.ico", "image/x-icon"),
-    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
-    "/apple-touch-icon-precomposed.png": ("apple-touch-icon.png", "image/png"),
-})
+ICON_FILES: Mapping[str, tuple[str, str]] = MappingProxyType(
+    {
+        "/favicon.ico": ("favicon.ico", "image/x-icon"),
+        "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+        "/apple-touch-icon-precomposed.png": ("apple-touch-icon.png", "image/png"),
+    }
+)
 ```
 
 - Each path is a `Route(path, icon, methods=["GET"])`; Starlette adds HEAD. The routes
@@ -194,9 +196,12 @@ ICON_FILES: Mapping[str, tuple[str, str]] = MappingProxyType({
 - No new dependency: Pillow is already one (`pyproject.toml`), and the script runs with
   `uv run python scripts/make_icons.py`.
 - Reads the `d` attribute from `partials/ceramics-icon.svg` with a small path reader.
-  It handles the commands that path uses (`M`, `h`, `v`, `H`, `V`, `c`, `Z`, absolute
-  and relative, with implicit repeats), and refuses any other command so that a future
-  change to the mark fails loudly. It flattens each cubic Bézier into 16 segments.
+  It handles the commands that path uses (`M`, `L`, `H`, `V`, `C`, `Z`, absolute and
+  relative, with implicit repeats; the mark uses `M`, `h`, `v`, `H`, `V`, `c`, `l` and
+  `Z`), and refuses any other command so that a future change to the mark fails loudly.
+  Numbers are read with a regular expression, not by splitting on commas or spaces: the
+  mark writes `-.4-3.3.8` for −0.4, −3.3, 0.8. It flattens each cubic Bézier into 16
+  segments.
 - Draws at 8× size and downsamples with `Image.Resampling.LANCZOS`. Subpath 1 (the
   square) is filled with `CERAMICS`. Subpaths 2 onward (the pot and the two side
   pieces, the holes) are filled with the background: transparency for the ICO,
@@ -236,8 +241,16 @@ workflow change.
   `/aws/apigateway/asmbly-ceramics-<env>`:
 
   ```
-  filter status = "503" | fields requestTime, httpMethod, path, lambdaStatus | sort requestTime desc
+  filter status = "503" | fields requestTime, httpMethod, path, lambdaStatus | sort @timestamp desc
   ```
+
+  With what `lambdaStatus` means beside a 503: `429`, Lambda throttled (reserved
+  concurrency used up); `200`, the app itself answered 503 (its deadline, or an AWS
+  service unavailable); `-`, API Gateway answered without invoking Lambda (its own
+  throttle answers 429, a timeout 504).
+- "Take the form offline at once" also says that a deploy which changes the form's
+  `ReservedConcurrentExecutions` in the template sets it again, so it brings an offline
+  form back.
 - One sentence on what the access log holds and what it never holds: the path, never
   the query string, address or user agent.
 
@@ -261,8 +274,11 @@ workflow change.
   `public, max-age=31536000, immutable` with the other security headers.
 - `test_an_unversioned_or_stale_static_file_is_cached_for_an_hour`: no query, and
   `?v=old`.
-- `test_a_missing_static_file_is_not_cached`: a 404 under `/static/` is `no-store`.
-- `test_pages_are_never_cached`: `/` stays `no-store`, unchanged.
+- `test_a_static_file_that_isnt_there_isnt_cached` (exists): a 404 under `/static/`
+  stays `no-store`, also with `?v=<VERSION>`.
+- `test_a_revalidated_static_file_keeps_its_cache_header` (exists): unversioned, keeps
+  the hour; add a versioned 304 that keeps the year.
+- `test_pages_are_never_cached` (new): `/` stays `no-store`, also with `?v=<VERSION>`.
 
 **`tests/web/console/test_own_assets.py`:**
 `/console/static/app.css?v=<VERSION>` is cached for a year;
@@ -286,18 +302,25 @@ workflow change.
   `?v={{ version }}`, so no future link escapes the year's cache rule.
 - `test_the_icons_are_drawn_from_the_brand`:
   - the PNG is 180 × 180 with no alpha;
-  - a corner pixel equals `CERAMICS`;
-  - a pixel inside the pot equals `ASMBLY_WHITE`;
+  - the corner pixel (0, 0) equals `ASMBLY_WHITE` (the margin);
+  - a pixel just inside the square's corner, (22, 22), equals `CERAMICS`;
+  - the pot's centre, the mark's (19.2, 20) scaled by 144 / 38.4 and offset by the
+    18 px margin, equals `ASMBLY_WHITE`;
   - the ICO holds 16, 32 and 48;
   - `icon.svg`'s `d` equals the partial's and its fill is `CERAMICS`.
 - `test_the_committed_icons_are_what_the_script_draws`: runs
   `scripts/make_icons.py --check <tmp>` and compares the decoded pixels (not the
-  bytes, which a Pillow upgrade may change) of each output with the committed file.
+  bytes, which a Pillow upgrade may change) of each output with the committed file,
+  within a per-channel tolerance of 8 so a resampling change in a Pillow upgrade doesn't
+  fail it for nothing visible.
 - `test_the_icons_live_where_artwork_may`: every file under `static/branding/` has a
   `branding` path part (the rule in `test_personal_data.py`), and nothing else under
   `static/` is an image.
 - `test_the_path_reader_refuses_a_command_it_does_not_know`: an `a` (arc) command
   raises `ValueError`.
+- `test_the_path_reader_reads_the_real_mark`: the partial's `d` gives four subpaths,
+  the first the 38.4 square, and numbers written without separators (`-.4-3.3.8`) read
+  as three.
 
 **`tests/scripts/test_smoke.py`:**
 
@@ -374,6 +397,10 @@ After the merge (stage, then prod), by the maintainer:
   - the form function's reserved concurrency;
   - the API stage's access-log format;
   - the form function's code (the icon routes, the cache headers and the icons).
+- **Precondition:** neither environment has its form offline (`FORM_OFFLINE` unset,
+  reserved concurrency not 0). This deploy changes `ReservedConcurrentExecutions`, so
+  CloudFormation sets it to 25 and would bring an offline form back. If one is offline,
+  hold the merge until it is back online.
 - **Check:** each smoke test, including `icons: ok`. Then steps 2 and 4 of
   Verification.
 - **Who confirms:** the maintainer, watching both smoke tests to the end.
@@ -383,7 +410,19 @@ After the merge (stage, then prod), by the maintainer:
 
 ## Admin actions
 
-None. Phase 2's bootstrap update is not needed for this phase.
+None. Phase 2's bootstrap update is not needed for this phase. Before the merge the
+maintainer checks the Rollout's precondition (no form offline).
+
+## Risk notes for the pull request
+
+- 25 reserved environments at 2 GB raise the worst-case cost of sustained abuse about
+  fivefold. The per-device rate limit, the daily email cap and the stage throttle
+  (burst 20, rate 5 per second) still bound it.
+- During a deploy, CloudFormation may update the function's code and its `APP_VERSION`
+  in separate calls. A request in that window could cache an old file under the new
+  `?v=` until the next deploy. Phase 3's published versions close the window.
+- Whether API Gateway JSON-escapes `$context.path` isn't confirmed. A hand-typed path
+  holding `"` could break that one log line, which Logs Insights then skips.
 
 ## Hand-off
 

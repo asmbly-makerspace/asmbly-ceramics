@@ -22,7 +22,9 @@ DEVICE_COOKIE = "__Host-device"
 RECEIVED_COOKIE = "__Host-received"
 DEVICE_COOKIE_MAX_AGE = 365 * 24 * 60 * 60  # a year, in seconds
 CACHE_NO_STORE = "no-store"
-CACHE_STATIC = "public, max-age=3600"
+CACHE_STATIC = "public, max-age=3600"  # a static file asked for without this deploy's ?v=
+CACHE_STATIC_VERSIONED = "public, max-age=31536000, immutable"  # ?v=<this deploy's version>
+CACHE_ICON = "public, max-age=604800"  # the root icon paths (`ICON_FILES`): a week
 _BAD_SOURCE_CHARACTERS = frozenset(";, \r\n\t")
 
 
@@ -56,7 +58,9 @@ def csp(photo_upload_origin: str, *, email_preview: bool = False) -> str:
 
 def security_headers(policy: str) -> Mapping[str, str]:
     """The headers every response carries; `Cache-Control` is `no-store` except on
-    static files, which the app sets to `CACHE_STATIC` itself."""
+    static files and the root icons, which the app sets itself: `CACHE_STATIC_VERSIONED`
+    for a static file asked for with this deploy's `?v=`, `CACHE_STATIC` for one asked
+    for without it, and `CACHE_ICON` for the root icons."""
     return MappingProxyType(
         {
             "Content-Security-Policy": policy,

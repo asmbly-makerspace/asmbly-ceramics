@@ -242,7 +242,10 @@ Resources:
       RouteKey: GET /console/drop-offs/{id}/photos/{proxy+}
       Target: !Sub 'integrations/${ConsoleIntegration}'
 
-  # Access logs hold no source address, user agent or query string.
+  # Access logs hold no source address, user agent, query string, authorizer field or
+  # integration error text. `path` is `$context.path`, which excludes the query string;
+  # the app's paths hold drop-off, load and note IDs and photo numbers at most, never a
+  # person's details. `lambdaStatus` is Lambda's own answer: 429 is a throttle (#64).
   HttpApiStage:
     Type: AWS::ApiGatewayV2::Stage
     DependsOn: [ConsoleRoute, ConsoleProxyRoute, ConsolePhotosRoute]
@@ -266,7 +269,7 @@ Resources:
           ThrottlingRateLimit: 30
       AccessLogSettings:
         DestinationArn: !GetAtt HttpApiLogGroup.Arn
-        Format: '{"requestId":"$context.requestId","routeKey":"$context.routeKey","status":"$context.status","responseLength":"$context.responseLength","integrationLatency":"$context.integrationLatency"}'
+        Format: '{"requestId":"$context.requestId","requestTime":"$context.requestTimeEpoch","httpMethod":"$context.httpMethod","path":"$context.path","routeKey":"$context.routeKey","status":"$context.status","lambdaStatus":"$context.integrationStatus","responseLength":"$context.responseLength","integrationLatency":"$context.integrationLatency","responseLatency":"$context.responseLatency"}'
       Tags:
         Project: !Ref ProjectSlug
         Component: App
@@ -315,7 +318,10 @@ Resources:
       Handler: asmbly_ceramics/entry/run.sh
       MemorySize: 2048 # Pillow decodes up to six 10 MB photos on submit
       Timeout: 29
-      ReservedConcurrentExecutions: 5
+      # One request per environment behind the Web Adapter: a phone's first load asks
+      # for the page, its stylesheet, its script and its icons at once, so a cold form
+      # needs several environments together (#64: 5 throttled into 503s).
+      ReservedConcurrentExecutions: 25
       Layers: [!Ref WebAdapterLayerArn]
       Environment:
         Variables:

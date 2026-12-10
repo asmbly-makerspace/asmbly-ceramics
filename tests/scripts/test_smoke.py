@@ -56,6 +56,24 @@ class Handler(BaseHTTPRequestHandler):
                 headers["Cache-Control"] = "max-age=60"
             headers["Set-Cookie"] = "__Host-device=d123; Path=/; Secure; HttpOnly"
             self.answer(200, f'<input name="submission" value="{TOKEN}">'.encode(), headers)
+        elif self.path in ("/favicon.ico", "/apple-touch-icon.png"):
+            headers = {"Content-Type": "image/png", "Cache-Control": "public, max-age=604800"}
+            if wrong == "icons-404":
+                self.answer(404)
+            elif wrong == "icons":
+                self.answer(200, b"<html>", {**headers, "Content-Type": "text/html"})
+            elif wrong == "icons-cache":
+                self.answer(200, b"\x89PNG", {**headers, "Cache-Control": "public, max-age=3600"})
+            else:
+                self.answer(200, b"\x89PNG", headers)
+        elif self.path == f"/static/app.css?v={VERSION}":
+            if wrong == "icons-css-404":
+                self.answer(404)
+            else:
+                cache = (
+                    "public, max-age=3600" if wrong == "icons-css" else "public, max-age=31536000, immutable"
+                )
+                self.answer(200, b"body{}", {"Content-Type": "text/css", "Cache-Control": cache})
         elif self.path == "/console":
             self.answer(302, headers={"Location": "/console/auth/sign-in?next=%2Fconsole"})
         elif self.path == "/console/auth/sign-in?next=%2Fconsole":
@@ -141,6 +159,7 @@ def test_every_check_passes_against_a_right_site(site: tuple[str, Stub]) -> None
     assert report == [
         "health: ok",
         "form: ok",
+        "icons: ok",
         "console-health: ok",
         "console: ok",
         "console-photo: ok",
@@ -158,6 +177,7 @@ def test_every_check_passes_against_a_right_site(site: tuple[str, Stub]) -> None
     [
         "health",
         "form",
+        "icons",
         "console-health",
         "console",
         "console-photo",
@@ -181,7 +201,7 @@ def test_an_upload_s3_cuts_off_while_it_is_sent_counts_as_refused(site: tuple[st
     url, server = site
     server.wrong = "close-early"
     report = smoke.run(url, VERSION, tries=1, wait=0)
-    assert report[9].startswith("oversized-upload: refused, ")
+    assert report[10].startswith("oversized-upload: refused, ")
 
 
 def test_with_the_form_offline_only_the_console_is_checked_and_the_form_must_stay_off(
@@ -199,6 +219,45 @@ def test_with_the_form_offline_only_the_console_is_checked_and_the_form_must_sta
     with pytest.raises(SmokeError) as failed:
         smoke.run(url, VERSION, tries=1, wait=0)
     assert failed.value.check == "health"
+
+
+@pytest.mark.parametrize(
+    ("wrong", "detail"),
+    [
+        ("icons-404", "/favicon.ico: expected 200, got 404"),
+        ("icons", "/favicon.ico: not an image"),
+        ("icons-cache", "/favicon.ico: no Cache-Control"),
+        ("icons-css-404", r"/static/app\.css\?v=\w+: expected 200, got 404"),
+        ("icons-css", r"/static/app\.css\?v=\w+: no Cache-Control"),
+    ],
+)
+def test_check_icons_fails_on_a_404_a_non_image_or_a_wrong_cache(
+    site: tuple[str, Stub], wrong: str, detail: str
+) -> None:
+    url, server = site
+    server.wrong = wrong
+    with pytest.raises(SmokeError, match=detail) as failed:
+        smoke.check_icons(url, VERSION)
+    assert failed.value.check == "icons"
+
+
+def test_check_icons_passes_on_the_expected_answers(site: tuple[str, Stub]) -> None:
+    url, _ = site
+    smoke.check_icons(url, VERSION)
+
+
+def test_run_checks_the_icons_right_after_the_form_and_not_with_the_form_offline(
+    site: tuple[str, Stub], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url, server = site
+    calls: list[str] = []
+    monkeypatch.setattr(smoke, "check_icons", lambda site, version: calls.append(version))
+    report = smoke.run(url, VERSION, tries=1, wait=0)
+    assert report[1:3] == ["form: ok", "icons: ok"]
+    assert calls == [VERSION]
+    server.form_offline = True
+    smoke.run(url, VERSION, tries=1, wait=0, form_offline=True)
+    assert calls == [VERSION]
 
 
 @pytest.mark.parametrize("check", ["console-health", "console", "form-offline"])
@@ -266,6 +325,13 @@ def test_the_size_limit_is_the_domain_s() -> None:
     from asmbly_ceramics.domain.limits import PHOTO_MAX_BYTES
 
     assert smoke.PHOTO_MAX_BYTES == PHOTO_MAX_BYTES
+
+
+def test_the_cache_values_are_the_app_s() -> None:
+    from asmbly_ceramics.web.security import CACHE_ICON, CACHE_STATIC_VERSIONED
+
+    assert smoke.CACHE_ICON == CACHE_ICON
+    assert smoke.CACHE_STATIC_VERSIONED == CACHE_STATIC_VERSIONED
 
 
 def test_only_http_urls_are_requested() -> None:

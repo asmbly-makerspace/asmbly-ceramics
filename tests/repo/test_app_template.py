@@ -264,14 +264,39 @@ def test_every_invoke_permission_is_for_api_gateway_on_this_api_only() -> None:
         }
 
 
-def test_access_logs_hold_no_address_agent_or_query() -> None:
+ACCESS_LOG_FIELDS = {
+    "requestId": "$context.requestId",
+    "requestTime": "$context.requestTimeEpoch",
+    "httpMethod": "$context.httpMethod",
+    "path": "$context.path",
+    "routeKey": "$context.routeKey",
+    "status": "$context.status",
+    "lambdaStatus": "$context.integrationStatus",
+    "responseLength": "$context.responseLength",
+    "integrationLatency": "$context.integrationLatency",
+    "responseLatency": "$context.responseLatency",
+}
+
+
+def test_access_logs_hold_exactly_the_fields_that_name_a_request_without_a_person() -> None:
+    """The method, the path (never its query string), the time and Lambda's own status
+    name a 503's file and say whether it was a throttle (#64); nothing names a person."""
     stage = RESOURCES["HttpApiStage"]["Properties"]
     log_format = stage["AccessLogSettings"]["Format"]
-    for field in ("requestId", "routeKey", "status", "responseLength", "integrationLatency"):
-        assert f"$context.{field}" in log_format
-    for leak in ("sourceIp", "userAgent", "identity", "path", "querystring", "authorizer"):
-        assert leak not in log_format
+    assert json.loads(log_format) == ACCESS_LOG_FIELDS
+    variables = re.findall(r"\$context\.([A-Za-z.]+)", log_format)
+    assert len(variables) == len(ACCESS_LOG_FIELDS)
+    for variable in variables:
+        for leak in ("identity", "sourceIp", "userAgent", "querystring", "authorizer", "error"):
+            assert leak.lower() not in variable.lower()
     assert stage["DefaultRouteSettings"] == {"ThrottlingBurstLimit": 20, "ThrottlingRateLimit": 5}
+
+
+def test_the_form_has_room_for_a_phones_first_load() -> None:
+    """A phone's first load asks for about six files at once and each environment serves
+    one request, so 5 throttled into 503s (#64)."""
+    assert FUNCTIONS["FormFunction"]["Properties"]["ReservedConcurrentExecutions"] == 25
+    assert FUNCTIONS["ConsoleFunction"]["Properties"]["ReservedConcurrentExecutions"] == 25
 
 
 # The roles -------------------------------------------------------------------------------

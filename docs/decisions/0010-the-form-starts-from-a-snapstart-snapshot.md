@@ -184,8 +184,9 @@ deploy's `APP_VERSION`.
   `/apple-touch-icon-precomposed.png`. The answers are files drawn from the brand, kept
   under `web/static/branding/`, with `Cache-Control: public, max-age=604800`.
 - Every page's head links the icons as versioned static files.
-- `/static/` and `/console/static/` files are served with
-  `Cache-Control: public, max-age=31536000, immutable`. Every page links them with
+- `/static/` and `/console/static/` files asked for with this deploy's `?v=<version>`
+  are served with `Cache-Control: public, max-age=31536000, immutable`; without it, or
+  with another version, they keep `public, max-age=3600`. Every page links them with
   `?v=<version>`.
 
 **Why:**
