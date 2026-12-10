@@ -1,0 +1,152 @@
+{
+  "plan_name": "form-503s-cold-starts",
+  "run": "form-503s-cold-starts",
+  "issue": 64,
+  "feature_branch": "feat/form-503s-cold-starts",
+  "worktree": ".claude/worktrees/offshore-form-503s-cold-starts",
+  "status": "in-progress",
+  "stage": "phases",
+  "selected_phases": "all",
+  "environment": {
+    "uv": "ready",
+    "jq": true,
+    "github": "gh",
+    "sam": true,
+    "aws_read": true
+  },
+  "plan_sha": null,
+  "phases": [
+    {
+      "id": "phase-1-concurrency-icons-caching-and-access-log",
+      "number": "1",
+      "title": "Form concurrency, icons, caching and the access log",
+      "domain": [
+        "web",
+        "infra",
+        "docs"
+      ],
+      "depends_on": [],
+      "status": "pending",
+      "base_sha": null,
+      "squashed_sha": null,
+      "review_rounds": null,
+      "cold_review": null,
+      "split_from": null,
+      "parked_branch": null,
+      "closes": [],
+      "refs": [],
+      "admin_actions": [],
+      "notes": ""
+    },
+    {
+      "id": "phase-2-deploy-rights-for-versions-and-aliases",
+      "number": "2",
+      "title": "Deploy rights for Lambda versions and aliases",
+      "domain": [
+        "infra"
+      ],
+      "depends_on": [],
+      "status": "pending",
+      "base_sha": null,
+      "squashed_sha": null,
+      "review_rounds": null,
+      "cold_review": null,
+      "split_from": null,
+      "parked_branch": null,
+      "closes": [],
+      "refs": [],
+      "admin_actions": [],
+      "notes": ""
+    },
+    {
+      "id": "phase-3-snapstart-for-the-form",
+      "number": "3",
+      "title": "SnapStart for the form",
+      "domain": [
+        "app",
+        "web",
+        "infra",
+        "ci",
+        "docs"
+      ],
+      "depends_on": [
+        "1",
+        "2"
+      ],
+      "status": "pending",
+      "base_sha": null,
+      "squashed_sha": null,
+      "review_rounds": null,
+      "cold_review": null,
+      "split_from": null,
+      "parked_branch": null,
+      "closes": [],
+      "refs": [],
+      "admin_actions": [],
+      "notes": ""
+    }
+  ],
+  "gate": {
+    "base_sha": null,
+    "result": null,
+    "squashed_sha": null,
+    "test_count": null,
+    "coverage": null,
+    "steps_skipped": []
+  },
+  "final_review": {
+    "base_sha": null,
+    "result": null,
+    "squashed_sha": null
+  },
+  "docs": {
+    "base_sha": null,
+    "squashed_sha": null
+  },
+  "qa": {
+    "base_sha": null,
+    "squashed_sha": null,
+    "closes": [],
+    "refs": []
+  },
+  "pr": {
+    "number": null,
+    "result": null,
+    "rounds": []
+  },
+  "events": [
+    {
+      "ts": "2026-12-09T22:35:14Z",
+      "type": "run_start"
+    },
+    {
+      "ts": "2026-12-10T01:20:29Z",
+      "type": "agent_retry",
+      "reason": "computer slept"
+    },
+    {
+      "ts": "2026-12-10T01:20:29Z",
+      "type": "decision",
+      "topic": "issue",
+      "choice": "#64"
+    },
+    {
+      "ts": "2026-12-10T01:20:29Z",
+      "type": "decision",
+      "topic": "cold start",
+      "choice": "SnapStart for the form in both envs, decision 0010 proposed",
+      "reason": "about $16 a month"
+    },
+    {
+      "ts": "2026-12-10T01:20:29Z",
+      "type": "decision",
+      "topic": "bootstrap",
+      "choice": "apply before the merge",
+      "reason": "PublishVersion rights"
+    },
+    {
+      "ts": "2026-12-10T01:20:29Z",
+      "type": "planned"
+    }
+  ]
+}
