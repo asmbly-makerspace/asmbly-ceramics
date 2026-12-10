@@ -3,6 +3,7 @@ signed cookies, the health check, and the 500 page."""
 
 import logging
 import re
+from dataclasses import fields
 from datetime import UTC, datetime, timedelta
 
 import httpx2
@@ -160,9 +161,8 @@ def test_settings_are_checked(world: World) -> None:
         "site_url": SITE,
         "photo_upload_origin": BUCKET_ORIGIN,
         "version": VERSION,
-        "cookie_key": COOKIE_KEY,
     }
-    WebSettings(**good)  # type: ignore[arg-type]  # a dict of mixed values, checked at run time
+    WebSettings(**good)
     for bad in (
         {"site_url": "testserver"},
         {"photo_upload_origin": "a b"},
@@ -170,22 +170,28 @@ def test_settings_are_checked(world: World) -> None:
         {"photo_upload_origin": "https:"},
         {"photo_upload_origin": "https://*.s3.us-east-2.amazonaws.com"},
         {"photo_upload_origin": BUCKET_ORIGIN + "/path"},
-        {"cookie_key": b"short"},
         {"version": ""},
         {"version": "x\n"},
     ):
-        with pytest.raises(ValueError, match=r"origin|CSP|key|version"):
-            WebSettings(**{**good, **bad})  # type: ignore[arg-type]  # a dict of mixed values, checked at run time
+        with pytest.raises(ValueError, match=r"origin|CSP|version"):
+            WebSettings(**{**good, **bad})
     assert origin_of("HTTPS://Ceramics.Example.org/path") == "https://ceramics.example.org"
     with pytest.raises(ValueError, match="status"):
         PageError(418)
-    assert "cookie_key" not in repr(WebSettings(**good))  # type: ignore[arg-type]  # a dict of mixed values, checked at run time
+
+
+def test_websettings_holds_no_key() -> None:
+    """The form reads its key per request, so a SnapStart snapshot holds none (decision 0010)."""
+    assert {f.name for f in fields(WebSettings)} == {"site_url", "photo_upload_origin", "version"}
+    with pytest.raises(TypeError):
+        WebSettings(site_url=SITE, photo_upload_origin=BUCKET_ORIGIN, version=VERSION, cookie_key=COOKIE_KEY)  # type: ignore[call-arg]  # the field is gone
+    assert repr(WebSettings(site_url=SITE, photo_upload_origin=BUCKET_ORIGIN, version=VERSION)) == (
+        f"WebSettings(site_url={SITE!r}, photo_upload_origin={BUCKET_ORIGIN!r}, version={VERSION!r})"
+    )
 
 
 def test_the_app_builds_more_than_once(world: World) -> None:
-    settings = WebSettings(
-        site_url=SITE, photo_upload_origin=BUCKET_ORIGIN, version=VERSION, cookie_key=COOKIE_KEY
-    )
+    settings = WebSettings(site_url=SITE, photo_upload_origin=BUCKET_ORIGIN, version=VERSION)
     for _ in range(2):
         with TestClient(create_app(services(world), settings), base_url=SITE) as client:
             assert client.get("/health").status_code == 200
@@ -253,7 +259,5 @@ def test_the_csp_allows_the_host_the_photo_store_presigns_for() -> None:
     [slot] = S3PhotoStore(a_client("s3", CLIENT_CONFIG), bucket).upload_slots(1, datetime.now(UTC))
     presigned_origin = origin_of(slot.post.url)
     assert presigned_origin == BUCKET_ORIGIN
-    settings = WebSettings(
-        site_url=SITE, photo_upload_origin=presigned_origin, version=VERSION, cookie_key=COOKIE_KEY
-    )
+    settings = WebSettings(site_url=SITE, photo_upload_origin=presigned_origin, version=VERSION)
     assert f"connect-src 'self' {presigned_origin};" in csp(settings.photo_upload_origin)

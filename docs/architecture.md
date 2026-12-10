@@ -199,7 +199,7 @@ setting, and a limit per recipient address, with an alarm on the mailer's send v
 both are built, planned in
 [harden-outgoing-email](../.implementation_plans/harden-outgoing-email/README.md).
 [Decision 0010](decisions/0010-the-form-starts-from-a-snapstart-snapshot.md)
-(proposed) adds to the hosting: the form's function starts from a Lambda SnapStart
-snapshot, through a `live` alias the HTTP API invokes, so a phone's first load doesn't
-wait for Python to start; planned in
+(proposed) adds to the hosting: the HTTP API invokes the form's function through a
+`live` alias in both environments, and in prod the function starts from a Lambda
+SnapStart snapshot, so a phone's first load doesn't wait for Python to start; planned in
 [form-503s-cold-starts](../.implementation_plans/form-503s-cold-starts/README.md).

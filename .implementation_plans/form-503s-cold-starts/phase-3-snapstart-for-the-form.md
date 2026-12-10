@@ -1,6 +1,6 @@
 # Phase 3: SnapStart for the form
 
-> **Status:** [ ] Pending
+> **Status:** [~] In progress
 
 Closes #64.
 
@@ -52,9 +52,13 @@ again (README, Admin actions).
 
 ## Goal
 
-- Every deploy publishes a new version of the form function with SnapStart on, in stage
-  and prod. The HTTP API invokes the `live` alias, which points at it.
-- A cold request restores the snapshot instead of starting Python, the app and the
+- Every deploy publishes a new version of the form function, in stage and prod. The
+  HTTP API invokes the `live` alias, which points at it.
+- SnapStart is on for that version **in prod only** (the maintainer's choice, decision
+  0010's "SnapStart on prod only"). Stage keeps the same version, alias, integration
+  and permission wiring without SnapStart, so each merge still exercises the version
+  and alias deploy on stage before prod.
+- A cold prod request restores the snapshot instead of starting Python, the app and the
   adapter.
 - Only the live version exists after a deploy.
 - The snapshot holds no key: the form reads `form-key` when a request needs it.
@@ -68,7 +72,7 @@ None.
 
 | Path | Change |
 | --- | --- |
-| `infra/app.yaml` | `FormFunction`: `AutoPublishAlias: live`, `VersionDeletionPolicy: Delete`, `SnapStart`. `FormIntegration` and `FormInvokePermission` name `!Ref FormFunction.Alias`; `FormIntegration` `DependsOn: FormInvokePermission` |
+| `infra/app.yaml` | `FormFunction`: `AutoPublishAlias: live`, `VersionDeletionPolicy: Delete`, `SnapStart` with `ApplyOn: !If [IsProd, PublishedVersions, None]`. `FormIntegration` and `FormInvokePermission` name `!Ref FormFunction.Alias`; `FormIntegration` `DependsOn: FormInvokePermission` |
 | `.github/workflows/deploy.yml` | A step "Stamp the form's package" after Build, in both jobs |
 | `tests/repo/test_deploy_workflow.py` | The new step's place and command |
 | `tests/repo/test_app_template.py` | SnapStart, the alias, the deletion policy, the integration and permission on the alias |
@@ -88,15 +92,19 @@ None.
 **`FormFunction`** (after `ReservedConcurrentExecutions: 25`, from phase 1):
 
 ```yaml
-      # Decision 0010: each deploy publishes a version, Lambda snapshots its start, and a
-      # cold request restores the snapshot. The API invokes the `live` alias; only the
-      # live version is kept (old ones are deleted in the update's cleanup, so their
-      # snapshots stop being charged). Reserved concurrency covers every version.
+      # Decision 0010: each deploy publishes a version and the API invokes the `live`
+      # alias, in both environments. In prod only, Lambda snapshots the version's start
+      # and a cold request restores the snapshot; stage runs the same version and alias
+      # without SnapStart's cost. Only the live version is kept (old ones are deleted in
+      # the update's cleanup, so their snapshots stop being charged). Reserved
+      # concurrency covers every version.
       AutoPublishAlias: live
       VersionDeletionPolicy: Delete
       SnapStart:
-        ApplyOn: PublishedVersions
+        ApplyOn: !If [IsProd, PublishedVersions, None]
 ```
+
+- `IsProd` is the template's existing condition (`AppEnv == prod`).
 
 - No `AutoPublishAliasAllProperties`. The deploy's stamp (ci, below) changes the
   package on every deploy, so every deploy publishes.
@@ -143,11 +151,12 @@ In both jobs of `deploy.yml`, right after **Build** and before **Compose check**
       # APP_VERSION, which the smoke test reads from /health through the alias.
       - name: Stamp the form's package
         if: steps.tip.outputs.tip == 'true'
-        run: printf '%s\n' "${GITHUB_SHA::7}" > .aws-sam/build/FormFunction/asmbly_ceramics/deployed-commit.txt
+        run: printf '%s\n' "${GITHUB_SHA::7} ${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}" > .aws-sam/build/FormFunction/asmbly_ceramics/deployed-commit.txt
 ```
 
 - Nothing reads the file; it only makes the package distinct.
-- It holds a commit SHA, which is public.
+- It holds a commit SHA and the run's ID and attempt, which are public. The run makes
+  a rerun of the same commit publish too (review, 10 December 2026).
 - It needs no credentials, and it runs before the AWS steps, so the step-order test
   sees it before the mask.
 
@@ -198,6 +207,25 @@ The key move, so the snapshot holds no secret:
 - Logging: no new line beyond `form_key_missing`, which carries `event` and `level`
   only.
 
+Settled at prep (9 December 2026):
+
+- `submit` reads the key inside its `try`, before the use case, so an unavailable or
+  missing key re-renders the form with its fields, slots and token and the "try again"
+  notice, as any other `Unavailable` does.
+- `received` redirects before reading the key when there is no cookie.
+- A short `form-key` logs `form_key_too_short` at ERROR (no value), like a missing one,
+  so the `logged-errors` alarm fires.
+- `build_console_services` keeps the 32-byte check on `session-key` that `WebSettings`
+  used to make: a short key still fails the console's start (`ValueError`).
+- `uuid.uuid4()` (`adapters/aws/records.py`) also reads the kernel's generator, which a
+  restore reseeds; it goes on the Hand-off's grep list.
+- The runbooks note that whether a SnapStart version can be published while the form is
+  offline at reserved concurrency 0 is unconfirmed (if prod's deploy fails at the
+  version then, put the concurrency back to 25 and run **Deploy** again), that the
+  integration switch reaches the API through the stage's `AutoDeploy` within seconds,
+  and that rotating `form-key` is best done at a quiet hour: for up to 5 minutes, an ID
+  page opened right after a submit may go back to the form.
+
 What needs no change, and why (decision 0010):
 
 - `secrets.token_urlsafe` and the device cookie read the kernel's generator, which
@@ -219,11 +247,11 @@ The builder confirms each of these with a grep and notes the result in the Hand-
 - A new short section, **"The form's SnapStart versions"**:
   - **Check** (read only):
     - `aws lambda get-function-configuration --function-name asmbly-ceramics-<env>-form --qualifier live --query '[Version,SnapStart,State]'`
-      shows a number, `ApplyOn: PublishedVersions`, `OptimizationStatus: On`,
-      `State: Active`;
+      shows a number and `State: Active`; prod shows `ApplyOn: PublishedVersions`,
+      `OptimizationStatus: On`, stage `ApplyOn: None`, `OptimizationStatus: Off`;
     - `aws lambda list-versions-by-function --function-name asmbly-ceramics-<env>-form --query 'Versions[].Version'`
       shows `$LATEST` and one number.
-  - **If a deploy fails at `FormFunctionVersion…`:** the snapshot's start failed (the
+  - **If prod's deploy fails at `FormFunctionVersion…`:** the snapshot's start failed (the
     version is `Failed`). The form's log group at that time shows the start's error.
     CloudFormation rolls back, and the alias keeps serving the previous version. Fix it
     and merge again.
@@ -233,7 +261,8 @@ The builder confirms each of these with a grep and notes the result in the Hand-
     ```
     filter @message like /Restore Duration/ | parse @message "Restore Duration: * ms" as restore | stats count(*), avg(restore), max(restore)
     ```
-  - **Cost:** about $7.80 a month per environment while the version exists. A
+  - **Cost:** about $7.80 a month for prod while the version exists; stage has no
+    snapshot and costs nothing extra. A
     hand-made version is never deleted by the stack: delete it with
     `aws lambda delete-function --function-name asmbly-ceramics-<env>-form --qualifier <n>`,
     a change, so run it only as a runbook step the maintainer asks for.
@@ -255,8 +284,10 @@ cached for 5 minutes)."
 
 - `test_the_form_starts_from_a_snapstart_snapshot_through_its_live_alias`:
   - `FormFunction` has `AutoPublishAlias == "live"`, `VersionDeletionPolicy ==
-    "Delete"`, `SnapStart == {"ApplyOn": "PublishedVersions"}`, and no
-    `ProvisionedConcurrencyConfig`;
+    "Delete"`, `SnapStart == {"ApplyOn": {"Fn::If": ["IsProd", "PublishedVersions",
+    "None"]}}`, and no `ProvisionedConcurrencyConfig`;
+  - `IsProd` is `AppEnv == prod`, so stage resolves to `None` and prod to
+    `PublishedVersions`;
   - the console, mailer and close have no `SnapStart` and no `AutoPublishAlias`.
 - `test_the_api_invokes_the_form_only_through_its_alias`:
   - `FormIntegration.IntegrationUri == {"Ref": "FormFunction.Alias"}` and its
@@ -304,8 +335,8 @@ cached for 5 minutes)."
 
 ## Acceptance criteria
 
-1. `FormFunction` publishes a SnapStart version on every deploy behind the `live`
-   alias, and keeps only that version (#64: "the chosen cold-start fix is in
+1. `FormFunction` publishes a version on every deploy behind the `live` alias in both
+   environments, with SnapStart on in prod only, and keeps only that version (#64: "the chosen cold-start fix is in
    `infra/app.yaml`").
 2. The HTTP API invokes only the `live` alias, and its permission is created before the
    integration switches.
@@ -316,9 +347,9 @@ cached for 5 minutes)."
 5. A missing, unavailable or short `form-key` shows "try again", stores nothing and
    logs no value.
 6. The console, the mailer and the close are unchanged.
-7. On stage after the merge, a cold form request logs `Restore Duration` and no
+7. On prod after the merge, a cold form request logs `Restore Duration` and no
    `Init Duration`, and `OptimizationStatus` reads `On` (#64: "starts in well under the
-   1.6 s average").
+   1.6 s average"). On stage, the live version's `SnapStart.ApplyOn` reads `None`.
 8. The runbooks say how to check the versions, what a failed snapshot looks like, the
    restore query, and what rotating `form-key` now does.
 
@@ -347,41 +378,54 @@ Checklists:
 
 After the merge, by the maintainer (all read only):
 
-1. Both smoke tests pass. `health: ok` means the alias serves the new commit.
+1. Both smoke tests pass. On stage, `health: ok` shows the alias serves the new commit
+   (no snapshot is involved). On prod it shows more: the deploy only completes once the
+   SnapStart version is `Active` (a failed snapshot fails the deploy and rolls back),
+   so a passing smoke test shows the snapshot was taken and the published version
+   answers through the alias with this deploy's commit. It can't show a cold restore:
+   the smoke test may reach a warm environment.
 2. For each environment,
    `aws lambda get-function-configuration --function-name asmbly-ceramics-<env>-form --qualifier live --query '[Version,SnapStart,State]'`
-   shows a number, `PublishedVersions`, `On` and `Active`.
-   `list-versions-by-function` shows `$LATEST` and one number.
-3. After an hour without use, open stage's form on a phone, then run the restore query
+   shows a number and `Active`; prod shows `PublishedVersions` and `On`, stage `None`
+   and `Off`. `list-versions-by-function` shows `$LATEST` and one number.
+3. On stage, submit one made-up drop-off (a made-up name, an `example.org` address
+   built for the test, and a photo of a pot or a blank card). It gets an ID, and its
+   received email arrives. That shows the per-request key read works through the alias.
+4. After an hour without use, open prod's form on a phone, then run the restore query
    (operations runbook). It shows at least one restore, and the REPORT lines show no
-   `Init Duration` for the published version.
-4. Submit one made-up drop-off on stage (a made-up name, an `example.org` address built
-   for the test, and a photo of a pot or a blank card). It gets an ID, and its received
-   email arrives. That shows the key read, the credentials and the AWS calls work after
-   a restore.
-5. The next morning, prod's first scan works. The `logged-errors` and `api-5xx` alarms
+   `Init Duration` for the published version. The `logged-errors` alarm stays quiet,
+   which shows the key read, the credentials and the AWS calls work after a restore.
+5. After the **next** merge's deploy, `list-versions-by-function` on both environments
+   still shows `$LATEST` and one number: the first deploy has no old version to delete,
+   so only the second shows that deletion works. Two numbers means the cleanup's
+   `DeleteFunction` on the old version was refused: read the stack's events for
+   `DELETE_FAILED` (a leaked prod version costs about $7.80 a month).
+6. The next morning, prod's first scan works. The `logged-errors` and `api-5xx` alarms
    stay quiet, which shows credentials don't expire in the snapshot. Over the first
    week, the restore query's average is under a second.
 
 ## Rollout
 
 - **What is done:** the merge's **Deploy**, stage then prod. In each it:
-  - updates the form function (SnapStart on);
-  - publishes its first version. Lambda runs the form's start once and snapshots it;
-    the deploy waits for `Active`, a minute or two;
+  - updates the form function (SnapStart on in prod only);
+  - publishes its first version. In prod, Lambda runs the form's start once and
+    snapshots it; the deploy waits for `Active`, a minute or two;
   - creates the `live` alias and its invoke permission;
   - points the integration at the alias;
   - in the cleanup, removes the old permission. No old version exists yet.
-- **Check:** Verification 1 to 4 on stage, then 1, 2 and 5 on prod.
+- **Check:** Verification 1 to 3 on stage, then 1, 2, 4 and 6 on prod; 5 on both after
+  the next merge.
 - **Who confirms:** the maintainer, watching both smoke tests to the end.
 - **Undo:** a revert pull request, merged on the maintainer's word. Its deploy points
   the integration back at the function, restores the old permission, turns SnapStart
   off and deletes the alias and the version (their policy is `Delete`), which stops
   the cache charge. Phase 1's concurrency and phase 2's rights stay.
 
-  If stage's deploy fails instead (a refused right, a failed snapshot), CloudFormation
-  rolls stage back by itself, and prod's job doesn't run. Read the error, fix it in a
-  new pull request, or apply a missing right with a new phase-2-style bootstrap change.
+  If stage's deploy fails instead (a refused right, a broken alias), CloudFormation
+  rolls stage back by itself, and prod's job doesn't run. If prod's deploy fails at the
+  snapshot, CloudFormation rolls prod back and the alias keeps serving the previous
+  version; stage keeps the new code, which is safe since it runs without SnapStart.
+  Read the error, fix it in a new pull request, or apply a missing right with a new phase-2-style bootstrap change.
 
 ## Admin actions
 
@@ -390,11 +434,36 @@ confirmed (phase 2's Admin actions and Hand-off). Nothing else.
 
 ## Hand-off
 
-Filled in when the phase is done:
+Built on branch `feat/form-503s-cold-starts` (10 December 2026); the rollout check waits
+for the merge.
 
-- [ ] The form's `live` alias and the deletion policy; how to read restore times.
-- [ ] `WebServices.keys` and `_cookie_key`. A later public page (#9's kiln schedule)
+- [x] **The alias.** `FormFunction` has `AutoPublishAlias: live`,
+      `VersionDeletionPolicy: Delete` and `SnapStart.ApplyOn: !If [IsProd,
+      PublishedVersions, None]`. `FormIntegration` (`DependsOn: FormInvokePermission`)
+      and `FormInvokePermission` name `!Ref FormFunction.Alias`; the console's stay on
+      its function. Each deploy writes `deployed-commit.txt` into the form's built
+      package ("Stamp the form's package", both jobs of `deploy.yml`), so every deploy
+      publishes. Restore times: the Logs Insights query in the operations runbook's
+      "The form's versions and SnapStart".
+- [x] **The key.** `WebServices.keys: Secrets`; `public._cookie_key(request)` reads
+      `SecretName.FORM_KEY` per request (5-minute cache), turns a missing key into
+      `form_key_missing` and a short one into `form_key_too_short` (ERROR, no value),
+      both `SecretsUnavailable`; a value that isn't base64 or is empty logs
+      `form_key_unusable` (ERROR, its code only). `submit` reads it inside its `try`, before the use
+      case; `received` reads it only when a cookie is present. `WebSettings` holds no
+      key; `build_console_services` still reads `session-key` at start and refuses one
+      under 32 bytes (`SESSION_KEY_MIN_BYTES`). A later public page (#9's kiln schedule)
       that signs anything reads its key the same way, never at start.
-- [ ] The grep results for decision 0010's "nothing unique or secret at start" claims.
-- [ ] Stage's first restore times and prod's first week's average, with the date, so
-      that decision 0010's "What has and has not been seen to work" can be updated.
+- [x] **Grep for "nothing unique or secret at start"** (`src/`, 10 December 2026): no
+      `random` module use. Random values come from `secrets.token_urlsafe` /
+      `token_hex` (`web/security.py`, `web/console/session.py`, `adapters/aws/photos.py`,
+      `adapters/aws/keys.py`) and `uuid.uuid4()` (`adapters/aws/records.py`), all at
+      request time and all from the kernel's generator, which a restore reseeds.
+      `KeyHasher` reads `hash-key` on first use (`use_cases/keys.py`); `CurrentStudio`
+      reads the studio on first use; `build_form_services` calls no AWS API
+      (`tests/test_composition.py::test_the_form_starts_without_calling_aws`).
+- [ ] After the next merge's deploy, both environments keep one numbered version
+      (Verification 5), by the maintainer.
+- [ ] Prod's first restore times and first week's average, with the date, so that
+      decision 0010's "What has and has not been seen to work" can be updated (after
+      the merge, by the maintainer).

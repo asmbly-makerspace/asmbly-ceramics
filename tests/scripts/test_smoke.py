@@ -56,6 +56,11 @@ class Handler(BaseHTTPRequestHandler):
                 headers["Cache-Control"] = "max-age=60"
             headers["Set-Cookie"] = "__Host-device=d123; Path=/; Secure; HttpOnly"
             self.answer(200, f'<input name="submission" value="{TOKEN}">'.encode(), headers)
+        elif self.path == "/drop-off/received":
+            if wrong == "form-key" or self.headers.get("Cookie") != smoke.MADE_UP_RECEIVED:
+                self.answer(503)
+            else:
+                self.answer(303, headers={"Location": "/"})
         elif self.path in ("/favicon.ico", "/apple-touch-icon.png"):
             headers = {"Content-Type": "image/png", "Cache-Control": "public, max-age=604800"}
             if wrong == "icons-404":
@@ -160,6 +165,7 @@ def test_every_check_passes_against_a_right_site(site: tuple[str, Stub]) -> None
         "health: ok",
         "form: ok",
         "icons: ok",
+        "form-key: ok",
         "console-health: ok",
         "console: ok",
         "console-photo: ok",
@@ -178,6 +184,7 @@ def test_every_check_passes_against_a_right_site(site: tuple[str, Stub]) -> None
         "health",
         "form",
         "icons",
+        "form-key",
         "console-health",
         "console",
         "console-photo",
@@ -201,7 +208,7 @@ def test_an_upload_s3_cuts_off_while_it_is_sent_counts_as_refused(site: tuple[st
     url, server = site
     server.wrong = "close-early"
     report = smoke.run(url, VERSION, tries=1, wait=0)
-    assert report[10].startswith("oversized-upload: refused, ")
+    assert report[11].startswith("oversized-upload: refused, ")
 
 
 def test_with_the_form_offline_only_the_console_is_checked_and_the_form_must_stay_off(
@@ -365,6 +372,34 @@ def test_a_wrong_sign_in_address_fails_the_console_check(
     monkeypatch.setattr(smoke, "request", answer)
     with pytest.raises(SmokeError, match=detail):
         smoke.check_console("https://ceramics-stage.example.org")
+
+
+def test_the_form_key_check_against_the_real_form_app(monkeypatch: pytest.MonkeyPatch, world: World) -> None:
+    """Against the form as built on the fakes: a readable key passes, a missing one fails."""
+    from email.message import Message
+
+    from starlette.testclient import TestClient
+
+    from asmbly_ceramics.ports.secrets import SecretName
+    from asmbly_ceramics.web.app import create_app
+    from tests.web.conftest import SITE, services, settings
+
+    with TestClient(create_app(services(world), settings()), base_url=SITE) as client:
+
+        def through_client(url: str, *, headers: dict[str, str] | None = None, **_: object) -> smoke.Answer:
+            client.cookies.clear()
+            response = client.get(url.removeprefix(SITE), headers=headers, follow_redirects=False)
+            found = Message()
+            for name, value in response.headers.multi_items():
+                found[name] = value
+            return smoke.Answer(response.status_code, found, response.content)
+
+        monkeypatch.setattr(smoke, "request", through_client)
+        smoke.check_form_key(SITE)
+        world.secrets.remove(SecretName.FORM_KEY)
+        with pytest.raises(SmokeError) as failed:
+            smoke.check_form_key(SITE)
+        assert str(failed.value) == "form-key: expected 303, got 503"
 
 
 def test_the_console_checks_pass_against_the_real_console_app(

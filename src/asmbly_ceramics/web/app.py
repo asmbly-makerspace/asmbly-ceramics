@@ -9,7 +9,7 @@ request under its deadline. The tests and `local.py` build them on the in-memory
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 
@@ -28,6 +28,7 @@ from asmbly_ceramics import deadline
 from asmbly_ceramics.domain import limits
 from asmbly_ceramics.ports.clock import Clock
 from asmbly_ceramics.ports.errors import Unavailable
+from asmbly_ceramics.ports.secrets import Secrets
 from asmbly_ceramics.use_cases.received import ReceivedSummary
 from asmbly_ceramics.use_cases.studio import ViewStudioChoices
 from asmbly_ceramics.use_cases.submit import SubmitDropOff
@@ -44,7 +45,6 @@ from asmbly_ceramics.web.security import (
     security_headers,
 )
 
-COOKIE_KEY_MIN_BYTES = 32
 APP_ROLES = ("form", "console")
 STATIC = Path(__file__).parent / "static"
 CONSOLE_PREFIX = "/console"
@@ -67,9 +67,8 @@ class WebSettings:
     site_url: str  # "https://ceramics.asmbly.org"; its scheme and host are the only allowed Origin
     photo_upload_origin: str  # "https://<bucket>.s3.us-east-2.amazonaws.com", for connect-src
     version: str  # shown by /health and on static URLs
-    # Signs __Host-received: SecretName.FORM_KEY on the form's app (phase 7). The console's
-    # app sets the session key here, which it reads at start so a missing key fails then.
-    cookie_key: bytes = field(repr=False)
+    # No key: the form reads `form-key` per request through `WebServices.keys`, so a
+    # SnapStart snapshot holds none (decision 0010).
 
     def __post_init__(self) -> None:
         origin_of(self.site_url)  # ValueError when it has no scheme and host
@@ -79,8 +78,6 @@ class WebSettings:
             or "*" in self.photo_upload_origin
         ):
             raise ValueError("the photo upload origin is one scheme and host, no wildcard")
-        if len(self.cookie_key) < COOKIE_KEY_MIN_BYTES:
-            raise ValueError("the cookie key is too short")
         if not self.version or not self.version.isprintable() or len(self.version) > 64:
             raise ValueError("a version is a short printable string")
 
@@ -92,6 +89,9 @@ class WebServices:
     submit_drop_off: SubmitDropOff
     received_summary: ReceivedSummary  # the ID page's summary, no contact details
     clock: Clock  # the __Host-received cookie's expiry
+    # FORM_KEY signs __Host-received: read per request (cached 5 minutes), never at
+    # start, so a SnapStart snapshot holds no key (decision 0010).
+    keys: Secrets
 
 
 class SecurityHeaders:

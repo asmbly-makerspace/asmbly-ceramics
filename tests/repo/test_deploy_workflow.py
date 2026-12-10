@@ -67,6 +67,7 @@ def test_the_steps_run_in_order_and_the_mask_comes_before_any_aws_output() -> No
             index(job, "actions/checkout@"),
             index(job, "aws-actions/setup-sam@"),
             index(job, "Build"),
+            index(job, "Stamp the form's package"),
             index(job, "Compose check"),
             index(job, "aws-actions/configure-aws-credentials@"),
             index(job, "Mask the account ID"),
@@ -77,6 +78,24 @@ def test_the_steps_run_in_order_and_the_mask_comes_before_any_aws_output() -> No
         assert order == sorted(order), job
         mask = steps(job)[index(job, "Mask the account ID")]["run"]
         assert mask == 'echo "::add-mask::$(aws sts get-caller-identity --query Account --output text)"'
+
+
+STAMP = (
+    "printf '%s\\n' \"${GITHUB_SHA::7} ${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}\" "
+    "> .aws-sam/build/FormFunction/asmbly_ceramics/deployed-commit.txt"
+)
+
+
+def test_each_deploy_stamps_the_forms_package_with_its_commit() -> None:
+    """SAM publishes a form version only when its package changes (decision 0010): the
+    stamp, right after Build and before any credentials, makes every deploy publish."""
+    for job in JOBS:
+        stamp = index(job, "Stamp the form's package")
+        assert stamp == index(job, "Build") + 1, job
+        assert stamp < index(job, "aws-actions/configure-aws-credentials@"), job
+        step = steps(job)[stamp]
+        assert step["run"] == STAMP, job
+        assert set(step) == {"name", "if", "run"}, job
 
 
 def test_credentials_come_only_from_the_environment_s_secrets() -> None:

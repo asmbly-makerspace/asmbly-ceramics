@@ -47,8 +47,10 @@ The outcome:
   access log that names the path, method, time and Lambda's status.
 - **Phase 2** gives the bootstrap's execution role the Lambda version and alias rights
   that SnapStart needs.
-- **Phase 3** turns on SnapStart for the form behind a `live` alias, so a cold request
-  restores a snapshot instead of starting Python.
+- **Phase 3** publishes a version of the form on every deploy behind a `live` alias in
+  both environments, and turns on SnapStart for it in prod only (the maintainer's
+  choice), so a cold prod request restores a snapshot instead of starting Python. Stage
+  exercises the version and alias deploy without SnapStart's cost.
 
 [Decision 0010](../../docs/decisions/0010-the-form-starts-from-a-snapstart-snapshot.md)
 (proposed, written with this plan) records the choice and the options that lost:
@@ -76,8 +78,8 @@ What changes at the edges:
   No route decides a rule.
 - **Ports:** none new and none changed. `Secrets` keeps its contract and its 5-minute
   cache, with `SsmSecrets` and the in-memory fake behind it.
-- **Infrastructure:** the form function's reserved concurrency, SnapStart, its `live`
-  alias, and the HTTP API's access-log format and integration target. The execution
+- **Infrastructure:** the form function's reserved concurrency, SnapStart (prod
+  only), its `live` alias, and the HTTP API's access-log format and integration target. The execution
   role gets version and alias rights.
 
 Room to grow: the kiln schedule (#9) would be a public page on the form's function. It
@@ -101,7 +103,7 @@ Only the pull request that lands phase 3 says `Closes #64`. Earlier ones say `Re
 | --- | --- | --- | --- | --- |
 | [1](phase-1-concurrency-icons-caching-and-access-log.md) | Form concurrency, icons, caching and the access log | web, infra, docs | L (~600) | [~] In progress |
 | [2](phase-2-deploy-rights-for-versions-and-aliases.md) | Deploy rights for Lambda versions and aliases | infra | S (~90) | [~] In progress |
-| [3](phase-3-snapstart-for-the-form.md) | SnapStart for the form | app, web, infra, ci, docs | L (~500) | [ ] Pending |
+| [3](phase-3-snapstart-for-the-form.md) | SnapStart for the form | app, web, infra, ci, docs | L (~500) | [~] In progress |
 
 ## Dependencies
 

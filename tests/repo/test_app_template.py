@@ -239,9 +239,11 @@ def test_every_integration_is_a_lambda_proxy_to_this_stacks_own_functions() -> N
         n: r["Properties"] for n, r in RESOURCES.items() if r["Type"] == "AWS::ApiGatewayV2::Integration"
     }
     assert set(integrations) == {"FormIntegration", "ConsoleIntegration"}
+    # The form through its `live` alias (decision 0010), the console through its function.
+    assert integrations["FormIntegration"]["IntegrationUri"] == {"Ref": "FormFunction.Alias"}
+    assert integrations["ConsoleIntegration"]["IntegrationUri"] == {"Fn::GetAtt": ["ConsoleFunction", "Arn"]}
     for name, properties in integrations.items():
         assert properties["IntegrationType"] == "AWS_PROXY", name
-        assert properties["IntegrationUri"]["Fn::GetAtt"][0] in FUNCTIONS, name
         for key in ("ConnectionId", "ConnectionType", "CredentialsArn", "IntegrationSubtype"):
             assert key not in properties, (name, key)
     for name, resource in RESOURCES.items():
@@ -250,9 +252,12 @@ def test_every_integration_is_a_lambda_proxy_to_this_stacks_own_functions() -> N
 
 
 def test_every_invoke_permission_is_for_api_gateway_on_this_api_only() -> None:
-    permissions = [r for r in RESOURCES.values() if r["Type"] == "AWS::Lambda::Permission"]
-    assert permissions
-    for permission in permissions:
+    permissions = {n: r for n, r in RESOURCES.items() if r["Type"] == "AWS::Lambda::Permission"}
+    assert {n: r["Properties"]["FunctionName"] for n, r in permissions.items()} == {
+        "FormInvokePermission": {"Ref": "FormFunction.Alias"},
+        "ConsoleInvokePermission": {"Ref": "ConsoleFunction"},
+    }
+    for permission in permissions.values():
         properties = permission["Properties"]
         assert properties["Principal"] == "apigateway.amazonaws.com"
         assert properties["Action"] == "lambda:InvokeFunction"
@@ -290,6 +295,39 @@ def test_access_logs_hold_exactly_the_fields_that_name_a_request_without_a_perso
         for leak in ("identity", "sourceIp", "userAgent", "querystring", "authorizer", "error"):
             assert leak.lower() not in variable.lower()
     assert stage["DefaultRouteSettings"] == {"ThrottlingBurstLimit": 20, "ThrottlingRateLimit": 5}
+
+
+def test_the_form_starts_from_a_snapstart_snapshot_through_its_live_alias() -> None:
+    """Every deploy publishes a version behind `live`, in both environments, and keeps
+    only that one; SnapStart is on in prod only (decision 0010, the maintainer's choice)."""
+    form = FUNCTIONS["FormFunction"]["Properties"]
+    assert form["AutoPublishAlias"] == "live"
+    assert form["VersionDeletionPolicy"] == "Delete"
+    assert form["SnapStart"] == {"ApplyOn": {"Fn::If": ["IsProd", "PublishedVersions", "None"]}}
+    assert TEMPLATE["Conditions"]["IsProd"] == {"Fn::Equals": [{"Ref": "AppEnv"}, "prod"]}
+    assert "ProvisionedConcurrencyConfig" not in form
+    assert "AutoPublishAliasAllProperties" not in form
+    for name, function in FUNCTIONS.items():
+        if name != "FormFunction":
+            for key in ("SnapStart", "AutoPublishAlias", "ProvisionedConcurrencyConfig"):
+                assert key not in function["Properties"], (name, key)
+    for key in ("SnapStart", "AutoPublishAlias"):
+        assert key not in GLOBALS, key
+
+
+def test_the_api_invokes_the_form_only_through_its_alias() -> None:
+    integration = RESOURCES["FormIntegration"]
+    assert integration["Properties"]["IntegrationUri"] == {"Ref": "FormFunction.Alias"}
+    depends_on = integration["DependsOn"]
+    assert "FormInvokePermission" in ([depends_on] if isinstance(depends_on, str) else depends_on)
+    assert RESOURCES["FormInvokePermission"]["Properties"]["FunctionName"] == {"Ref": "FormFunction.Alias"}
+
+
+def test_no_web_adapter_snapstart_hook_is_configured() -> None:
+    """Decision 0010 uses no restore hook: nothing secret or unique is made at start."""
+    for name, function in {"Globals": {"Properties": GLOBALS}, **FUNCTIONS}.items():
+        variables = function["Properties"].get("Environment", {}).get("Variables", {})
+        assert not [v for v in variables if v.startswith("AWS_LWA_SNAPSTART_")], name
 
 
 def test_the_form_has_room_for_a_phones_first_load() -> None:

@@ -5,7 +5,7 @@
   "feature_branch": "feat/form-503s-cold-starts",
   "worktree": ".claude/worktrees/offshore-form-503s-cold-starts",
   "status": "in-progress",
-  "stage": "phases",
+  "stage": "gate",
   "selected_phases": "all",
   "environment": {
     "uv": "ready",
@@ -52,7 +52,7 @@
       "depends_on": [],
       "status": "done",
       "base_sha": "8bc3a1d6d3966747ab5fda04ae7b2e730d00c66c",
-      "squashed_sha": null,
+      "squashed_sha": "f3cd122c106548a9d5fc87611f34c633c83eaaec",
       "review_rounds": 1,
       "cold_review": "skipped (whole-branch only)",
       "split_from": null,
@@ -81,16 +81,20 @@
         "1",
         "2"
       ],
-      "status": "pending",
-      "base_sha": null,
+      "status": "done",
+      "base_sha": "f3cd122c106548a9d5fc87611f34c633c83eaaec",
       "squashed_sha": null,
-      "review_rounds": null,
-      "cold_review": null,
+      "review_rounds": 1,
+      "cold_review": "skipped (whole-branch only)",
       "split_from": null,
       "parked_branch": null,
-      "closes": [],
+      "closes": [
+        64
+      ],
       "refs": [],
-      "admin_actions": [],
+      "admin_actions": [
+        "Claude, before merge: apply phase 2 bootstrap update"
+      ],
       "notes": ""
     }
   ],
@@ -209,6 +213,22 @@
       "ts": "2026-12-10T15:25:22Z",
       "type": "phase_done",
       "phase": "2"
+    },
+    {
+      "ts": "2026-12-10T15:25:22Z",
+      "type": "squash",
+      "unit": "phase 2",
+      "sha": "f3cd122c106548a9d5fc87611f34c633c83eaaec"
+    },
+    {
+      "ts": "2026-12-10T15:25:22Z",
+      "type": "phase_start",
+      "phase": "3"
+    },
+    {
+      "ts": "2026-12-10T16:02:19Z",
+      "type": "phase_done",
+      "phase": "3"
     }
   ]
 }

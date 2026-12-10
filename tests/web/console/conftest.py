@@ -86,12 +86,7 @@ def console_services(world: World) -> ConsoleServices:
 
 
 def console_settings(world: World) -> WebSettings:
-    return WebSettings(
-        site_url=SITE,
-        photo_upload_origin=BUCKET_ORIGIN,
-        version=VERSION,
-        cookie_key=world.secrets.get(SecretName.SESSION_KEY),
-    )
+    return WebSettings(site_url=SITE, photo_upload_origin=BUCKET_ORIGIN, version=VERSION)
 
 
 @dataclass

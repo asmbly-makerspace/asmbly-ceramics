@@ -26,9 +26,16 @@ from asmbly_ceramics.domain.errors import (
 from asmbly_ceramics.domain.limits import PIECES_MIN
 from asmbly_ceramics.domain.photos import PHOTO_COUNT_KEY, PhotoRefusal, distinct_slots, is_photo_count
 from asmbly_ceramics.mail.compose import austin_time
-from asmbly_ceramics.ports.errors import RecordsUnavailable, Unavailable, error_code
+from asmbly_ceramics.ports.errors import (
+    RecordsUnavailable,
+    SecretMissing,
+    SecretsUnavailable,
+    Unavailable,
+    error_code,
+)
 from asmbly_ceramics.ports.photos import PhotosAlreadyKept
 from asmbly_ceramics.ports.records import Conflict
+from asmbly_ceramics.ports.secrets import UNUSABLE_EMPTY, UNUSABLE_NOT_BASE64, SecretName
 from asmbly_ceramics.use_cases.keys import is_form_token
 from asmbly_ceramics.use_cases.log import log_event
 from asmbly_ceramics.use_cases.studio import StudioChoices
@@ -67,6 +74,8 @@ FORM_BODY_MAX = 16 * 1024
 SLOTS_BODY_MAX = 1024
 RECEIVED_LIFETIME = timedelta(minutes=30)
 FORM_TYPE = "application/x-www-form-urlencoded"
+COOKIE_KEY_MIN_BYTES = 32
+UNUSABLE_KEY_CODES = frozenset({UNUSABLE_NOT_BASE64, UNUSABLE_EMPTY})  # a value set but unusable
 _NO_ERRORS = FieldMessages(by_field={}, photos=())
 
 
@@ -78,6 +87,25 @@ def _services(request: Request) -> WebServices:
 def _settings(request: Request) -> WebSettings:
     settings: WebSettings = request.app.state.settings
     return settings
+
+
+def _cookie_key(request: Request) -> bytes:
+    """The form's cookie key, read when needed (decision 0010: never at start, so a
+    SnapStart snapshot holds no key; `Secrets` caches it for 5 minutes). A missing or
+    short key is `SecretsUnavailable`, so the person sees "try again"; no value is logged."""
+    try:
+        key = _services(request).keys.get(SecretName.FORM_KEY)
+    except SecretMissing:
+        log_event("form_key_missing", level=logging.ERROR)
+        raise SecretsUnavailable("SecretMissing") from None
+    except SecretsUnavailable as error:
+        if error.code in UNUSABLE_KEY_CODES:  # a setup error, not an outage
+            log_event("form_key_unusable", level=logging.ERROR, error_code=error.code)
+        raise
+    if len(key) < COOKIE_KEY_MIN_BYTES:
+        log_event("form_key_too_short", level=logging.ERROR)
+        raise SecretsUnavailable("SecretTooShort")
+    return key
 
 
 def _now(request: Request) -> datetime:
@@ -219,6 +247,9 @@ async def submit(request: Request) -> Response:
     # Read first, so a 503 can still show the form with its token when the store fails.
     choices = _services(request).view_studio_choices()
     try:
+        # The key first: without it nothing is stored, so no drop-off is left without
+        # its ID page (decision 0010).
+        cookie_key = _cookie_key(request)
         submitted = _services(request).submit_drop_off(request_)
     except InvalidDetails as refused:
         return _refused(request, form, refused.errors, choices)
@@ -246,7 +277,7 @@ async def submit(request: Request) -> Response:
     response = RedirectResponse(url, status_code=303)
     response.set_cookie(
         RECEIVED_COOKIE,
-        sign(submitted.token_hash, _now(request) + RECEIVED_LIFETIME, _settings(request).cookie_key),
+        sign(submitted.token_hash, _now(request) + RECEIVED_LIFETIME, cookie_key),
         max_age=int(RECEIVED_LIFETIME.total_seconds()),
         path="/",
         secure=True,
@@ -288,7 +319,10 @@ def _kept_slots(slots: tuple[str, ...], errors: Mapping[str, str]) -> tuple[str,
 
 
 async def received(request: Request) -> Response:
-    token_hash = verify(request.cookies.get(RECEIVED_COOKIE), _now(request), _settings(request).cookie_key)
+    cookie = request.cookies.get(RECEIVED_COOKIE)
+    if cookie is None:
+        return RedirectResponse("/", status_code=303)
+    token_hash = verify(cookie, _now(request), _cookie_key(request))
     if token_hash is None:
         return RedirectResponse("/", status_code=303)
     try:

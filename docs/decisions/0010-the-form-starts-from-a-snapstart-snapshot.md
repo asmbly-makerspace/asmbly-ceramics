@@ -24,10 +24,11 @@ nobody has to think about them, at a minimal AWS cost.
 
 ## SnapStart on the form's published versions, behind a `live` alias
 
-**Chosen:** `FormFunction` sets `SnapStart: {ApplyOn: PublishedVersions}` and
-`AutoPublishAlias: live`, in stage and prod:
+**Chosen:** `FormFunction` sets `AutoPublishAlias: live` in stage and prod, and
+`SnapStart: {ApplyOn: PublishedVersions}` in prod only
+(`ApplyOn: !If [IsProd, PublishedVersions, None]`; see "SnapStart on prod only" below):
 
-- Each deploy publishes a new version. Lambda runs the form's start (Python, the
+- Each deploy publishes a new version, in both environments. In prod, Lambda runs the form's start (Python, the
   imports, the boto3 clients, uvicorn and the Lambda Web Adapter's readiness check on
   `/health`) once, at publish time, and keeps a snapshot of it.
 - A cold request restores that snapshot instead of starting from nothing.
@@ -65,41 +66,52 @@ Lambda pricing page, and the form has 2 GB:
 
 **Consequence, accepted:**
 
-- A standing cost of about $7.80 a month per environment, $15.60 for stage and prod,
-  plus a few cents for restores and for the three hours of cache that each deploy's new
-  version is charged at least.
-- Each deploy runs the form's start once more, at publish time, so it takes a minute or
-  two longer.
-- A start that fails at publish fails that environment's deploy. CloudFormation rolls
-  back, and the alias keeps serving the previous version. For stage, prod's job never
-  runs.
+- A standing cost of about $7.80 a month, for prod only, plus a few cents for restores
+  and for the three hours of cache that each deploy's new version is charged at least.
+  Stage costs nothing extra.
+- Each prod deploy runs the form's start once more, at publish time, so it takes a
+  minute or two longer.
+- A start that fails at publish fails prod's deploy. CloudFormation rolls back, and the
+  alias keeps serving the previous version.
 
 **Revisit if:**
 
 - Restore times in the form's log stay above a second.
-- The cost matters more than the first load. Turning SnapStart off on stage only
-  (`ApplyOn: !If [IsProd, PublishedVersions, None]`) halves the cost, but stage would
-  then no longer prove the snapshot before prod.
+- A snapshot problem reaches prod that stage would have caught: then turn SnapStart on
+  for stage too (about $7.80 a month more).
 - Lambda Web Functions support Python in general availability.
 
-## SnapStart on both environments, and not on the console
+## SnapStart on prod only, the alias in both, and not on the console
 
-**Chosen:** SnapStart is on for the form in stage and prod. The console, the mailer and
-the close stay as they are.
+**Chosen:** SnapStart is on for the form in prod only (the maintainer's choice, after
+this record was first written). Stage keeps the same published version, the `live`
+alias, and the HTTP API's integration and invoke permission on the alias, without
+SnapStart. The console, the mailer and the close stay as they are.
 
 **Why:**
 
-- Stage is where a deploy proves a change before prod. With SnapStart on stage, the
-  stage deploy and its smoke test exercise the snapshot, the restore and the alias,
-  instead of prod being the first place they run.
+- It halves the standing cost: the snapshot cache is charged only in prod.
+- Stage still exercises everything a deploy changes apart from the snapshot itself:
+  publishing a version, moving the alias, deleting the previous version, the API
+  invoking the alias, and the deploy's rights for all of it. A refused right or a
+  broken alias still fails on stage, before prod.
+- What stage can't prove is that the snapshot is taken and restores. Prod's deploy
+  proves the snapshot is taken: a version whose snapshot fails is `Failed`, and the
+  deploy rolls back with the alias on the previous version. Prod's smoke test then
+  reaches `/health` through the alias, which shows the published version answers with
+  this deploy's commit. That a cold request restores rather than starts is seen in
+  prod's log (`Restore Duration`), read after the deploy.
 - The console is for staff: they open it, wait for one cold start, and work in a warm
   session. Its thumbnails burst onto a reserved concurrency of 25 (#64 notes 59
   throttles on 23 November), which is a sizing question, not a start-time one.
 - SnapStart on the console would cost about $3.90 a month per environment (1 GB). The
   mailer and the close are invoked from a stream and a schedule, where nobody waits.
 
-**Consequence, accepted:** a staff member's first console page of the day still takes
-about 2 s.
+**Consequence, accepted:**
+
+- A staff member's first console page of the day still takes about 2 s.
+- Stage's form still cold-starts in about 1.6 s, and a snapshot problem is first seen
+  on prod's deploy, which rolls back by itself.
 
 **Revisit if:** staff find the console's first page too slow, or its thumbnails keep
 being throttled.
@@ -110,17 +122,19 @@ being throttled.
 a new version, CloudFormation deletes the previous one in the update's cleanup, after
 the alias has moved.
 
-Each deploy also writes the commit's short SHA into the form's built package
-(`.aws-sam/build/FormFunction/asmbly_ceramics/deployed-commit.txt`) before `sam deploy`.
-That way every deploy uploads a different package and publishes a version, with that
-deploy's `APP_VERSION`.
+Each deploy also writes the commit's short SHA and its run's ID and attempt into the
+form's built package (`.aws-sam/build/FormFunction/asmbly_ceramics/deployed-commit.txt`)
+before `sam deploy`. That way every deploy, a rerun of the same commit included (after
+a variable such as the adapter's layer changed, say), uploads a different package and
+publishes a version, with that deploy's `APP_VERSION`.
 
 **Why:**
 
 - SAM keeps old versions by default (`Retain`), and for Python, Lambda keeps a
   snapshot cached and charged for as long as its version exists. It deletes idle
   snapshots after 14 days only for Java ("Activating and managing Lambda SnapStart").
-  So without this, every deploy would add $7.80 a month.
+  So without this, every prod deploy would add $7.80 a month. Stage has no snapshot,
+  but the same policy keeps its versions from piling up.
 - SAM publishes a version only when the package or a literal value in the template
   changes. A parameter that changes (`AppVersion`, the commit) isn't enough
   (`AutoPublishAlias`, in SAM's `AWS::Serverless::Function` reference). A commit that
@@ -172,7 +186,9 @@ deploy's `APP_VERSION`.
 - A missing `form-key` is found at the first submit or ID page, as an ERROR line and the
   "try again" page, instead of at the form's start. The key has existed in both
   environments since the bootstrap's step 6.
-- The first request in each restored environment that needs the key makes one SSM read.
+- The first request in each environment that needs the key makes one SSM read, and a
+  warm environment reads it again every 5 minutes; a failed read is a "try again" page
+  (the port keeps no last good value).
 
 **Revisit if:** the form ever needs per-instance unique state, or another key, at start.
 
@@ -223,7 +239,7 @@ Not yet seen:
 
 - That SnapStart takes a snapshot of this exact zip, managed `python3.14` arm64 with the
   adapter as an exec wrapper. AWS's documentation lists the runtime, and the adapter's
-  release notes claim the support, but only stage's first deploy shows it: the version's
-  `SnapStart.OptimizationStatus` reads `On`, and the form's log shows `Restore Duration`
-  in place of `Init Duration`.
+  release notes claim the support, but only prod's first deploy shows it (stage has no
+  SnapStart): the version's `SnapStart.OptimizationStatus` reads `On`, and the form's
+  log shows `Restore Duration` in place of `Init Duration`.
 - How long restores take for this app. Prod's log shows that over the first week.

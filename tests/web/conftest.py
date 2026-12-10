@@ -25,7 +25,7 @@ from tests.use_cases.flows import STAFF_MEMBER
 SITE = "https://testserver"
 BUCKET_ORIGIN = "https://made-up-bucket.s3.us-east-2.amazonaws.com"
 VERSION = "test-1"
-COOKIE_KEY = b"k" * 32
+COOKIE_KEY = b"k" * 32  # for sign and verify on their own; the app reads world.secrets
 ADDRESS = "203.0.113.9"  # TEST-NET-3, a documentation address
 SAME_ORIGIN = {"origin": SITE, "x-forwarded-for": ADDRESS}
 _TOKEN = re.compile(r'name="submission" value="([A-Za-z0-9_-]+)"')
@@ -33,9 +33,7 @@ PHOTO = b"\xff\xd8made-up-photo-bytes"
 
 
 def settings() -> WebSettings:
-    return WebSettings(
-        site_url=SITE, photo_upload_origin=BUCKET_ORIGIN, version=VERSION, cookie_key=COOKIE_KEY
-    )
+    return WebSettings(site_url=SITE, photo_upload_origin=BUCKET_ORIGIN, version=VERSION)
 
 
 def services(world: World) -> WebServices:
@@ -45,6 +43,7 @@ def services(world: World) -> WebServices:
         submit_drop_off=world.submit,
         received_summary=world.received,
         clock=world.clock,
+        keys=world.secrets,
     )
 
 

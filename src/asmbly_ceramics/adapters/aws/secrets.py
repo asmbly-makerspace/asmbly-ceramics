@@ -17,7 +17,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from asmbly_ceramics.adapters.aws.errors import aws_error_code, log_aws_error
 from asmbly_ceramics.ports.errors import SecretMissing, SecretsUnavailable
-from asmbly_ceramics.ports.secrets import SecretName
+from asmbly_ceramics.ports.secrets import UNUSABLE_EMPTY, UNUSABLE_NOT_BASE64, SecretName
 
 if TYPE_CHECKING:
     from mypy_boto3_ssm.client import SSMClient
@@ -60,8 +60,8 @@ class SsmSecrets:
             # A value put from a file can end with a newline; nothing else is allowed.
             value = base64.b64decode(response["Parameter"]["Value"].strip(), validate=True)
         except KeyError, binascii.Error, ValueError:
-            raise SecretsUnavailable("SecretNotBase64") from None
+            raise SecretsUnavailable(UNUSABLE_NOT_BASE64) from None
         if not value:
-            raise SecretsUnavailable("SecretEmpty")
+            raise SecretsUnavailable(UNUSABLE_EMPTY)
         self._cache[name] = (now, value)
         return value

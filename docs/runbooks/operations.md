@@ -12,7 +12,9 @@ Never read a drop-off's details or photos with the CLI. Counts and names only.
 ## What a merge deploys
 
 1. **Deploy stage**: builds the functions (`sam build`), checks the built mailer
-   composes every email (`scripts/compose_check.py`), deploys `asmbly-ceramics-stage`,
+   composes every email (`scripts/compose_check.py`), stamps the form's package with
+   the commit and run so a new form version is published behind its `live` alias
+   (decision 0010), deploys `asmbly-ceramics-stage`,
    then runs `scripts/smoke.py` against `https://ceramics-stage.asmbly.org`.
 2. **Deploy prod**: the same against `asmbly-ceramics-prod` and
    `https://ceramics.asmbly.org`, only after stage's smoke test passed.
@@ -53,6 +55,10 @@ word. Its **Deploy** run puts the previous version back.
 **Check:** both smoke tests pass, with the revert's commit in `/health`.
 **Undo:** revert the revert.
 
+A revert publishes a new version of the form from the reverted code. The form's old
+versions are deleted at each deploy (decision 0010), so pointing its `live` alias back
+isn't a rollback path.
+
 The table and the photo bucket are never deleted by a deploy (`Retain`), so a rollback
 loses no data. A revert of the pull request that added `deploy.yml` itself (phase 7)
 removes the workflow, so no Deploy runs after it and the stacks stay as they are: take
@@ -61,7 +67,8 @@ the form offline (below) instead.
 ## Take the form offline at once
 
 When the form must stop taking drop-offs now (abuse, a leak, a bad deploy that a revert
-can't fix quickly):
+can't fix quickly). Reserved concurrency is the function's, so `0` stops its `live`
+alias too:
 
 **Do:** `aws lambda put-function-concurrency --function-name asmbly-ceramics-<env>-form --reserved-concurrent-executions 0`,
 then set the GitHub environment `<env>`'s variable `FORM_OFFLINE` to `true`.
@@ -86,10 +93,53 @@ A deploy that changes the form's `ReservedConcurrentExecutions` in `infra/app.ya
 does set it again, and so brings an offline form back: don't merge one while the form
 is offline.
 
+Whether a prod deploy can publish the form's SnapStart version while its concurrency is
+0 isn't known yet. If prod's deploy fails at `FormFunctionVersion…` while the form is
+offline, that may be why: once it is safe to bring the form back, do the undo above,
+then run **Deploy** again. Write the answer here the first time it happens.
+
 The mailer keeps sending emails already queued. To stop it too, do the same for
 `asmbly-ceramics-<env>-mailer`; the stream keeps its records for 24 hours, and the
 mailer sends them if it's back within that time. After that the emails stay pending
 until staff send them again from the console (phase 8).
+
+## The form's versions and SnapStart
+
+Each deploy publishes a version of the form function, and the HTTP API invokes its
+`live` alias, in both environments. SnapStart is on in prod only (decision 0010): a
+cold prod request restores a snapshot of the form's start instead of starting Python.
+Stage runs the same version and alias without SnapStart.
+
+**Check** (read only):
+
+- `aws lambda get-function-configuration --function-name asmbly-ceramics-<env>-form --qualifier live --query '[Version,SnapStart,State]'`
+  shows a number and `Active`; prod shows `ApplyOn: PublishedVersions` and
+  `OptimizationStatus: On`, stage `ApplyOn: None` and `OptimizationStatus: Off`.
+- `aws lambda list-versions-by-function --function-name asmbly-ceramics-<env>-form --query 'Versions[].Version'`
+  shows `$LATEST` and one number.
+
+**If prod's deploy fails at `FormFunctionVersion…`:** the snapshot's start failed (the
+version is `Failed`). The form's log group at that time shows the start's error.
+CloudFormation rolls back, and the alias keeps serving the previous version. Stage
+keeps the new code, which runs without SnapStart. Fix it and merge again.
+
+**Restore times:** a Logs Insights query over prod's form log group (read only; REPORT
+lines hold no personal data):
+
+```
+filter @message like /Restore Duration/ | parse @message "Restore Duration: * ms" as restore | stats count(*), avg(restore), max(restore)
+```
+
+The integration's switch to the alias, and any later change to it, reaches the API
+through the stage's `AutoDeploy`, within seconds of the stack's update.
+
+**Cost:** about $7.80 a month for prod while its version exists; stage has no snapshot
+and costs nothing extra. A version someone made by hand is never deleted by the stack:
+delete it with `aws lambda delete-function --function-name asmbly-ceramics-<env>-form --qualifier <n>`,
+a change, so run it only as a runbook step the maintainer asks for. Never leave out
+`--qualifier`: without it the command deletes the whole function. **Check:**
+`list-versions-by-function` (above) shows `$LATEST` and the live number only.
+**Undo:** none; the stack's next deploy publishes a new version anyway.
 
 ## If the first create of a stack fails
 
@@ -191,9 +241,9 @@ by drop-off ID only; never open a drop-off's details with the CLI.
 | --- | --- | --- |
 | `email-failures` | the mailer's log group, `email_failed` lines: the drop-off's ID and the SES error code | staff use "Try sending again" in the console (phase 8) once the cause is fixed; a refused address is the person's to correct |
 | `email-volume` | the mailer's log group, `email_sent` lines and `email_unrecorded` lines with `outcome` `sent` (each a drop-off's ID and `kind`), and the form's, `drop_off_submitted` and `drop_off_refused` lines | ready emails just after a fired load are normal (a full load sends up to 48 at once); a flood of `received` emails means the form is being abused: staff can lower "Received emails a day, at most" in Settings › Emails, and the maintainers look in the form's log for `drop_off_refused` with `reason=daily_cap` (WARNING). The cap counts every attempt of the last 24 hours, so a number at or below that count refuses the next at once. A lowered number trims the day's counted attempts to that many at the first attempt counted while it is lowered (not when it is saved), so setting it back to 300 after one has arrived forgets the flood and lets up to 300 more in within the same 24 hours. The alarm counts the mailer's sends only (not the console's test email) per clock hour, so a burst that straddles the hour can stay under 100 in each |
-| `logged-errors` | the form's, the console's and the mailer's log groups, `level` `ERROR` lines: the event and `error_code` | a code that names AWS (`ThrottlingException`, `AccessDenied`) points at the stack; `photos_not_deleted` names a drop-off for the backstop (#19); the mailer's `mailer_start_failed` means it can't start (a `SettingsError.<variable>` code names the variable; Lambda retries the batch); the console's `jwks_unavailable` or `sign_in_unavailable` means the staff sign-in can't be reached (asmbly-staff-login's). The daily cap's refusal is not an ERROR line, so it never holds this alarm in ALARM (see the next row) |
+| `logged-errors` | the form's, the console's and the mailer's log groups, `level` `ERROR` lines: the event and `error_code` | a code that names AWS (`ThrottlingException`, `AccessDenied`) points at the stack; `photos_not_deleted` names a drop-off for the backstop (#19); the mailer's `mailer_start_failed` means it can't start (a `SettingsError.<variable>` code names the variable; Lambda retries the batch); the console's `jwks_unavailable` or `sign_in_unavailable` means the staff sign-in can't be reached (asmbly-staff-login's). The daily cap's refusal is not an ERROR line, so it never holds this alarm in ALARM (see the next row). `form_key_missing`, `form_key_too_short` or `form_key_unusable` (the form, no value logged): the form's `form-key` is missing, shorter than 32 bytes, or not base64, so every submit and ID page answers "try again"; set it again as [the bootstrap runbook's step 6](aws-bootstrap.md#6-the-apps-keys) says |
 | no alarm: the form's `drop_off_refused` with `reason=daily_cap` (WARNING, no `error_code`) | the form's log group; staff hearing from people the form turns away; `email-volume` if it was a fast flood | the daily cap on received emails is reached and the form is turning every drop-off away: each attempt, refused ones too, counts against the cap, so attempts keep it closed until 24 hours pass with fewer; staff raising "Received emails a day, at most" in Settings › Emails reopens it (see `email-volume` first if it is a flood). It is logged below ERROR on purpose (decision 0008): at ERROR a reached cap would keep `logged-errors` in ALARM and hide the errors it is for. Meanwhile staff take drop-offs by hand, outside the system (no ID, no emails) |
-| no alarm: the form's `drop_off_refused` with `reason=recipient_limit` (INFO) | the form's log group; the line holds no address and no hash, by design | one address was given three times in 24 hours (decision 0008), so the form turned the fourth away; refused attempts count too, so someone who keeps sending to one address keeps it refused. Nothing in the console lifts it: it lifts once 24 hours pass with fewer than three attempts to that address. Rotating `hash-key` resets the hashed counts, this one among them, as each of the form's instances is replaced (a cold start, or a deploy that changes the form function; until then a warm instance keeps the old key and counts split), and never the daily cap; it has the side effects in [the bootstrap runbook](aws-bootstrap.md#6-the-apps-keys) (open ID pages expire, a resent form makes a second drop-off), so do it only when the studio is closed. Meanwhile staff take the person's drop-off by hand, outside the system (it gets no ID and no emails) |
+| no alarm: the form's `drop_off_refused` with `reason=recipient_limit` (INFO) | the form's log group; the line holds no address and no hash, by design | one address was given three times in 24 hours (decision 0008), so the form turned the fourth away; refused attempts count too, so someone who keeps sending to one address keeps it refused. Nothing in the console lifts it: it lifts once 24 hours pass with fewer than three attempts to that address. Rotating `hash-key` resets the hashed counts, this one among them, as each of the form's instances is replaced (a cold start, a restore from the snapshot counting as one, or a deploy that changes the form function; until then a warm instance keeps the old key and counts split), and never the daily cap; it has the side effects in [the bootstrap runbook](aws-bootstrap.md#6-the-apps-keys) (open ID pages expire, a resent form makes a second drop-off), so do it only when the studio is closed. Meanwhile staff take the person's drop-off by hand, outside the system (it gets no ID and no emails) |
 | `mailer-dead-letters` | the mailer's log group around the alarm's time (`mailer_crashed` with the drop-off's ID, and beside it any `email_claim_unknown` with `outcome` `not_held` or `unreadable`: the claim's commit outcome was unknown) | the email stays pending, or stays sending when a claim landed after the mailer read it again or couldn't be read; either shows in the console once stuck; fix the cause, then staff retry it |
 | `function-errors` | the function's log group around the alarm's time | a deploy's bad version: roll back |
 | `close-errors` | the close's log group, `close_failed` lines (a drop-off's ID and an error code) or `close_aborted` (a code) | Lambda runs it again (closing is idempotent), and the next daily run tries every drop-off still due, so fix the cause; a drop-off that keeps failing keeps its details past #7's close until it is fixed |

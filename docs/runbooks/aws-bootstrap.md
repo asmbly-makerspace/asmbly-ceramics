@@ -331,7 +331,10 @@ done
 What each key is for, and what changing it does:
 
 - `form-key` (the public form's cookie; the form function only): changing it only
-  expires open ID pages. Safe at any time.
+  expires open ID pages. Every form instance uses the new key within 5 minutes (it is
+  read per request and cached for 5 minutes, never at start: decision 0010); until
+  then, an ID page opened right after a submit may go back to the form, so change it
+  at a quiet hour.
 - `session-key` (the console's sessions, sign-in state and CSRF tokens; the console
   only): changing it signs everyone out of the console at once. Safe at any time.
 - `hash-key` (the rate limit's and the submission tokens' keyed hashes): changing it

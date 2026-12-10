@@ -1,7 +1,14 @@
-"""The app's keys, set by hand in Parameter Store (decision 0002), read at start."""
+"""The app's keys, set by hand in Parameter Store (decision 0002). The form reads its
+keys when a request first needs them, never at start (decision 0010); the console reads
+its session key at start too, so a missing one fails its start."""
 
 from enum import StrEnum
 from typing import Protocol
+
+# The `SecretsUnavailable` codes for a value that is set but unusable: a setup error,
+# not an outage (the form logs them at ERROR).
+UNUSABLE_NOT_BASE64 = "SecretNotBase64"
+UNUSABLE_EMPTY = "SecretEmpty"
 
 
 class SecretName(StrEnum):

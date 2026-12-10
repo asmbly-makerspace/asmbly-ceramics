@@ -75,6 +75,13 @@ jobs:
       - name: Build
         if: steps.tip.outputs.tip == 'true'
         run: sam build --config-env "$CONFIG_ENV"
+      # Decision 0010: SAM publishes a form version only when its package changes, so
+      # every deploy's package carries its commit and run (a rerun on the same commit, say
+      # after a variable changed, publishes too); the version then carries the deploy's
+      # APP_VERSION, which the smoke test reads from /health through the alias.
+      - name: Stamp the form's package
+        if: steps.tip.outputs.tip == 'true'
+        run: printf '%s\n' "${GITHUB_SHA::7} ${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}" > .aws-sam/build/FormFunction/asmbly_ceramics/deployed-commit.txt
       - name: Compose check
         if: steps.tip.outputs.tip == 'true'
         run: python3 scripts/compose_check.py .aws-sam/build/MailerFunction
@@ -168,6 +175,13 @@ jobs:
       - name: Build
         if: steps.tip.outputs.tip == 'true'
         run: sam build --config-env "$CONFIG_ENV"
+      # Decision 0010: SAM publishes a form version only when its package changes, so
+      # every deploy's package carries its commit and run (a rerun on the same commit, say
+      # after a variable changed, publishes too); the version then carries the deploy's
+      # APP_VERSION, which the smoke test reads from /health through the alias.
+      - name: Stamp the form's package
+        if: steps.tip.outputs.tip == 'true'
+        run: printf '%s\n' "${GITHUB_SHA::7} ${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}" > .aws-sam/build/FormFunction/asmbly_ceramics/deployed-commit.txt
       - name: Compose check
         if: steps.tip.outputs.tip == 'true'
         run: python3 scripts/compose_check.py .aws-sam/build/MailerFunction
