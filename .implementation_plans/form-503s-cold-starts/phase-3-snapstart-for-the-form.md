@@ -1,6 +1,6 @@
 # Phase 3: SnapStart for the form
 
-> **Status:** [~] In progress
+> **Status:** [x] Complete
 
 Closes #64.
 

@@ -1,6 +1,6 @@
 # Phase 1: Form concurrency, icons, caching and the access log
 
-> **Status:** [~] In progress
+> **Status:** [x] Complete
 
 Refs #64. This phase stops the 503s. It doesn't touch the cold start itself; phase 3
 does.
