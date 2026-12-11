@@ -32,7 +32,7 @@
 </fieldset>
 {% endmacro %}
 
-{% macro note_fields(f, prefix) %}
+{% macro note_fields(f, prefix, focus=false) %}
 {% set form = f.form %}
 {% if form.problem %}
 <div class="error-summary" role="alert" tabindex="-1" id="{{ prefix }}-summary" autofocus>
@@ -50,7 +50,7 @@
   <label for="{{ prefix }}-text">Note</label>
   <p class="hint" id="{{ prefix }}-text-hint">{{ f.hint }}</p>
   {% if 'text' in form.errors %}<p class="field-error" id="{{ prefix }}-text-error">{{ form.errors.text }}</p>{% endif %}
-  <textarea id="{{ prefix }}-text" name="text" rows="5" maxlength="{{ f.text_max }}" required aria-describedby="{{ prefix }}-text-hint{% if 'text' in form.errors %} {{ prefix }}-text-error{% endif %}">{{ form.text }}</textarea>
+  <textarea id="{{ prefix }}-text" name="text" rows="5" maxlength="{{ f.text_max }}" required aria-describedby="{{ prefix }}-text-hint{% if 'text' in form.errors %} {{ prefix }}-text-error{% endif %}"{% if focus and not form.problem %} autofocus{% endif %}>{{ form.text }}</textarea>
 </div>
 <fieldset class="field{% if 'ruling' in form.errors %} field-invalid{% endif %}" id="{{ prefix }}-ruling"{% if 'ruling' in form.errors %} aria-describedby="{{ prefix }}-ruling-error"{% endif %}>
   <legend>Ruling</legend>

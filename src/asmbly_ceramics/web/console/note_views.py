@@ -123,13 +123,17 @@ def section_context(
     form: NoteForm | None,
     confirm_remove: NoteId | None,
     notice: str | None = None,
+    *,
+    editing: bool = False,
 ) -> dict[str, Any]:
     """The load page's notes: the cards, the add form, a remove waiting for "Yes", and the
-    notice after a note was added, saved or removed, shown in the section the page opens at."""
+    notice after a note was added, saved or removed, shown in the section the page opens at.
+    The add form shows while there are no notes, after a refused add, or when "Add a note"
+    opened it (`editing`); otherwise "Add a note" is a link."""
     return {
         "notice": notice,
         "cards": [card(row) for row in rows],
         "add": form_context(studio, form or NoteForm()),
-        "add_open": not rows or form is not None,
+        "add_open": not rows or form is not None or editing,
         "confirm_remove": confirm_remove,
     }

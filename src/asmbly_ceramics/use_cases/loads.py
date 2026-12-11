@@ -16,6 +16,7 @@ details: the history is kept with the load after the close (#7).
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
+from enum import StrEnum
 from types import MappingProxyType
 
 from asmbly_ceramics.domain.dropoff import DropOff, DropOffState
@@ -44,6 +45,7 @@ from asmbly_ceramics.domain.load import (
     Step,
     accepts_late_drop_offs,
     add_to_load,
+    can_change_details,
     can_change_step_by,
     can_correct_step,
     can_delete,
@@ -51,6 +53,7 @@ from asmbly_ceramics.domain.load import (
     change_load,
     change_step_by,
     correct_step_time,
+    current_step,
     delete_load,
     fire,
     firing_type_locked,
@@ -241,7 +244,8 @@ class ChangeLoad:
         *,
         test: bool,
     ) -> Load:
-        """ "Change kiln, firing or date", and whether it is a test, only while loading; the
+        """The load's details (kiln, firing type, date, and whether it is a test), only
+        while loading (`can_change_details`); the
         firing type only while empty. `NotFound`, `LoadNotLoading`, `FiringTypeLocked`,
         `UnknownItem`, `ItemRetired`, `TooManyNotesToMove`, `Conflict`.
 
@@ -530,6 +534,29 @@ class ChangeStepBy:
         return _stored(changed)
 
 
+class StepState(StrEnum):
+    """How a status step shows, from the step the load stands at (`current_step`): the
+    steps before it are done, the one after it is next, and any beyond that is later."""
+
+    DONE = "done"
+    CURRENT = "current"
+    NEXT = "next"
+    LATER = "later"
+
+
+def step_state(load: Load, step: Step) -> StepState:
+    current = current_step(load)
+    if current is None:
+        return StepState.LATER
+    order = list(Step)
+    offset = order.index(step) - order.index(current)
+    if offset < 0:
+        return StepState.DONE
+    if offset == 0:
+        return StepState.CURRENT
+    return StepState.NEXT if offset == 1 else StepState.LATER
+
+
 @dataclass(frozen=True, slots=True)
 class StepView:
     step: Step
@@ -539,6 +566,7 @@ class StepView:
     at: datetime | None
     can_correct: bool  # the domain's `can_correct_step`: False for a pre-#42 load's firing step
     can_change_by: bool  # the domain's `can_change_step_by`: any reached step of a live load
+    state: StepState  # done, current, next or later, from the domain's `current_step`
 
 
 def _steps(load: Load) -> tuple[StepView, ...]:
@@ -551,6 +579,7 @@ def _steps(load: Load) -> tuple[StepView, ...]:
             at=step_time(load, step) if reached else None,
             can_correct=can_correct_step(load, step),
             can_change_by=can_change_step_by(load, step),
+            state=step_state(load, step),
         )
         for step in Step
     )
@@ -563,11 +592,11 @@ def _steps_by(load: Load) -> list[str | None]:
 def staff_choices(
     records: Records, now: datetime, load: Load, history: Sequence[LoadEvent], staff: StaffMember
 ) -> tuple[str, ...]:
-    """Whom "Change who" may name, case-insensitively sorted: the page offers exactly
+    """Whom a step's who field may name, case-insensitively sorted: the page offers exactly
     these and `ChangeStepBy` accepts exactly these. The usernames on the loading and
     firing loads, on the fired loads dated in the last `RECENT_LOADS`, on `load`'s steps
-    and `history`, and `staff`'s own. Each came from a sign-in, or from a "Change who"
-    that could only pick one of them, so none is a typed name.
+    and `history`, and `staff`'s own. Each came from a sign-in, or from a step's who
+    field that could only pick one of them, so none is a typed name.
 
     Three index reads: the two open statuses, and the fired loads by date, from
     `RECENT_LOADS` back to `NUMBERS_READ_AHEAD` ahead (a load can be planned ahead and
@@ -588,7 +617,7 @@ class StaffChoices:
         self._clock = clock
 
     def __call__(self, load: Load, history: Sequence[LoadEvent], staff: StaffMember) -> tuple[str, ...]:
-        """`staff_choices` for the load page's "Change who" (with `ViewLoad`'s load and
+        """`staff_choices` for the load page's step who field (with `ViewLoad`'s load and
         history, so neither is read twice). A read: logs nothing."""
         return staff_choices(self._records, self._clock.now(), load, history, staff)
 
@@ -612,6 +641,7 @@ class LoadView:
     # by default of the load's firing type.
     waiting: tuple[WaitingRow, ...]
     can_start_firing: bool  # the domain's `can_start_firing`
+    can_change_details: bool  # the domain's `can_change_details`: kiln, firing type, date, test
     can_delete: bool  # the domain's `can_delete`
     firing_type_locked: bool  # the domain's `firing_type_locked`
     steps: tuple[StepView, ...]  # STARTED, FIRING, FIRED in order
@@ -663,6 +693,7 @@ class ViewLoad:
             needing_attention=tuple(attention),
             waiting=waiting,
             can_start_firing=can_start_firing(load),
+            can_change_details=can_change_details(load),
             can_delete=can_delete(load),
             firing_type_locked=firing_type_locked(load),
             steps=_steps(load),

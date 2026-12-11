@@ -35,12 +35,16 @@
   {% else %}
   <p class="notice" role="status">No notes yet.</p>
   {% endif %}
-  <details{% if notes.add_open %} open{% endif %}>
-    <summary>Add a note</summary>
-    <form method="post" action="/console/loads/{{ load.id }}/notes">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      {{ note_fields(notes.add, "note") }}
+  {% if notes.add_open %}
+  <form method="post" action="/console/loads/{{ load.id }}/notes" id="add-note">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {{ note_fields(notes.add, "note", focus=focus_edit and edit == edits.note) }}
+    <div class="actions">
       <button type="submit">Save note</button>
-    </form>
-  </details>
+      {% if notes.cards %}<a class="cancel" href="/console/loads/{{ load.id }}{{ '?all=1' if all_types else '' }}#notes">Cancel</a>{% endif %}
+    </div>
+  </form>
+  {% else %}
+  <p class="read-edit"><a class="button button-quiet" href="/console/loads/{{ load.id }}?edit={{ edits.note }}{{ '&all=1' if all_types else '' }}#note-text">Add a note</a></p>
+  {% endif %}
 </section>

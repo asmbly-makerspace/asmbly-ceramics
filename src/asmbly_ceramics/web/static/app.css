@@ -45,8 +45,7 @@
   --danger: var(--lasers-shade); /* the one button that deletes: a load (#4) */
   --notice-bg: var(--ceramics-10);
   --glyph-error: "✕";
-  --glyph-closed: "▸"; /* a disclosure button's cue, closed and open */
-  --glyph-open: "▾";
+  --glyph-done: "✓"; /* a done status step: a glyph and a hidden word, not colour alone */
 
   /* The staff console's desktop surfaces: a quiet canvas, cards on it, hairlines. */
   --canvas: var(--asmbly-purple-5);
@@ -506,7 +505,7 @@ a { color: var(--accent-strong); }
 .console .form-row .field { margin: var(--none); }
 .form-row > button { justify-self: start; }
 .console .field { margin-bottom: var(--space-5); }
-.panel select, .panel textarea, .step-correct select {
+.panel select, .panel textarea {
   display: block;
   width: var(--full);
   min-height: var(--tap-target);
@@ -567,26 +566,47 @@ a { color: var(--accent-strong); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-4) var(--none); }
 .actions a { display: inline-flex; align-items: center; min-height: var(--tap-target); }
 summary { min-height: var(--tap-target); padding: var(--space-2) var(--none); cursor: pointer; font-weight: var(--weight-strong); }
-details.panel > summary { margin: calc(-1 * var(--space-2)) var(--none); }
-details.panel[open] > summary, .record-edit[open] > summary { margin-bottom: var(--space-4); }
 .steps { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: var(--none) var(--none) var(--space-5); padding: var(--none); }
 .steps li {
+  display: flex;
+  align-items: center;
+  flex: 1 1 var(--form-col-min);
+  min-height: var(--tap-target);
   padding: var(--space-1) var(--space-4);
   color: var(--muted);
   background: var(--surface);
   border: var(--border-width) solid var(--line-soft);
   border-radius: var(--radius-pill);
 }
-.steps li[aria-current="step"] { color: var(--on-accent); background: var(--accent-strong); border-color: var(--accent-strong); font-weight: var(--weight-strong); }
-/* The steps with who moved the load and when (#42): one card each, stacked on a phone. */
-.steps-who li { display: flex; flex-direction: column; gap: var(--space-1); flex: 1 1 var(--form-col-min); padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); }
 .step-label { font-weight: var(--weight-strong); }
-.step-who { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-small); overflow-wrap: anywhere; }
-.step-icon { flex: none; width: var(--space-4); height: var(--space-4); fill: currentColor; }
-.step-when { font-size: var(--font-size-small); }
-.step-correct { color: var(--text); font-weight: normal; }
-.step-correct form { margin-top: var(--space-2); padding: var(--space-3); color: var(--text); background: var(--surface); border-radius: var(--radius); }
-.steps li[aria-current="step"] .step-correct summary { color: var(--on-accent); }
+/* Status only: done (a tick, pink edge), current (pink), later (dashed). The next step is
+   the one action: its button fills the pill, purple from the console's button rule. */
+.steps li[aria-current="step"] { color: var(--on-accent); background: var(--accent-strong); border-color: var(--accent-strong); font-weight: var(--weight-strong); }
+.steps .step-done { color: var(--accent-strong); border-color: var(--accent-strong); }
+.steps .step-done::before { content: var(--glyph-done); margin-right: var(--space-2); }
+.steps .step-later { border-style: dashed; }
+.steps .step-next { padding: var(--none); border: var(--none); background: transparent; }
+.steps .step-next form { display: flex; width: var(--full); margin: var(--none); }
+.steps .step-next button { flex: 1; justify-content: flex-start; min-height: var(--tap-target); padding: var(--space-1) var(--space-4); border-radius: var(--radius-pill); }
+.steps .step-next button:disabled { color: var(--muted); background: var(--surface); border: var(--border-width) dashed var(--control-edge); }
+/* The Timeline (#42): who did each step and when, one line each; Edit opens a line as an
+   edit panel with its time and who forms side by side (stacked on a phone). */
+.timeline { list-style: none; margin: var(--none); padding: var(--none); }
+.timeline li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding: var(--space-2) var(--none); border-bottom: var(--border-width) solid var(--line-soft); overflow-wrap: anywhere; }
+.timeline li:last-child { border-bottom: var(--none); }
+.timeline-what { font-weight: var(--weight-strong); }
+.timeline li > a { display: inline-flex; align-items: center; min-height: var(--tap-target); margin-left: auto; }
+.timeline .edit-panel { display: block; margin: var(--space-2) var(--none); padding: var(--space-3) var(--space-4); background: var(--notice-bg); border-left: var(--border-width-accent) solid var(--accent-strong); border-radius: var(--radius); }
+.edit-panel .timeline-what { margin: var(--none) var(--none) var(--space-2); }
+.edit-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--full), var(--form-col-min)), 1fr)); gap: var(--none) var(--space-5); }
+/* "Read, then Edit": facts as a line of label: value pairs, and one Edit below them. */
+.read-line { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: var(--none); }
+.read-line div { display: flex; gap: var(--space-1); }
+.read-line dt { color: var(--muted); }
+.read-line dt::after { content: ":"; }
+.read-line dd { margin: var(--none); font-weight: var(--weight-strong); }
+.read-edit { margin: var(--space-3) var(--none) var(--none); }
+.read-edit a { display: inline-flex; align-items: center; min-height: var(--tap-target); }
 /* A number box with its unit beside it (settings); joined, the unit sits inside the box's
    edge so the boxes line up (the firing record). */
 .unit-row { display: flex; align-items: center; gap: var(--space-2); }
@@ -620,10 +640,6 @@ details.panel[open] > summary, .record-edit[open] > summary { margin-bottom: var
 .readout-cones meter::-webkit-meter-bar { height: var(--space-2); background: var(--line-soft); border: var(--none); }
 .readout-cones meter::-webkit-meter-optimum-value { background: var(--accent-strong); }
 .readout-cones meter::-moz-meter-bar { background: var(--accent-strong); }
-.record-edit { margin-top: var(--space-4); }
-.record-edit > summary::-webkit-details-marker { display: none; }
-.record-edit > summary::after { content: var(--glyph-closed); margin-left: var(--space-2); }
-.record-edit[open] > summary::after { content: var(--glyph-open); }
 .sheet { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--full), var(--record-col)), 1fr)); gap: var(--space-5) var(--space-6); margin: var(--space-4) var(--none) var(--space-5); }
 .sheet-group { margin: var(--none); padding: var(--none); border: var(--none); min-width: var(--none); }
 .sheet-group legend { float: left; width: var(--full); margin: var(--none); padding: var(--none) var(--none) var(--space-2); border-bottom: var(--border-width-accent) solid var(--rule-accent); }

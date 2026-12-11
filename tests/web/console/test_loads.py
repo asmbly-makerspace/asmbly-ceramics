@@ -6,6 +6,7 @@ import logging
 import re
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from urllib.parse import urlencode
 
 import httpx2
 import pytest
@@ -530,7 +531,7 @@ def test_the_load_page_shows_contents_and_totals(staff: Console) -> None:
     assert TEST_NAME in page
     assert "2 drop-offs · " in page
     assert "/console/drop-offs/AC-1/photos/1/thumb" in page
-    assert re.search(r'<li aria-current="step">\s*<span class="step-label">1 Loading</span>', page)
+    assert '<li aria-current="step"><span class="step-label">1 Loading</span></li>' in page
     assert page.count(">Remove</button>") == 2
     assert TEST_EMAIL not in page
     assert TEST_PHONE not in page
@@ -575,7 +576,7 @@ def test_the_firing_type_is_read_only_once_the_load_has_drop_offs(staff: Console
     staff.drop_off(1)
     start(staff)
     add(staff, "AC-1")
-    page = text(staff.get("/console/loads/L-1"))
+    page = text(staff.get("/console/loads/L-1?edit=details"))
     assert '<select id="edit-firing" disabled' in page
     assert "Remove its drop-offs to change the firing type." in page
 
@@ -616,7 +617,7 @@ def test_a_kiln_change_with_too_many_notes_is_refused_not_a_500(staff: Console) 
 def test_the_edit_form_keeps_a_retired_kiln_selected(staff: Console) -> None:
     start(staff)
     staff.world.retire_item(CatalogList.KILNS, ATHENA, staff.world.studio().version, STAFF_MEMBER)
-    page = text(staff.get("/console/loads/L-1"))
+    page = text(staff.get("/console/loads/L-1?edit=details"))
     assert '<option value="athena" selected>Athena (retired)</option>' in page
     fields = {
         "kiln": "athena",
@@ -816,7 +817,7 @@ def test_past_loads_stay_viewable_with_their_contents(staff: Console) -> None:
     assert "AC-1" in page
     assert TEST_NAME in page
     assert "Fired" in page
-    assert re.search(r'<li aria-current="step">\s*<span class="step-label">3 Fired</span>', page)
+    assert '<li aria-current="step"><span class="step-label">3 Fired</span></li>' in page
 
 
 def test_a_past_load_whose_drop_offs_closed_shows_them_closed(staff: Console) -> None:
@@ -1196,13 +1197,15 @@ def test_test_tag_on_lists_and_page(staff: Console) -> None:
 
 def test_change_load_marks_test(staff: Console) -> None:
     start(staff)
-    page = text(staff.get("/console/loads/L-1"))
+    page = text(staff.get("/console/loads/L-1?edit=details"))
     assert 'id="edit-test" name="test" value="1"' in page
 
     fields = edit_fields(staff, "athena", "bisque", "2026-11-13") | {"test": "1"}
     assert staff.post("/console/loads/L-1/edit", fields).status_code == 303
     assert load_of(staff).test is True
-    assert 'id="edit-test" name="test" value="1" checked' in text(staff.get("/console/loads/L-1"))
+    assert 'id="edit-test" name="test" value="1" checked' in text(
+        staff.get("/console/loads/L-1?edit=details")
+    )
 
     fields = edit_fields(staff, "athena", "bisque", "2026-11-13")  # the box left unticked
     assert staff.post("/console/loads/L-1/edit", fields).status_code == 303
@@ -1294,8 +1297,15 @@ def fired_with(console: Console, fields: dict[str, str]) -> str:
     return text(console.get("/console/loads/L-1"))
 
 
+EDIT_RECORD = (
+    '<a class="button button-quiet" href="/console/loads/L-1?edit=record#rec-percent_full">'
+    "Edit firing record</a>"
+)
+RECORD_CANCEL = '<a class="cancel" href="/console/loads/L-1#record">Cancel</a>'
+
+
 def readout_of(page: str) -> str:
-    return page[page.index('class="readout"') : page.index('<details class="record-edit"')]
+    return page[page.index('class="readout"') : page.index(EDIT_RECORD)]
 
 
 def test_the_form_stays_open_until_the_load_is_fired(staff: Console) -> None:
@@ -1305,7 +1315,8 @@ def test_the_form_stays_open_until_the_load_is_fired(staff: Console) -> None:
     page = text(staff.get("/console/loads/L-1"))
 
     assert 'class="readout"' not in page
-    assert "record-edit" not in page
+    assert "Edit firing record" not in page
+    assert RECORD_CANCEL not in page
     assert 'name="max_temp_f" value="2236"' in page
 
 
@@ -1326,8 +1337,8 @@ def test_a_fired_load_shows_its_record_as_a_readout_with_the_form_behind_edit(st
     assert f'<meter min="{low}" max="{high}" value="90" aria-hidden="true">' in readout
     assert "<dt>Bottom cone</dt>\n        <dd>no cone<span" in readout
     assert f"<dt>Center cone</dt>\n        <dd>{not_recorded}<span" in readout
-    assert '<details class="record-edit">' in page  # closed: one tap opens the form
-    assert '<summary class="button button-quiet">Edit firing record</summary>' in page
+    assert EDIT_RECORD in page  # read first: one tap opens the form
+    assert 'action="/console/loads/L-1/record"' not in page
 
 
 def test_the_readout_shows_every_recorded_field(staff: Console) -> None:
@@ -1340,14 +1351,16 @@ def test_the_readout_shows_every_recorded_field(staff: Console) -> None:
 def test_a_fired_load_with_nothing_recorded_shows_the_form(staff: Console) -> None:
     page = fired_with(staff, dict.fromkeys(RECORD_FIELDS, ""))
     assert 'class="readout"' not in page
-    assert "record-edit" not in page
+    assert "Edit firing record" not in page
     assert '<input type="radio" class="visually-hidden" id="rec-cone" name="cone" value="" checked>' in page
 
 
 def test_a_refused_save_opens_the_form_behind_edit(staff: Console) -> None:
     fired_with(staff, {"cost": "8.19"})
     page = text(save_record(staff, {"cost": "lots"}))
-    assert '<details class="record-edit" open>' in page
+    assert 'name="cost" value="lots"' in page
+    assert RECORD_CANCEL in page
+    assert EDIT_RECORD not in page
 
 
 def test_the_form_stays_open_while_firing(staff: Console) -> None:
@@ -1359,7 +1372,7 @@ def test_the_form_stays_open_while_firing(staff: Console) -> None:
     assert load_of(staff).status is LoadStatus.FIRING
     page = text(staff.get("/console/loads/L-1"))
     assert 'class="readout"' not in page
-    assert "record-edit" not in page
+    assert "Edit firing record" not in page
 
 
 def test_a_conflict_on_a_fired_load_shows_the_stored_readout_once_and_opens_the_form(staff: Console) -> None:
@@ -1368,7 +1381,7 @@ def test_a_conflict_on_a_fired_load_shows_the_stored_readout_once_and_opens_the_
     stored_now = page[page.index('id="record-now"') : page.index("The form below still holds")]
     assert '<dt>Max temp</dt><dd class="card-number">2,236 °F</dd>' in stored_now
     assert page.count('class="readout"') == 1
-    assert '<details class="record-edit" open>' in page
+    assert RECORD_CANCEL in page  # the form is open beside the stored record
     assert 'name="percent_full" value="70"' in page
 
 
@@ -1401,12 +1414,14 @@ def test_a_suggested_firing_number_keeps_the_fired_form_open_until_saved(staff: 
 
     assert 'name="firing_number" value="42"' in page
     assert "Suggested from Athena's firing count." in page
-    assert "record-edit" not in page  # open, so the suggestion is seen and saved
+    assert "Edit firing record" not in page  # open, so the suggestion is seen and saved
     assert (
         save_record(staff, {"firing_number": "42", "all_time_number": "301"}, load=LoadId(2)).status_code
         == 303
     )
-    assert '<details class="record-edit">' in text(staff.get("/console/loads/L-2"))
+    assert 'href="/console/loads/L-2?edit=record#rec-percent_full">Edit firing record</a>' in text(
+        staff.get("/console/loads/L-2")
+    )
 
 
 def test_the_dash_choice_clears_the_cone_and_speed(staff: Console) -> None:
@@ -1486,7 +1501,7 @@ def test_record_conflict_shows_the_stored_record_beside_the_typed_one(staff: Con
     assert '<dt>Max temp</dt><dd class="card-number">2,236 °F</dd>' in stored_now
     assert '<dt>Cone</dt><dd class="card-number">^6</dd>' in stored_now
     assert page.count('class="readout"') == 1  # shown once, as the record stored now
-    assert "record-edit" not in page  # loading: the form stays open
+    assert "Edit firing record" not in page  # loading: the form stays open
     assert 'name="percent_full" value="70"' in page  # what was typed stays in the form
     assert 'name="max_temp_f" value=""' in page  # the typed form didn't hold it
     assert f'name="version" value="{load_of(staff).version}"' in page
@@ -1647,13 +1662,23 @@ def empty_test_fired(console: Console) -> None:
     fire(console)
 
 
+def timeline_of(page: str) -> str:
+    """The Timeline card: one line per reached step."""
+    return page[page.index('id="timeline"') : page.index("</section>", page.index('id="timeline"'))]
+
+
+def timeline_lines(page: str) -> list[str]:
+    """Each line of the Timeline, as plain text."""
+    card = timeline_of(page)
+    lines = re.findall(r"<li[^>]*>(.*?)</li>", card, flags=re.DOTALL)
+    return [" ".join(html.unescape(re.sub(r"<[^>]+>", " ", line)).split()) for line in lines]
+
+
 def test_steps_show_who_and_when(staff: Console) -> None:
     start(staff)
     page = text(staff.get("/console/loads/L-1"))
-    assert f"by {STAFF}</span>" in page
-    assert austin_time(NOW) in page
-    assert page.count("Correct time") == 1  # only the step reached
-    assert 'aria-hidden="true"' in page.split("step-who")[1]
+    assert timeline_lines(page) == [f"Loading · {STAFF} · {austin_time(NOW)} Edit when and who for Loading"]
+    assert 'action="/console/loads/L-1/steps/started/time"' not in page  # read first: Edit opens it
 
     staff.world.clock.advance(timedelta(minutes=5))
     empty = staff.post(
@@ -1662,11 +1687,15 @@ def test_steps_show_who_and_when(staff: Console) -> None:
     assert empty.status_code == 303
     fire(staff)
     page = text(staff.get("/console/loads/L-1"))
-    assert page.count(f"by {STAFF}</span>") == 3
-    assert page.count("Correct time") == 3
-    assert "When it started firing, Austin time" in page
-    assert "Changes the load's time only. Its drop-offs keep theirs." in page
-    assert re.search(r'<li aria-current="step">\s*<span class="step-label">3 Fired</span>', page)
+    assert [line.split(" · ")[:2] for line in timeline_lines(page)] == [
+        ["Loading", STAFF],
+        ["Firing", STAFF],
+        ["Fired", STAFF],
+    ]
+    assert "When it started firing, Austin time" in text(staff.get("/console/loads/L-1?edit=step-firing"))
+    fired_form = text(staff.get("/console/loads/L-1?edit=step-fired"))
+    assert "Changes the load's time only. Its drop-offs keep theirs." in fired_form
+    assert '<li aria-current="step"><span class="step-label">3 Fired</span></li>' in page
 
 
 def test_old_load_firing_not_recorded(staff: Console) -> None:
@@ -1679,9 +1708,8 @@ def test_old_load_firing_not_recorded(staff: Console) -> None:
 
     page = text(staff.get("/console/loads/L-1"))
 
-    assert page.count("by not recorded") == 2
-    assert page.count("Correct time") == 2  # started and fired; firing has no time to correct
-    assert 'action="/console/loads/L-1/steps/firing/time"' not in page
+    assert timeline_lines(page)[1] == "Firing · not recorded · not recorded Edit when and who for Firing"
+    assert timeline_lines(page)[2].startswith("Fired · not recorded · ")
 
 
 def test_step_time_corrected(staff: Console) -> None:
@@ -1700,7 +1728,10 @@ def test_step_time_corrected(staff: Console) -> None:
     page = text(staff.get(answer.headers["location"]))
     assert "Time corrected." in page
     assert "Corrected when it was fired:" in page  # the history keeps the old time
-    assert f'value="{local}"' in page
+    assert timeline_lines(page)[2] == (
+        f"Fired · {STAFF} · {austin_time(fired_at + timedelta(hours=1))} Edit when and who for Fired"
+    )
+    assert 'action="/console/loads/L-1/steps/fired/time"' not in page  # back in read mode
 
 
 @pytest.mark.parametrize(
@@ -1722,7 +1753,8 @@ def test_step_time_malformed(staff: Console, typed: str) -> None:
     page = text(answer)
     assert "Enter a date and time." in page
     assert 'aria-describedby="step-started-error"' in page
-    assert '<details class="step-correct" open>' in page
+    assert 'class="edit-panel"' in timeline_of(page)  # its line stays open, with the error
+    assert re.search(r'id="step-started-at"[^>]* autofocus', page)
     assert load_of(staff) == before
 
 
@@ -1759,7 +1791,8 @@ def test_saving_an_unchanged_time_in_the_repeated_hour_keeps_the_stored_one(staf
     second = datetime(2026, 11, 1, 1, 30, tzinfo=STUDIO_TZ, fold=1)  # 1:30 am CST, the second time
     _stored_at(staff, second)
     before = load_of(staff)
-    shown = re.search(r'id="step-started-at" name="at" value="([^"]*)"', staff.get("/console/loads/L-1").text)
+    page = staff.get("/console/loads/L-1?edit=step-started").text
+    shown = re.search(r'id="step-started-at" name="at" value="([^"]*)"', page)
     assert shown is not None
     assert shown.group(1) == "2026-11-01T01:30"
 
@@ -1869,8 +1902,8 @@ def who_options(page: str, step: str) -> list[str]:
 def test_each_reached_step_offers_change_who_from_a_list(staff: Console) -> None:
     start(staff)
     moved_a_load(staff, "Bea")
-    page = text(staff.get("/console/loads/L-1"))
-    assert page.count("<summary>Change who</summary>") == 1  # only the step reached
+    page = text(staff.get("/console/loads/L-1?edit=step-started"))
+    assert page.count('<button type="submit" class="button-quiet">Save who</button>') == 1
     assert 'action="/console/loads/L-1/steps/started/by"' in page
     assert who_options(page, "started") == ["Bea", STAFF]  # sorted, the viewer included
     assert f'<option value="{STAFF}" selected>' in page
@@ -1882,7 +1915,10 @@ def test_each_reached_step_offers_change_who_from_a_list(staff: Console) -> None
     )
     assert edited.status_code == 303
     fire(staff)
-    assert text(staff.get("/console/loads/L-1")).count("<summary>Change who</summary>") == 3
+    for step in ("started", "firing", "fired"):
+        page = text(staff.get(f"/console/loads/L-1?edit=step-{step}"))
+        assert f'action="/console/loads/L-1/steps/{step}/by"' in page, step
+        assert page.count("Save who</button>") == 1, step  # one line open at a time
 
 
 def test_who_started_firing_changed(staff: Console) -> None:
@@ -1906,7 +1942,7 @@ def test_who_started_firing_changed(staff: Console) -> None:
     )
     page = text(staff.get(answer.headers["location"]))
     assert "Saved who did that step." in page
-    assert "by sam.k</span>" in page
+    assert timeline_lines(page)[1].startswith("Firing · sam.k · ")
     assert f"Changed who started firing: {STAFF} → sam.k" in page  # the history keeps the old name
 
 
@@ -1915,7 +1951,7 @@ def test_every_name_offered_is_accepted(staff: Console) -> None:
     start(staff)
     for name in ("Bea", "sam.k"):
         moved_a_load(staff, name)
-    offered = who_options(text(staff.get("/console/loads/L-1")), "started")
+    offered = who_options(text(staff.get("/console/loads/L-1?edit=step-started")), "started")
     assert offered == ["Bea", STAFF, "sam.k"]
     for name in offered:
         assert change_who(staff, "started", name).status_code == 303
@@ -1929,7 +1965,7 @@ def test_an_old_loads_unrecorded_step_can_be_filled_in(staff: Console) -> None:
     fire(staff)
     old = replace(load_of(staff), fired_by=None, firing_started_by=None, firing_started_at=None)
     staff.world.records.commit([Update(old)])  # a load made before #42
-    page = text(staff.get("/console/loads/L-1"))
+    page = text(staff.get("/console/loads/L-1?edit=step-firing"))
     assert 'action="/console/loads/L-1/steps/firing/by"' in page
     select = page.split('<select id="step-firing-by"')[1].split("</select>")[0]
     assert '<option value="" disabled selected>Pick who did it</option>' in select
@@ -1953,7 +1989,8 @@ def test_change_who_refuses_anyone_not_on_the_list(
     page = text(answer)
     assert "Pick who did it from the list." in page
     assert 'aria-describedby="step-started-by-hint step-started-by-error"' in page
-    assert re.search(r'<details class="step-correct" open>\s*<summary>Change who</summary>', page)
+    assert 'class="edit-panel"' in timeline_of(page)  # its line stays open, with the error
+    assert re.search(r'<select id="step-started-by"[^>]* autofocus>', page)
     assert '<option value="" disabled selected>Pick who did it</option>' in page
     if sent:
         assert sent not in answer.text  # never shown back
@@ -2063,5 +2100,360 @@ def test_a_load_from_before_the_history_says_none_was_recorded(staff: Console) -
 
     page = text(staff.get("/console/loads/L-1"))
 
-    assert '<span id="history-title">History</span>' in page
+    assert '<h3 id="history-title">History</h3>' in page
     assert "No history recorded." in page
+
+
+# --- the status steps, the timeline and "read, then Edit" -----------------------------------
+
+
+NEXT = "\N{SINGLE RIGHT-POINTING ANGLE QUOTATION MARK}"  # the next step's cue, hidden from readers
+
+
+def a_load_in(console: Console, status: str) -> str:
+    """L-1 with AC-1 in it, moved on to `status`: the load page's raw HTML."""
+    console.drop_off(1)
+    start(console)
+    add(console, "AC-1")
+    if status in ("firing", "fired"):
+        v = str(load_of(console).version)
+        assert console.post("/console/loads/L-1/start-firing", {"version": v}).status_code == 303
+    if status == "fired":
+        v = str(load_of(console).version)
+        assert console.post("/console/loads/L-1/fire", {"version": v, "confirm": "1"}).status_code == 303
+    return console.get("/console/loads/L-1").text
+
+
+def steps_of(page: str) -> str:
+    return page[page.index('<ol class="steps"') : page.index("</ol>", page.index('<ol class="steps"'))]
+
+
+@pytest.mark.parametrize("status", ["loading", "firing", "fired"])
+def test_steps_show_status_and_the_next_step_is_the_action(staff: Console, status: str) -> None:
+    steps = steps_of(a_load_in(staff, status))
+    assert steps.count('aria-current="step"') == 1
+    assert steps.count("<form") == (0 if status == "fired" else 1)
+    if status == "loading":
+        assert '<li aria-current="step"><span class="step-label">1 Loading</span></li>' in steps
+        next_step = steps.split('<li class="step-next">')[1]
+        assert 'action="/console/loads/L-1/start-firing"' in next_step
+        assert re.search(
+            rf'<button type="submit">2 Start firing <span aria-hidden="true">{NEXT}</span></button>',
+            next_step,
+        )
+        assert '<li class="step-later"><span class="step-label">3 Fired</span></li>' in steps
+    elif status == "firing":
+        assert '<li class="step-done"><span class="step-label">1 Loading</span>' in steps
+        assert '<span class="visually-hidden">, done</span>' in steps
+        assert '<li aria-current="step"><span class="step-label">2 Firing</span></li>' in steps
+        next_step = steps.split('<li class="step-next">')[1]
+        assert 'action="/console/loads/L-1/fire"' in next_step
+        assert 'name="confirm"' not in next_step  # it asks first
+        assert f'3 Mark fired <span aria-hidden="true">{NEXT}</span></button>' in next_step
+        assert 'aria-describedby="fire-hint"' in next_step
+    else:
+        assert steps.count('class="step-done"') == 2
+        assert '<li aria-current="step"><span class="step-label">3 Fired</span></li>' in steps
+        assert "step-next" not in steps
+
+
+def test_an_empty_load_shows_start_firing_disabled_with_a_hint(staff: Console) -> None:
+    start(staff)
+    page = staff.get("/console/loads/L-1").text
+    assert re.search(
+        r'<button type="submit" disabled aria-describedby="start-hint">2 Start firing', steps_of(page)
+    )
+    assert '<p class="hint" id="start-hint">Add a drop-off first.</p>' in page
+
+
+def test_an_empty_test_load_can_start_firing(staff: Console) -> None:
+    staff.post(
+        "/console/loads", {"kiln": "athena", "firing_type": "bisque", "date": "2026-11-13", "test": "1"}
+    )
+    page = staff.get("/console/loads/L-1").text
+    assert '<button type="submit">2 Start firing' in steps_of(page)
+    assert 'id="start-hint"' not in page
+
+
+def test_mark_fired_from_the_step_still_asks_first(staff: Console) -> None:
+    a_load_in(staff, "firing")
+    answer = staff.post("/console/loads/L-1/fire", {"version": str(load_of(staff).version)})
+    assert answer.status_code == 200
+    page = text(answer)
+    assert "Mark L-1 fired?" in page
+    assert "This emails 1 person “Ready for pickup”." in page
+    assert load_of(staff).status is LoadStatus.FIRING
+    assert staff.world.records.email(DropOffId(1), EmailKind.READY) is None  # nothing is emailed
+
+
+@pytest.mark.parametrize(("status", "lines"), [("loading", 1), ("firing", 2), ("fired", 3)])
+def test_the_timeline_has_a_line_per_reached_step(staff: Console, status: str, lines: int) -> None:
+    card = timeline_of(a_load_in(staff, status))
+    assert card.count("<li") == lines
+    assert card.count("?edit=step-") == lines
+    assert "<form" not in card  # read mode: no form until Edit
+
+
+@pytest.mark.parametrize("step", ["started", "firing", "fired"])
+def test_edit_opens_one_timeline_line(staff: Console, step: str) -> None:
+    a_load_in(staff, "fired")
+    page = staff.get(f"/console/loads/L-1?edit=step-{step}").text
+    card = timeline_of(page)
+    assert card.count('class="edit-panel"') == 1
+    assert card.count("<form") == 2
+    assert f'action="/console/loads/L-1/steps/{step}/time"' in card
+    assert f'action="/console/loads/L-1/steps/{step}/by"' in card
+    assert '<a class="cancel" href="/console/loads/L-1#timeline">Cancel</a>' in card
+    assert card.count("?edit=step-") == 2  # the other lines keep their Edit
+    assert re.search(rf'id="step-{step}-at"[^>]* autofocus>', page)
+    assert page.count("autofocus") == 1
+
+
+def test_a_pre_42_firing_step_has_no_time_form(staff: Console) -> None:
+    a_load_in(staff, "fired")
+    old = replace(load_of(staff), fired_by=None, firing_started_by=None, firing_started_at=None)
+    staff.world.records.commit([Update(old)])  # a load made before #42
+    page = staff.get("/console/loads/L-1?edit=step-firing").text
+    card = timeline_of(page)
+    assert 'action="/console/loads/L-1/steps/firing/by"' in card
+    assert 'action="/console/loads/L-1/steps/firing/time"' not in card
+    assert re.search(r'<select id="step-firing-by"[^>]* autofocus>', page)
+
+
+def test_a_refused_step_time_reopens_its_line(staff: Console) -> None:
+    start(staff)
+    page = correct(staff, "started", "yesterday").text
+    card = timeline_of(page)
+    assert card.count('class="edit-panel"') == 1
+    assert '<p class="field-error" id="step-started-error">Enter a date and time.</p>' in card
+    assert page.count("autofocus") == 1  # the field, not the add field
+
+
+def test_a_refused_step_who_reopens_its_line(staff: Console) -> None:
+    start(staff)
+    page = change_who(staff, "started", "nobody").text
+    card = timeline_of(page)
+    assert card.count('class="edit-panel"') == 1
+    assert 'id="step-started-by-error"' in card
+    assert page.count("autofocus") == 1
+
+
+@pytest.mark.parametrize("status", ["loading", "firing"])
+def test_an_unknown_or_unavailable_edit_is_ignored(staff: Console, status: str) -> None:
+    a_load_in(staff, status)
+    unavailable = ["step-fired", "details"] if status == "firing" else ["step-fired", "step-firing", "record"]
+    for raw in ["<script>x()</script>", "DETAILS", "details ", "step-loading", *unavailable]:
+        answer = staff.get(f"/console/loads/L-1?{urlencode({'edit': raw})}")
+        assert answer.status_code == 200, raw
+        page = answer.text
+        assert 'class="edit-panel"' not in page, raw
+        assert 'action="/console/loads/L-1/edit"' not in page, raw
+        assert "<script>x()" not in page, raw  # never echoed, escaped or not
+        assert "&lt;script&gt;x()" not in page, raw
+        assert "Cancel</a>" not in page.split('id="record"')[0], raw
+
+
+def test_details_read_then_edit(staff: Console) -> None:
+    start(staff)
+    page = text(staff.get("/console/loads/L-1"))
+    details = page[page.index('id="details"') : page.index("</section>", page.index('id="details"'))]
+    assert "<dt>Kiln</dt><dd>Athena</dd>" in details
+    assert "<dt>Firing type</dt><dd>Bisque</dd>" in details
+    assert "<dt>Date</dt><dd>Fri Nov 13</dd>" in details
+    assert 'href="/console/loads/L-1?edit=details#edit-kiln">Edit' in details
+    assert 'action="/console/loads/L-1/edit"' not in page
+
+    opened = staff.get("/console/loads/L-1?edit=details").text
+    assert 'action="/console/loads/L-1/edit"' in opened
+    assert '<a class="cancel" href="/console/loads/L-1#details">Cancel</a>' in opened
+    assert re.search(r'<select id="edit-kiln" name="kiln" autofocus>', opened)
+    assert opened.count("autofocus") == 1
+
+    refused = staff.post("/console/loads/L-1/edit", edit_fields(staff, "nope", "bisque", "2026-11-13"))
+    assert refused.status_code == 400
+    assert "Pick a kiln from the list." in refused.text
+    assert 'action="/console/loads/L-1/edit"' in refused.text  # the form, open again
+    assert 'id="edit-kiln-error"' in refused.text  # the message is by the field it is about
+    assert 'aria-describedby="edit-kiln-error" autofocus>' in refused.text
+
+    stale = edit_fields(staff, "helios", "bisque", "2026-11-14") | {"version": "0"}
+    staff.post("/console/loads/L-1/edit", edit_fields(staff, "athena", "bisque", "2026-11-15"))
+    answer = staff.post("/console/loads/L-1/edit", stale)  # someone saved first
+    assert answer.status_code == 409
+    conflicted = text(answer)
+    assert 'action="/console/loads/L-1/edit"' in conflicted  # the form, open again
+    assert "changed while you were working" in conflicted  # ... with the conflict above
+    assert 'value="2026-11-15"' in conflicted  # ... and the load as it is now
+    assert 'name="kiln" autofocus' not in conflicted  # the problem above has the say
+    assert load_of(staff).kiln == ItemId("athena")
+
+
+def test_details_have_no_edit_once_firing(staff: Console) -> None:
+    a_load_in(staff, "firing")
+    page = text(staff.get("/console/loads/L-1"))
+    details = page[page.index('id="details"') : page.index("</section>", page.index('id="details"'))]
+    assert "<dt>Kiln</dt><dd>Athena</dd>" in details
+    assert "?edit=details" not in page
+    assert 'action="/console/loads/L-1/edit"' not in page
+
+
+def test_firing_record_edit_link_and_cancel(staff: Console) -> None:
+    fired_with(staff, {"max_temp_f": "2236"})
+    page = staff.get("/console/loads/L-1").text
+    assert EDIT_RECORD in page
+    assert 'action="/console/loads/L-1/record"' not in page
+
+    opened = staff.get("/console/loads/L-1?edit=record").text
+    assert 'action="/console/loads/L-1/record"' in opened
+    assert RECORD_CANCEL in opened
+    assert EDIT_RECORD not in opened
+    assert 'class="readout"' not in opened  # the form takes the readout's place
+    assert re.search(r'id="rec-percent_full"[^>]* autofocus>', opened)
+    assert opened.count("autofocus") == 1
+
+    assert save_record(staff, {"max_temp_f": "2240"}).headers["location"] == "/console/loads/L-1?done=record"
+    assert EDIT_RECORD in staff.get("/console/loads/L-1?done=record").text  # back in read mode
+
+
+def test_history_is_a_plain_section(staff: Console) -> None:
+    start(staff)
+    page = staff.get("/console/loads/L-1").text
+    history = page[page.index('<section class="panel" id="history"') :]
+    assert '<h3 id="history-title">History · 1</h3>' in history
+    assert "<summary" not in history
+
+
+@pytest.mark.parametrize("status", ["loading", "firing", "fired"])
+def test_no_details_element_on_a_load_page(staff: Console, status: str) -> None:
+    a_load_in(staff, status)
+    a_note = staff.post("/console/loads/L-1/notes", {"text": "A made-up note.", "ruling": ""})
+    assert a_note.status_code == 303
+    for edit in ("", "details", "record", "note", "step-started"):
+        page = staff.get(f"/console/loads/L-1?edit={edit}").text
+        assert "<details" not in page, edit
+        assert "<summary" not in page, edit
+
+
+@pytest.mark.parametrize("status", ["loading", "firing"])
+def test_while_a_confirm_asks_the_next_step_reads_as_text(staff: Console, status: str) -> None:
+    a_load_in(staff, status)
+    version = str(load_of(staff).version)
+    asked = [staff.post("/console/loads/L-1/delete", {"version": version})]
+    if status == "firing":
+        asked.append(staff.post("/console/loads/L-1/fire", {"version": version}))
+    for answer in asked:
+        assert answer.status_code == 200
+        page = answer.text
+        assert "fired?" in page or "Delete load L-1?" in page
+        steps = steps_of(page)
+        assert "<form" not in steps
+        assert "step-next" not in steps
+        label = "2 Firing" if status == "loading" else "3 Fired"
+        assert f'<li class="step-later"><span class="step-label">{label}</span></li>' in steps
+        assert 'id="fire-hint"' not in page
+        assert "You'll be asked to confirm first" not in page
+        assert page.count('action="/console/loads/L-1/fire"') == (1 if "fired?" in page else 0)
+        assert 'action="/console/loads/L-1/start-firing"' not in page
+
+
+def test_an_empty_load_asked_to_delete_shows_no_start_firing_hint(staff: Console) -> None:
+    start(staff)
+    page = staff.post("/console/loads/L-1/delete", {"version": str(load_of(staff).version)}).text
+    assert "Delete load L-1?" in page
+    assert 'id="start-hint"' not in page
+
+
+def edit_links(page: str) -> list[str]:
+    """Every "read, then Edit" link's address on a load page, unescaped."""
+    return [html.unescape(href) for href in re.findall(r'href="(/console/loads/L-1\?edit=[^"]*)"', page)]
+
+
+@pytest.mark.parametrize("status", ["loading", "fired"])
+def test_each_edit_link_names_the_field_it_focuses(staff: Console, status: str) -> None:
+    """A browser skips autofocus when the address has a fragment, and focuses the element
+    the fragment names instead: each Edit link's fragment is the field its page focuses."""
+    if status == "fired":
+        fired_with(staff, {"max_temp_f": "2236"})
+    else:
+        a_load_in(staff, status)
+    a_note = staff.post("/console/loads/L-1/notes", {"text": "A made-up note.", "ruling": ""})
+    assert a_note.status_code == 303  # with a note, "Add a note" is a link
+    links = edit_links(staff.get("/console/loads/L-1").text)
+    wanted = {"details", "note", "step-started"} if status == "loading" else {"record", "note"}
+    assert wanted <= {link.split("edit=")[1].split("#")[0] for link in links}
+    for link in links:
+        path, fragment = link.split("#")
+        page = staff.get(path).text
+        assert re.search(rf'id="{re.escape(fragment)}"[^>]* autofocus[ >]', page), link
+        assert page.count("autofocus") == 1, link
+
+
+def test_edit_and_cancel_links_keep_show_all_firing_types(staff: Console) -> None:
+    start(staff)
+    assert (
+        staff.post("/console/loads/L-1/notes", {"text": "A made-up note.", "ruling": ""}).status_code == 303
+    )
+    page = text(staff.get("/console/loads/L-1?all=1"))
+    links = edit_links(page)
+    assert links
+    assert all("&all=1#" in link for link in links)
+    for edit, section in (("details", "details"), ("step-started", "timeline"), ("note", "notes")):
+        opened = text(staff.get(f"/console/loads/L-1?edit={edit}&all=1"))
+        assert f'<a class="cancel" href="/console/loads/L-1?all=1#{section}">Cancel</a>' in opened, edit
+        assert "Waiting · all firing types" in opened, edit
+    plain = text(staff.get("/console/loads/L-1"))
+    assert "all=1#" not in "".join(edit_links(plain))
+
+
+def test_a_refused_details_change_keeps_what_was_typed_by_its_field(staff: Console) -> None:
+    start(staff)
+    fields = edit_fields(staff, "helios", "glaze", "13/11/2026") | {"test": "1"}
+    refused = staff.post("/console/loads/L-1/edit", fields)
+    assert refused.status_code == 400
+    page = text(refused)
+    details = page[page.index('id="details"') : page.index("</section>", page.index('id="details"'))]
+    assert '<div class="field field-invalid">\n      <label for="edit-date">Date</label>' in details
+    assert '<p class="field-error" id="edit-date-error">Enter a date like 2026-11-13.</p>' in details
+    assert re.search(
+        r'<input type="date" id="edit-date" name="date" value="13/11/2026" required '
+        r'aria-describedby="edit-date-error" autofocus>',
+        details,
+    )
+    assert page.count("autofocus") == 1
+    assert '<option value="helios" selected>' in details
+    assert '<option value="glaze" selected>' in details
+    assert 'id="edit-test" name="test" value="1" checked' in details
+    assert 'role="alert"><h2>' not in page  # the message is by its field, not above
+    assert load_of(staff).kiln == ItemId("athena")  # nothing was saved
+
+    kiln = text(staff.post("/console/loads/L-1/edit", edit_fields(staff, "nope", "glaze", "2026-11-20")))
+    assert '<p class="field-error" id="edit-kiln-error">Pick a kiln from the list.</p>' in kiln
+    assert re.search(
+        r'<select id="edit-kiln" name="kiln" aria-describedby="edit-kiln-error" autofocus>', kiln
+    )
+    assert 'value="2026-11-20"' in kiln
+
+
+def test_a_refused_firing_type_change_shows_by_the_firing_type(staff: Console) -> None:
+    staff.drop_off(1)
+    start(staff)
+    add(staff, "AC-1")
+    page = text(staff.post("/console/loads/L-1/edit", edit_fields(staff, "athena", "nope", "2026-11-13")))
+    assert 'id="edit-firing_type-error"' in page
+    assert re.search(
+        r'<select id="edit-firing" disabled aria-describedby="firing-locked edit-firing_type-error"', page
+    )
+
+
+def test_a_refused_details_change_on_a_firing_load_shows_no_form(staff: Console) -> None:
+    """A stale page's details change: the load started firing, so the form is gone and
+    the message is above, whether the domain refused it or the date was malformed."""
+    a_load_in(staff, "firing")
+    for day in ("2026-11-14", "not a date"):
+        answer = staff.post("/console/loads/L-1/edit", edit_fields(staff, "athena", "bisque", day))
+        assert answer.status_code == 400, day
+        page = text(answer)
+        assert 'action="/console/loads/L-1/edit"' not in page, day
+        assert "?edit=details" not in page, day
+        assert 'class="notice notice-error" role="alert"><h2>' in page, day
+    assert load_of(staff).date == date(2026, 11, 13)

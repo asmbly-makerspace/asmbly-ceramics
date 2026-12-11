@@ -150,7 +150,8 @@ def change_load(
     A new firing type swaps in its default program when the load's program is still the
     old firing type's default, or empty; a program staff changed is kept (#42).
     """
-    require_loading(load)
+    if not can_change_details(load):
+        raise LoadNotLoading(load.id, load.status.value)
     record = load.record
     if firing_type != load.firing_type:
         if firing_type_locked(load):
@@ -318,6 +319,12 @@ def firing_type_locked(load: Load) -> bool:
     return bool(load.members)
 
 
+def can_change_details(load: Load) -> bool:
+    """`change_load` accepts `load`: its kiln, firing type, date and test flag change only
+    while it is loading (#42)."""
+    return load.status is LoadStatus.LOADING
+
+
 def can_start_firing(load: Load) -> bool:
     """`start_firing` accepts `load`: it is loading and holds a drop-off or is a test."""
     return accepts_drop_offs(load) and (bool(load.members) or load.test)
@@ -383,6 +390,14 @@ def step_reached(load: Load, step: Step) -> bool:
             return load.status is LoadStatus.FIRED
 
 
+def current_step(load: Load) -> Step | None:
+    """The last step `load` has reached, in `Step`'s order (started, firing, fired), or
+    None for a deleted load, which stands at no step."""
+    if load.status is LoadStatus.DELETED:
+        return None
+    return [step for step in Step if step_reached(load, step)][-1]
+
+
 def step_by(load: Load, step: Step) -> str | None:
     """Who reached `step`, by staff username, or None if no one has or a load made before
     #42 didn't record it."""
@@ -430,7 +445,7 @@ def can_correct_step(load: Load, step: Step) -> bool:
 
 def require_correctable(load: Load, step: Step) -> None:
     """`StepNotReached` unless `can_correct_step`: a page asks this for a step it has no
-    "Correct time" field to show a refusal by (a stale page)."""
+    open time field to show a refusal by (a stale page)."""
     if not can_correct_step(load, step):
         raise StepNotReached(load.id, step.value)
 

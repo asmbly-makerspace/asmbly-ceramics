@@ -60,7 +60,7 @@
    "depends_on": [],
    "status": "done",
    "base_sha": "2519f483c3de52394216e30d9df60ba3b52f56fd",
-   "squashed_sha": null,
+   "squashed_sha": "ad02bb9533fd6eb963a0344e4db4fec969f27e53",
    "review_rounds": 1,
    "cold_review": "fixed",
    "split_from": null,
@@ -84,20 +84,25 @@
    "depends_on": [
     "2"
    ],
-   "status": "pending",
-   "base_sha": null,
+   "status": "done",
+   "base_sha": "ad02bb9533fd6eb963a0344e4db4fec969f27e53",
    "squashed_sha": null,
-   "review_rounds": 0,
-   "cold_review": null,
+   "review_rounds": 1,
+   "cold_review": "fixed",
    "split_from": null,
    "parked_branch": null,
    "closes": [],
    "refs": [
     4,
-    42
+    42,
+    69
    ],
-   "admin_actions": [],
-   "notes": ""
+   "admin_actions": [
+    "Maintainer, at merge: update the design system's StatusSteps card (next step may be the action)",
+    "Maintainer, merge condition: stage check of the load page's screens and keyboard before prod",
+    "Maintainer, after prod: tell staff Correct time and Change who moved to the Timeline"
+   ],
+   "notes": "Design trade-off for Risk: an Edit link is a page load, so text typed in the open firing record or boxes ticked in the waiting list are lost. Inline review ran 1 round on ~1000 lines; cold review caught 7 WARNs, all fixed."
   },
   {
    "id": "phase-4-load-page-waiting-tray",
@@ -287,6 +292,45 @@
    "ts": "2026-12-11T20:37:49Z",
    "type": "phase_done",
    "phase": "phase-2-colour-roles"
+  },
+  {
+   "ts": "2026-12-11T20:37:53Z",
+   "type": "squash",
+   "unit": "phase-2-colour-roles",
+   "sha": "ad02bb9"
+  },
+  {
+   "ts": "2026-12-11T20:37:53Z",
+   "type": "phase_start",
+   "phase": "phase-3-load-steps-and-timeline"
+  },
+  {
+   "ts": "2026-12-11T21:07:28Z",
+   "type": "cold_review",
+   "phase": "phase-3-load-steps-and-timeline",
+   "review_lead": "APPROVED",
+   "privacy": "APPROVED",
+   "block": 0,
+   "warn": 7
+  },
+  {
+   "ts": "2026-12-11T21:07:28Z",
+   "type": "decision",
+   "topic": "edit-link fragment",
+   "choice": "fragment points at the field id",
+   "reason": "Chromium focused the field; autofocus is skipped with a fragment"
+  },
+  {
+   "ts": "2026-12-11T21:07:28Z",
+   "type": "decision",
+   "topic": "steps state",
+   "choice": "domain current_step and StepState",
+   "reason": "no restated transition order in web"
+  },
+  {
+   "ts": "2026-12-11T21:07:28Z",
+   "type": "phase_done",
+   "phase": "phase-3-load-steps-and-timeline"
   }
  ]
 }

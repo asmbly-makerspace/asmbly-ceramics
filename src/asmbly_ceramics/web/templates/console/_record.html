@@ -1,7 +1,9 @@
 {# The firing record (#42): the form as a log sheet, one row per field, open while the
    load is loading or firing; once it is fired, a recorded firing shows as a readout with
-   the form behind "Edit firing record". After a conflict the readout shows the record as
-   it is stored now. Errors and hints follow their control in every row and cell. #}
+   an "Edit firing record" link (`?edit=record`, its fragment the first field so the
+   browser focuses it) that swaps it for the form, with a Cancel. After a conflict the
+   readout shows the record as it is stored now. Errors and hints follow their control
+   in every row and cell. #}
 {% macro described(name, hint=False) %}{% if name in record.errors or hint %} aria-describedby="{% if name in record.errors %}rec-{{ name }}-error{% endif %}{% if name in record.errors and hint %} {% endif %}{% if hint %}rec-{{ name }}-hint{% endif %}"{% endif %}{% endmacro %}
 {% macro after(name, hint=False) %}
   {% if name in record.errors %}<p class="field-error" id="rec-{{ name }}-error">{{ record.errors[name] }}</p>{% endif %}
@@ -13,7 +15,7 @@
 <div class="sheet-row{% if name in record.errors %} field-invalid{% endif %}">
   <label for="rec-{{ name }}">{{ record.labels[name] }}</label>
   <div class="unit-row unit-row-joined">
-    <input type="number" id="rec-{{ name }}" name="{{ name }}" value="{{ record.fields[name] }}" inputmode="numeric" min="{{ low }}" max="{{ high }}" step="1"{{ described(name, hint) }}>
+    <input type="number" id="rec-{{ name }}" name="{{ name }}" value="{{ record.fields[name] }}" inputmode="numeric" min="{{ low }}" max="{{ high }}" step="1"{{ described(name, hint) }}{% if name == "percent_full" and record.open and focus_edit %} autofocus{% endif %}>
     {% if unit %}<span class="unit">{{ unit }}</span>{% endif %}
   </div>
   {{ after(name, hint) }}
@@ -105,8 +107,9 @@
     <p class="hint">The form below still holds what you typed. Saving it replaces the whole record above.</p>
   </div>
   {% endif %}
-  {% if record.behind_edit %}<details class="record-edit"{% if record.open %} open{% endif %}>
-  <summary class="button button-quiet">Edit firing record</summary>{% endif %}
+  {% if record.behind_edit and not record.open %}
+  <p class="read-edit"><a class="button button-quiet" href="/console/loads/{{ load.id }}?edit={{ edits.record }}{{ '&all=1' if all_types else '' }}#rec-percent_full">Edit firing record</a></p>
+  {% else %}
   <form method="post" action="/console/loads/{{ load.id }}/record">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="hidden" name="version" value="{{ load.version }}">
@@ -139,7 +142,10 @@
         </div>
       </fieldset>
     </div>
-    <button type="submit">Save firing record</button>
+    <div class="actions">
+      <button type="submit">Save firing record</button>
+      {% if record.behind_edit %}<a class="cancel" href="/console/loads/{{ load.id }}{{ '?all=1' if all_types else '' }}#record">Cancel</a>{% endif %}
+    </div>
   </form>
-  {% if record.behind_edit %}</details>{% endif %}
+  {% endif %}
 </section>

@@ -48,7 +48,7 @@ from asmbly_ceramics.domain.studio import CatalogList
 from asmbly_ceramics.ports.errors import IdsUnavailable, RecordsUnavailable
 from asmbly_ceramics.ports.records import MAX_CHANGES, Conflict, Put, Update
 from asmbly_ceramics.ports.staff import StaffMember
-from asmbly_ceramics.use_cases.loads import NOTES_MOVED_MAX, RECENT_LOADS
+from asmbly_ceramics.use_cases.loads import NOTES_MOVED_MAX, RECENT_LOADS, StepState, step_state
 from asmbly_ceramics.use_cases.reject import RejectRequest
 from tests.domain.builders import NOW, STAFF, TEST_MESSAGE, TEST_PHONE, a_drop_off, a_load, a_note, an_address
 from tests.use_cases.conftest import World
@@ -1509,6 +1509,26 @@ def test_view_load_steps_with_who(world: World) -> None:
         (True, "robin", NOW + timedelta(hours=1)),
         (True, STAFF, NOW + timedelta(hours=2)),
     ]
+
+
+def test_view_load_steps_state_and_whether_details_can_change(world: World) -> None:
+    load = world.start_load(ATHENA, BISQUE, None, STAFF_MEMBER, test=True)
+    view = world.view_load(load.id)
+    assert [s.state for s in view.steps] == ["current", "next", "later"]
+    assert view.can_change_details
+    load = world.start_firing(load.id, load.version, STAFF_MEMBER)
+    view = world.view_load(load.id)
+    assert [s.state for s in view.steps] == ["done", "current", "next"]
+    assert not view.can_change_details
+    world.mark_fired(load.id, load.version, STAFF_MEMBER)
+    view = world.view_load(load.id)
+    assert [s.state for s in view.steps] == ["done", "done", "current"]
+    assert not view.can_change_details
+
+
+def test_a_deleted_load_stands_at_no_step() -> None:
+    deleted = a_load(status=LoadStatus.DELETED)
+    assert [step_state(deleted, step) for step in Step] == [StepState.LATER] * 3
 
 
 def test_view_load_old_load_firing_not_recorded(world: World) -> None:

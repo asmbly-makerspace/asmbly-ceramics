@@ -1,0 +1,58 @@
+{# Who did each reached step and when (#42), one line each. Edit swaps one line for its
+   time and who forms (`?edit=step-<step>`), its fragment the first field so the browser
+   focuses it; Cancel goes back. Two Saves, one per form: each route commits one change
+   with the load's version. #}
+<section class="panel" id="timeline" aria-labelledby="timeline-title">
+  <h3 id="timeline-title">Timeline</h3>
+  <ul class="timeline">
+    {% for row in steps if row.view.reached %}
+    {% set step = row.view %}
+    {% set name = step.step.value %}
+    {% if row.editing %}
+    <li class="edit-panel">
+      <p class="timeline-what">{{ step.label }}</p>
+      <div class="edit-forms">
+        {% if step.can_correct %}
+        <form method="post" action="/console/loads/{{ load.id }}/steps/{{ name }}/time">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="version" value="{{ load.version }}">
+          <div class="field{% if row.error %} field-invalid{% endif %}">
+            <label for="step-{{ name }}-at">{{ row.prompt }}, Austin time</label>
+            {% if row.error %}<p class="field-error" id="step-{{ name }}-error">{{ row.error }}</p>{% endif %}
+            {% if name == "fired" %}<p class="hint" id="step-fired-hint">Changes the load's time only. Its drop-offs keep theirs.</p>{% endif %}
+            <input type="datetime-local" id="step-{{ name }}-at" name="at" value="{{ row.value }}" required{% if row.error or name == "fired" %} aria-describedby="{% if row.error %}step-{{ name }}-error{% endif %}{% if row.error and name == "fired" %} {% endif %}{% if name == "fired" %}step-fired-hint{% endif %}"{% endif %}{% if row.error or focus_edit %} autofocus{% endif %}>
+          </div>
+          <button type="submit" class="button-quiet">Save time</button>
+        </form>
+        {% endif %}
+        {% if step.can_change_by %}
+        {% set by_id = "step-" ~ name ~ "-by" %}
+        <form method="post" action="/console/loads/{{ load.id }}/steps/{{ name }}/by">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="version" value="{{ load.version }}">
+          <div class="field{% if row.who_error %} field-invalid{% endif %}">
+            <label for="{{ by_id }}">{{ row.who_prompt }}</label>
+            <p class="hint" id="{{ by_id }}-hint">Staff on the open loads and the loads of the last {{ recent_weeks }} weeks, and you. The time stays as it is.</p>
+            {% if row.who_error %}<p class="field-error" id="{{ by_id }}-error">{{ row.who_error }}</p>{% endif %}
+            <select id="{{ by_id }}" name="by" required aria-describedby="{{ by_id }}-hint{% if row.who_error %} {{ by_id }}-error{% endif %}"{% if row.who_error or (focus_edit and not step.can_correct) %} autofocus{% endif %}>
+              {% if row.who_value not in staff_choices %}<option value="" disabled selected>Pick who did it</option>{% endif %}
+              {% for who in staff_choices %}<option value="{{ who }}"{% if who == row.who_value %} selected{% endif %}>{{ who }}</option>{% endfor %}
+            </select>
+          </div>
+          <button type="submit" class="button-quiet">Save who</button>
+        </form>
+        {% endif %}
+      </div>
+      <a class="cancel" href="/console/loads/{{ load.id }}{{ '?all=1' if all_types else '' }}#timeline">Cancel</a>
+    </li>
+    {% else %}
+    <li>
+      <span class="timeline-what">{{ step.label }}</span> · <span>{{ step.by or "not recorded" }}</span> · <span>{{ row.when or "not recorded" }}</span>
+      {% if step.can_correct or step.can_change_by %}
+      <a href="/console/loads/{{ load.id }}?edit={{ row.edit }}{{ '&all=1' if all_types else '' }}#{{ row.edit_field }}">Edit<span class="visually-hidden"> when and who for {{ step.label }}</span></a>
+      {% endif %}
+    </li>
+    {% endif %}
+    {% endfor %}
+  </ul>
+</section>

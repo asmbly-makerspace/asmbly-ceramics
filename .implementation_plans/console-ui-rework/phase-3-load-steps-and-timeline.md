@@ -1,6 +1,8 @@
 # Phase 3: The load's status steps, timeline and edit-in-place
 
-> **Status:** [ ] Pending
+> **Status:** [x] Built — 2026-12-11 on branch feat/console-ui-rework. Static headless
+> render done (below); **merge condition:** the stage check under Verification, done by a
+> person on `https://ceramics-stage.asmbly.org` before the merge reaches prod.
 
 ## Required reading
 
@@ -273,10 +275,22 @@ test's intent.
 
 ## Verification
 
-- [ ] `uv run ruff check . && uv run ruff format --check .`
-- [ ] `uv run mypy`
-- [ ] `uv run pytest --cov`
-- [ ] Phone and desktop screenshots of a load loading, firing and fired, and of each
+- [x] `uv run ruff check . && uv run ruff format --check .`: clean (2026-12-11).
+- [x] `uv run mypy`: no issues in 234 source files.
+- [x] `uv run pytest --cov`: 4100 passed, coverage 99.36% (floor 90%); 3 failed, the
+      `[awk]` variants in `tests/repo/test_offshore_guardrails.py`, which fail only on a
+      machine whose `awk` is mawk (known, unrelated to this phase).
+- [x] Static headless render (2026-12-11): the load page rendered by the app on the
+      in-memory fakes, saved as HTML with `app.css`, opened in headless Chromium at
+      390 px. Seen: loading (empty: "2 Start firing" disabled with its hint; with a
+      drop-off: enabled), firing ("3 Mark fired" with the heads-up), fired (two done
+      steps with a tick, "3 Fired" pink); "Delete load?" and "Mark fired?" show the next
+      step as dashed text, no hint and only the confirm's own `/fire` form; each `?edit=`
+      view opened by its Edit link's address (fragment included) has the focus on its
+      first field (`edit-kiln`, `step-started-at`, `step-fired-at`, `rec-percent_full`,
+      `note-text`); a refused details change keeps what was typed and focuses the field
+      with its message. No screenshots are committed.
+- [ ] **Merge condition, on stage:** phone and desktop screenshots of a load loading, firing and fired, and of each
       `?edit=` view; keyboard: Tab reaches the next step's button, and Edit then Cancel
       returns focus to the page. Not runnable locally as things stand
       (`.claude/skills/` has no `run` skill, and `web/local.py` serves only the drop-off
@@ -304,8 +318,49 @@ Undo: a revert pull request.
 
 ## Hand-off
 
-- [ ] `LoadEdit`, `_edit_param` and `_load_page(..., edit=)`. Phase 4 adds nothing to
-      them; phase 5's settings follow the same pattern with their own enum.
-- [ ] `_steps.html`, `_timeline.html` and `_load_details.html` are includes that phase 4
-      can place in its two-column layout.
-- [ ] `.read-line`, `.edit-panel` and the Cancel link pattern are reusable by settings.
+- [x] `LoadEdit`, `_edit_param` and `_load_page(..., edit=)` in `web/console/loads.py`.
+      `_editable(edit, view)` says what a load allows now (details while loading, the
+      record while `_behind_edit`, a note always, a step once reached and correctable or
+      re-assignable); `_load_page` drops an `edit` it doesn't allow, and any `edit` when
+      a refused form (`record`, `step_form`, `note_form`) opens its own part. `_refused`
+      and `_conflicted` take `edit=` (only `change_load` passes `LoadEdit.DETAILS`).
+      Phase 4 adds nothing to them; phase 5's settings follow the same pattern with
+      their own enum.
+- [x] `_steps.html` (the `<ol class="steps">` and the `start-hint` / `fire-hint` under
+      it), `_timeline.html` (`<section id="timeline">`) and `_load_details.html`
+      (`<section id="details">`) are includes phase 4 can place in its two-column
+      layout. `load.html` includes them in that order after the confirm panels.
+- [x] `_step_rows` gives each step `state` (`StepView.state`, a `StepState` the use case
+      derives from the domain's `current_step`), `edit` (its `LoadEdit` value),
+      `edit_field` (the id its Edit link's fragment names) and `editing`.
+- [x] `LoadView.can_change_details` (the domain's `can_change_details`) says whether the
+      details can change; `_editable` and `_load_details.html` both read it.
+- [x] Every Edit link's fragment is the id of the field it opens, because a browser
+      skips `autofocus` when the address has a fragment and focuses the element it names
+      instead. Edit and Cancel links keep `?all=1`. The templates compare `edit` with
+      `edits.<part>` (the `LoadEdit` values), never a string literal.
+- [x] A refused details change (`DetailsForm`) reopens the form with what was typed and
+      the message by its field (`edit-<field>-error`); a conflict says so above with the
+      load as it is now; on a load no longer loading the message is above and no form.
+- [x] The page context carries `edit` (the enum value or None), `focus_edit` (an opened
+      part's first field takes `autofocus` when there is no `problem`) and `focus_add`
+      (the add field takes it only when nothing else is open or refused). A page has at
+      most one `autofocus`; tests count it.
+- [x] `note_fields(f, prefix, focus=false)` in `_note_macros.html` puts `autofocus` on the
+      text box when asked and the form has no problem.
+- [x] `.read-line`, `.read-edit`, `.edit-panel` (under `.timeline`), `.edit-forms` and the
+      Cancel link (`.cancel`) are reusable by settings. `--glyph-done` is a token.
+- `summary` stays in `app.css` for the settings page until phase 6;
+  `test_summaries_and_action_links_are_at_least_44px` now checks settings.html for it.
+- Not changed here: `DONE["firing"]` still says "Nothing can be added or removed now."
+  Phase 1 made a firing load take a missed drop-off; phase 4, which offers that add,
+  should reword it.
+- Not done here: the phone and desktop screenshots and the keyboard check on a served
+  console (Verification). There is still no local way to serve the console, so they are
+  a merge condition on stage, as in phase 2.
+- Known, by design: an Edit link is a page load, so anything typed in the open firing
+  record form, or ticked in the waiting list, is lost when following it. For the
+  pull request's Risk section.
+- A refused date typed in a shape `<input type="date">` can't show (`13/11`) is kept in
+  the value, but the browser's date field shows it empty; the message by the field says
+  what to type.

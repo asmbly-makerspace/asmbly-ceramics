@@ -88,14 +88,14 @@ def test_cancel_links_are_at_least_44px() -> None:
 
 
 def test_summaries_and_action_links_are_at_least_44px() -> None:
-    """The load page's "Change kiln, firing or date" and the weeks' links are tapped at
-    the kiln, as the buttons are."""
+    """The settings page's drop-downs and the weeks' links are tapped at the kiln, as the
+    buttons are."""
     rules = dict(re.findall(r"([^{}]+)\{([^{}]*)\}", REST))
     for selector in ("summary", ".actions a"):
         body = next(body for sel, body in rules.items() if sel.strip() == selector)
         assert "min-height: var(--tap-target)" in body, selector
-    load = (WEB / "templates" / "console" / "load.html").read_text()
-    assert "<summary>Change kiln, firing or date</summary>" in load
+    settings = (WEB / "templates" / "console" / "settings.html").read_text()
+    assert "<summary>" in settings
     counts = (WEB / "templates" / "console" / "counts.html").read_text()
     assert '<nav class="actions" aria-label="Weeks">' in counts
 
@@ -134,7 +134,9 @@ def test_summaries_and_action_links_are_at_least_44px() -> None:
         ("action", "canvas", 4.5),  # links on the canvas
         ("action", "row-hover", 4.5),  # a hovered row's link and chevron
         ("action", "error-bg", 4.5),  # a link in an error message
-        ("action", "notice-bg", 4.5),  # a link in a notice
+        ("action", "notice-bg", 4.5),  # a link in a notice, or an edit panel's Cancel
+        ("accent-strong", "surface", 4.5),  # a done status step's tick and label
+        ("muted", "notice-bg", 4.5),  # a hint in an edit panel
     ],
 )
 def test_text_colour_pairs_meet_wcag_aa(foreground: str, background: str, minimum: float) -> None:
@@ -267,6 +269,7 @@ def test_console_actions_are_purple_and_state_is_pink() -> None:
         assert "var(--action)" in _body(rules, selector), selector
     for selector in (
         '.steps li[aria-current="step"]',
+        ".steps .step-done",
         '.tabs a[aria-current="page"]',
         '.chip[aria-current="true"]',
         ".segmented input:checked + label",
@@ -277,6 +280,13 @@ def test_console_actions_are_purple_and_state_is_pink() -> None:
         ".list tbody tr:has(.row-link):hover .row-go",
     ):
         assert "color: var(--action)" in _body(rules, selector), selector
+    # The next status step is the one action among the steps: its button keeps the console's
+    # purple, so its rule sets the shape only, never a colour.
+    next_step = _body(rules, ".steps .step-next button")
+    assert "color" not in next_step
+    assert "background" not in next_step
+    assert "min-height: var(--tap-target)" in next_step
+    assert "var(--accent-strong)" in _body(rules, ".timeline .edit-panel")  # an edit panel is state
     assert colour("action") == COLOURS["asmbly-purple"]
     assert colour("action-hover") == COLOURS["asmbly-purple-80"]
     assert [sel for sel, body in rules if "aria-current" in sel and "var(--action" in body] == []
@@ -310,6 +320,22 @@ def test_console_danger_is_restated_after_the_action_rule() -> None:
     sign_out = _body(rules, ".console .console-band .button-quiet")
     assert "color: var(--on-accent)" in sign_out
     assert "background: var(--accent-strong)" in sign_out
+
+
+def test_the_load_page_steps_read_without_colour() -> None:
+    """A done step carries a tick from a token (and a hidden word in the page), a later one
+    a dashed edge: neither is said by colour alone. The steps' old drop-downs are gone."""
+    rules = _console_rules()
+    assert TOKENS["glyph-done"].strip() == '"✓"'
+    assert "content: var(--glyph-done)" in _body(rules, ".steps .step-done::before")
+    assert "border-style: dashed" in _body(rules, ".steps .step-later")
+    for gone in (".step-correct", ".steps-who", ".step-who", ".step-when", ".step-icon", ".record-edit"):
+        assert gone not in CSS, gone
+    assert "details.panel" not in CSS
+    for selector in (".timeline li > a", ".read-edit a"):  # an Edit is tapped at the kiln
+        assert "min-height: var(--tap-target)" in _body(rules, selector), selector
+    steps = (WEB / "templates" / "console" / "_steps.html").read_text()
+    assert '<span class="visually-hidden">, done</span>' in steps
 
 
 def test_the_public_form_keeps_its_buttons() -> None:

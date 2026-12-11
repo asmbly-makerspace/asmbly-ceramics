@@ -62,25 +62,11 @@
     <a class="cancel" href="/console/loads/{{ load.id }}">Not yet</a>
   </div>
 </section>
-{% elif loading %}
-<div class="actions">
-  <form method="post" action="/console/loads/{{ load.id }}/start-firing" class="inline-form">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <input type="hidden" name="version" value="{{ load.version }}">
-    <button type="submit"{% if not view.can_start_firing %} disabled aria-describedby="start-hint"{% endif %}>Start firing</button>
-  </form>
-  {% if not view.can_start_firing %}<p class="hint" id="start-hint">Add a drop-off first.</p>{% endif %}
-</div>
-{% elif firing %}
-<div class="actions">
-  <form method="post" action="/console/loads/{{ load.id }}/fire" class="inline-form">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <input type="hidden" name="version" value="{{ load.version }}">
-    <button type="submit"{% if view.total_drop_offs %} aria-describedby="fire-hint"{% endif %}>Mark fired</button>
-  </form>
-  {% if view.total_drop_offs %}<p class="hint" id="fire-hint"><strong>Heads up:</strong> this emails {{ view.total_drop_offs }} {{ "person" if view.total_drop_offs == 1 else "people" }} “Ready for pickup”. You'll be asked to confirm first.</p>{% endif %}
-</div>
 {% endif %}
+
+{% include "console/_timeline.html" %}
+
+{% include "console/_load_details.html" %}
 
 <h3>In this load</h3>
 {% if members %}
@@ -149,7 +135,7 @@
       {% if add.error %}<p class="field-error" id="drop_off-error">{{ add.error }}</p>{% endif %}
       {% if add.detail %}<p class="hint" id="drop_off-detail">{{ add.detail }}</p>{% endif %}
       <div class="search-row">
-        <input type="text" id="drop_off" name="drop_off" value="{{ '' if add.mismatch else add.text }}" maxlength="{{ query_max }}" autocomplete="off" inputmode="text"{% if not record.problem and not notes.add.form.problem and not notes.confirm_remove %} autofocus{% endif %}{% if add.error %} aria-describedby="drop_off-error{% if add.detail %} drop_off-detail{% endif %}"{% endif %}>
+        <input type="text" id="drop_off" name="drop_off" value="{{ '' if add.mismatch else add.text }}" maxlength="{{ query_max }}" autocomplete="off" inputmode="text"{% if focus_add %} autofocus{% endif %}{% if add.error %} aria-describedby="drop_off-error{% if add.detail %} drop_off-detail{% endif %}"{% endif %}>
         <button type="submit">Add</button>
       </div>
     </div>
@@ -232,47 +218,6 @@
   <p class="notice" role="status">Nothing of this firing type is waiting.</p>
   {% endif %}
 </section>
-
-<details class="panel">
-  <summary>Change kiln, firing or date</summary>
-  <form method="post" action="/console/loads/{{ load.id }}/edit">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <input type="hidden" name="version" value="{{ load.version }}">
-    <div class="field">
-      <label for="edit-kiln">Kiln</label>
-      <select id="edit-kiln" name="kiln">
-        {% for item in kilns %}
-        <option value="{{ item.id }}"{% if load.kiln == item.id %} selected{% endif %}>{{ item.name }}{% if item.retired %} (retired){% endif %}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="field">
-      <label for="edit-firing">Firing type</label>
-      {% if view.firing_type_locked %}
-      <input type="hidden" name="firing_type" value="{{ load.firing_type }}">
-      <select id="edit-firing" disabled aria-describedby="firing-locked">
-        <option selected>{{ firing_name }}</option>
-      </select>
-      <p class="hint" id="firing-locked">Remove its drop-offs to change the firing type.</p>
-      {% else %}
-      <select id="edit-firing" name="firing_type">
-        {% for item in firing_types %}
-        <option value="{{ item.id }}"{% if load.firing_type == item.id %} selected{% endif %}>{{ item.name }}{% if item.retired %} (retired){% endif %}</option>
-        {% endfor %}
-      </select>
-      {% endif %}
-    </div>
-    <div class="field">
-      <label for="edit-date">Date</label>
-      <input type="date" id="edit-date" name="date" value="{{ load.date.isoformat() }}" required>
-    </div>
-    <div class="field">
-      <label class="choice" for="edit-test"><input type="checkbox" id="edit-test" name="test" value="1"{% if load.test %} checked{% endif %} aria-describedby="edit-test-hint"> <span>This is a test firing</span></label>
-      <p class="hint" id="edit-test-hint">A test can be fired with no drop-offs. You can't change this once it starts firing.</p>
-    </div>
-    <button type="submit">Save changes</button>
-  </form>
-</details>
 {% endif %}
 
 {% include "console/_record.html" %}
@@ -299,18 +244,16 @@
 </section>
 {% endif %}
 
-<section id="history" aria-labelledby="history-title">
-  <details class="panel" open>
-    <summary><span id="history-title">History{% if history %} · {{ history | length }}{% endif %}</span></summary>
-    {% if history %}
-    <ul class="history">
-      {% for when, by, what in history %}
-      <li>{{ when }} · {{ by }} · {{ what }}</li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <p class="notice" role="status">No history recorded.</p>
-    {% endif %}
-  </details>
+<section class="panel" id="history" aria-labelledby="history-title">
+  <h3 id="history-title">History{% if history %} · {{ history | length }}{% endif %}</h3>
+  {% if history %}
+  <ul class="history">
+    {% for when, by, what in history %}
+    <li>{{ when }} · {{ by }} · {{ what }}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="notice" role="status">No history recorded.</p>
+  {% endif %}
 </section>
 {% endblock %}

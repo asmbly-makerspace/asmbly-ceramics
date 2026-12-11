@@ -47,6 +47,7 @@ from asmbly_ceramics.domain.load import (
     accepts_drop_offs,
     accepts_late_drop_offs,
     add_to_load,
+    can_change_details,
     can_change_step_by,
     can_correct_step,
     can_delete,
@@ -54,6 +55,7 @@ from asmbly_ceramics.domain.load import (
     change_load,
     change_step_by,
     correct_step_time,
+    current_step,
     delete_load,
     fire,
     firing_type_locked,
@@ -220,6 +222,37 @@ def test_change_load_only_while_loading() -> None:
     for status in (LoadStatus.FIRING, LoadStatus.FIRED):
         with pytest.raises(LoadNotLoading, match=f"L-1 is {status}"):
             change_load(a_load(status=status, members=[1]), HELIOS, BISQUE, TODAY, a_studio(), test=False)
+
+
+@pytest.mark.parametrize(
+    ("status", "can"),
+    [
+        (LoadStatus.LOADING, True),
+        (LoadStatus.FIRING, False),
+        (LoadStatus.FIRED, False),
+        (LoadStatus.DELETED, False),
+    ],
+)
+def test_can_change_details_says_what_change_load_accepts(status: LoadStatus, can: bool) -> None:
+    load = a_load(status=status)
+    assert can_change_details(load) is can
+    if not can:
+        with pytest.raises(LoadNotLoading):
+            change_load(load, HELIOS, BISQUE, TODAY, a_studio(), test=False)
+
+
+@pytest.mark.parametrize(
+    ("status", "step"),
+    [
+        (LoadStatus.LOADING, Step.STARTED),
+        (LoadStatus.FIRING, Step.FIRING),
+        (LoadStatus.FIRED, Step.FIRED),
+        (LoadStatus.DELETED, None),
+    ],
+)
+def test_current_step_is_the_last_one_reached(status: LoadStatus, step: Step | None) -> None:
+    assert current_step(a_load(status=status)) is step
+    assert current_step(a_load(status=status, before_42=True)) is step  # reached, unrecorded
 
 
 def test_change_load_refuses_a_retired_kiln_or_firing_type_it_changes_to() -> None:
