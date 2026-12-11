@@ -16,6 +16,10 @@
 - `src/asmbly_ceramics/domain/`: `describe_program`, `nameable_cones`, `KilnCounts`
   (`since_elements`, `all_time`, `as_of`).
 - `tests/web/console/test_settings.py`: the program, counts and new-elements tests.
+- Issue #47, which this phase closes: Settings' default program moves onto the firing
+  record's controls.
+- `src/asmbly_ceramics/web/templates/console/_record.html`: the `choose` and `whole`
+  macros, `.segmented` and `.unit-row-joined`, which the program form reuses.
 
 ## Goal
 
@@ -29,7 +33,10 @@ back.
   - "New elements fitted…", which asks before it restarts the firing number;
   - Retire.
 - **Firing types:** a "Default program" column (cone · speed · preheat · hold, or
-  "None"). The edit row holds the program form and Retire.
+  "None"). The edit row holds the program form and Retire. The program form uses the
+  firing record's controls (#47):
+  - cone and speed are one-tap choices, with "—" for not set;
+  - preheat and hold are number boxes with their unit joined to the box.
 
 After this phase, no `<details>` is left anywhere in the console.
 
@@ -37,6 +44,8 @@ After this phase, no `<details>` is left anywhere in the console.
 
 - `src/asmbly_ceramics/web/templates/console/settings/_kilns_table.html`
 - `src/asmbly_ceramics/web/templates/console/settings/_firing_types_table.html`
+- `src/asmbly_ceramics/web/templates/console/_controls.html`: the `choose` and `whole`
+  macros, moved from `_record.html` with an id prefix argument.
 
 ## Files to modify
 
@@ -52,6 +61,8 @@ After this phase, no `<details>` is left anywhere in the console.
     tabular-nums`;
   - remove `summary`, `details.panel > summary` and the other rules left only for
     `<details>`.
+- `src/asmbly_ceramics/web/templates/console/_record.html`: import `choose` and
+  `whole` from the new `_controls.html` (no change to what it renders).
 - `tests/web/console/test_settings.py`, `tests/web/test_style.py`: below.
 
 ## Implementation details
@@ -108,8 +119,19 @@ After this phase, no `<details>` is left anywhere in the console.
 - The program summary is `describe_program` (as the `<summary>` shows today), or
   "None".
 - **The edit row:**
-  1. **Default program** form (POST `/console/settings/firing-types/{id}/program`): cone,
-     speed, preheat hours and hold minutes, with the hint, and "Save program".
+  1. **Default program** form (POST `/console/settings/firing-types/{id}/program`),
+     with the hint and "Save program". It uses the firing record's controls (#47):
+     - **Cone and speed:** `.segmented` radios, "—" first for not set, as
+       `_record.html`'s `choose` macro draws them. Retired cones show "(retired)" as
+       today.
+     - **Preheat hours and hold minutes:** `.unit-row-joined` boxes, as the `whole`
+       macro draws them.
+     - The field names, the bounds (`WHOLE_RANGES`) and the route stay as they are.
+     - Each error still lands on its field: `field-invalid` on the row,
+       `aria-describedby`, and the radiogroup labelled as in `_record.html`.
+     - Move `choose` and `whole` into a shared `console/_controls.html` imported by both
+       templates, rather than copying them. Their ids take a prefix
+       (`prog-<item>-`), so two forms on one page never share an id.
   2. **Retire.**
   3. **Cancel.**
 
@@ -134,6 +156,14 @@ In `tests/web/console/test_settings.py`:
   `POST /new-elements` without `confirm` changes nothing and shows it; with
   `confirm=1` it records, and the next suggested firing number is 1.
 - `test_retire_from_the_edit_row`
+- `test_program_uses_one_tap_choices_and_joined_units` (#47): the cone and speed
+  radios with "—", the joined unit boxes, and no `<select>` in the program form. This
+  replaces the tests that look for `<select>`/`<option>` on the program.
+- `test_a_refused_program_marks_each_field`: each error's field carries
+  `field-invalid` and its `aria-describedby`.
+- `test_firing_record_markup_is_unchanged_after_moving_the_macros`: in
+  `tests/web/console/test_loads.py`, the record form's radios and unit boxes keep their
+  ids.
 - `test_no_details_anywhere_in_the_console`: no file under `templates/console/`
   contains `<details`.
 
@@ -150,7 +180,9 @@ In `tests/web/test_style.py`:
 3. One Edit per row opens that row's forms in place. Cancel and a successful Save
    return to read mode, and a refused save reopens its row with the error.
 4. "New elements fitted…" always asks before restarting the firing number.
-5. No `<details>` remains in the console's templates.
+5. A firing type's default program is edited with the same one-tap choices and joined
+   unit boxes as a load's firing record, and its errors land on each field (#47).
+6. No `<details>` remains in the console's templates.
 
 ## Verification
 

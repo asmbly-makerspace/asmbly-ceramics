@@ -92,15 +92,19 @@ model.
 
 ## Stories
 
-Legacy mode: this plan has no epic of its own. It reworks pages that epic #1's stories
-delivered and changes one rule of #4. The pull requests say `Refs #4`, `Refs #6` and
-`Refs #42`; none closes an issue.
+Legacy mode: this plan has no epic of its own; its tracking issue is #69. It reworks
+pages that epic #1's stories delivered and changes one rule of #4. The pull requests say
+`Refs #4`, `Refs #6` and `Refs #42`. Phase 6 also does #47 (a firing type's default
+program on the firing record's controls), so the pull request that lands phase 6 says
+`Closes #47`, and the one that lands the last phase says `Closes #69`.
 
 | Story | Title | Phases |
 | --- | --- | --- |
 | #4 | Loads (adding while firing; the load page) | 1, 3, 4 |
 | #6 | Settings | 5, 6 |
 | #42 | Firing record and steps (the status steps and timeline) | 3 |
+| #47 | Settings: a firing type's default program on the firing record's controls | 6 (closes it) |
+| #69 | This plan's tracking issue | 1 to 6 (the last closes it) |
 
 ## Phase tracker
 
@@ -111,7 +115,7 @@ delivered and changes one rule of #4. The pull requests say `Refs #4`, `Refs #6`
 | 3 | [The load's status steps, timeline and edit-in-place](phase-3-load-steps-and-timeline.md) | web | L | [ ] Pending |
 | 4 | [The load page's waiting tray](phase-4-load-page-waiting-tray.md) | web | M | [ ] Pending |
 | 5 | [Settings: sections, lists, emails, history](phase-5-settings-sections.md) | web | L | [ ] Pending |
-| 6 | [Settings: kilns and firing types, edit in place](phase-6-settings-kilns-and-firing-types.md) | web | M | [ ] Pending |
+| 6 | [Settings: kilns and firing types, edit in place](phase-6-settings-kilns-and-firing-types.md) | web | L | [ ] Pending |
 
 ## Dependencies
 
@@ -133,7 +137,7 @@ delivered and changes one rule of #4. The pull requests say `Refs #4`, `Refs #6`
 | 1, 5 | parallel-safe | no shared file |
 | 3, 5 | sequential-only | both modify `web/static/app.css` |
 | 4, 5 / 4, 6 | sequential-only | `web/static/app.css` |
-| 3, 6 | sequential-only | `web/static/app.css` |
+| 3, 6 | sequential-only | `web/static/app.css`, `_record.html` and `tests/web/console/test_loads.py` (6 moves the record's macros) |
 | 2, anything else | 2 first | every web phase uses its tokens |
 
 Suggested order: 1 and 2 together, then 3 (after 1 has merged), 4, 5 and 6 one after another. 5 can go
@@ -175,6 +179,11 @@ phase's undo is a revert pull request
 - [drop-off-and-firing](../drop-off-and-firing/README.md) built the load page and
   the add-to-load rules that phase 1 changes.
 - Epic #1, story #4 (a criterion goes stale: Admin actions), #6 and #42.
+- #47 is folded into phase 6: both change the default program's form.
+- #32 (Settings reads every item's use on each render): phase 5 makes each section its
+  own page, so each page load still reads every item's use. Not fixed here; a section
+  could ask only for its own list's use later. Phase 5 must not make it worse than one
+  `view_studio` call per page.
 - None open in asmbly-staff-login, AsmblyMCPs or the facilities repository.
 
 ## Out of scope
