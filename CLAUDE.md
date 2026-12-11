@@ -60,7 +60,7 @@ has the reasons.
 - **Kilns, firing types, glaze types, rejection reasons, the pickup window and hours, and
   the sending address are data** that staff manage in the console (#6), not code. So are
   the cones, the clay bodies, each firing type's default program and each kiln's firing
-  counts (#42), and the daily cap on received emails (300 to start, Settings › Emails).
+  counts (#42), and the daily cap on received emails (300 to start, Settings › Emails and pickup).
 - **Firing notes** (#17) are text staff write on a load, kept with it and never deleted
   by the close. They hold no personal details: the server refuses one holding something
   shaped like an email address or a phone number. A note's text is never logged and

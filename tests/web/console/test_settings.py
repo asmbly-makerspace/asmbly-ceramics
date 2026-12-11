@@ -1,10 +1,11 @@
-"""The settings page (#6): the sending address and its test email, the pickup window and
-hours, the studio's lists, and the change history."""
+"""The settings sections (#6): the sending address and its test email, the pickup window and
+hours, the studio's lists, and the change history, each at `/console/settings/<section>`."""
 
 import html
 import logging
 import re
 from datetime import timedelta
+from urllib.parse import quote
 
 import httpx2
 import pytest
@@ -21,6 +22,10 @@ from tests.use_cases.flows import ATHENA, STAFF_EMAIL, STAFF_MEMBER, fired, send
 from tests.web.console.conftest import Console, events
 
 SETTINGS = "/console/settings"
+EMAILS = f"{SETTINGS}/emails"
+HISTORY = f"{SETTINGS}/history"
+KILNS = f"{SETTINGS}/kilns"
+FIRING_TYPES = f"{SETTINGS}/firing-types"
 
 
 @pytest.fixture
@@ -53,19 +58,31 @@ def list_post(console: Console, slug: str, action: str, **fields: str) -> httpx2
     return console.post(f"{SETTINGS}/{slug}/{action}", {"version": version(console)} | fields)
 
 
+def table(answer: httpx2.Response) -> str:
+    """A list section's table, as text."""
+    return text(answer).split("<tbody>")[1].split("</tbody>")[0]
+
+
 # --- the sending address -------------------------------------------------------------------
 
 
-def test_the_settings_page_shows_the_emails_card_and_the_lists(staff: Console) -> None:
-    answer = staff.get(SETTINGS)
+def test_emails_section_has_sending_and_pickup_and_one_save(staff: Console) -> None:
+    answer = staff.get(EMAILS)
     assert answer.status_code == 200
     shown = text(answer)
     assert 'aria-current="page">Settings' in answer.text
     assert "Every drop-off, fired and rejection email comes from this address. Replies go to it too." in shown
     assert "Sends to the address on your staff account. Save after it arrives." in shown
-    for heading in ("Kilns", "Firing types", "Glaze types", "Rejection reasons", "Change history"):
-        assert heading in shown
-    assert "Starting settings" in shown
+    form = answer.text.split('action="/console/settings/email"')[1].split("</form>")[0]
+    sending = form.split('<h4 id="sending-heading">Sending</h4>')[1].split("</section>")[0]
+    pickup = form.split('<h4 id="pickup-heading">Pickup</h4>')[1].split("</section>")[0]
+    for field in ("sending_address", "received_emails_per_day"):
+        assert f'name="{field}"' in sending
+    for field in ("pickup_window_days", "pickup_hours_text"):
+        assert f'name="{field}"' in pickup
+    assert answer.text.count('action="/console/settings/email"') == 1  # one form, one Save
+    assert form.count("<button") == 3  # the hidden default, the test email, Save
+    assert '<button type="submit">Save</button>' in form
 
 
 def test_an_address_outside_asmbly_org_is_refused_next_to_the_field(staff: Console) -> None:
@@ -160,11 +177,10 @@ def test_saving_records_who_and_when_in_the_history(staff: Console, caplog: pyte
     answer = save(staff, pickup_window_days="10")
 
     assert answer.status_code == 303
-    assert answer.headers["location"] == "/console/settings?done=email"
+    assert answer.headers["location"] == "/console/settings/emails?done=email"
     assert staff.world.studio().pickup_window_days == 10
-    shown = text(staff.get(answer.headers["location"]))
-    assert "Email settings saved." in shown
-    assert f"Pickup window: 14 → 10 days · {STAFF} · Fri Nov 13, 12:30 PM" in shown
+    assert "Email settings saved." in text(staff.get(answer.headers["location"]))
+    assert f"Pickup window: 14 → 10 days · {STAFF} · Fri Nov 13, 12:30 PM" in text(staff.get(HISTORY))
     assert ("settings_changed", STAFF) in events(caplog)
 
 
@@ -177,7 +193,7 @@ def test_a_window_outside_1_to_90_is_refused(staff: Console) -> None:
 
 
 def test_the_emails_card_shows_the_received_emails_cap(staff: Console) -> None:
-    answer = staff.get(SETTINGS)
+    answer = staff.get(EMAILS)
     assert answer.status_code == 200
     assert '<label for="received_emails_per_day">Received emails a day, at most</label>' in answer.text
     assert 'name="received_emails_per_day" value="300" min="1" max="2000" inputmode="numeric"' in answer.text
@@ -193,7 +209,7 @@ def test_the_cap_hint_takes_its_window_from_the_domain(
     staff: Console, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(page, "RECEIVED_CAP_WINDOW", timedelta(hours=12))
-    assert "emails the form sends in any 12 hours." in text(staff.get(SETTINGS))
+    assert "emails the form sends in any 12 hours." in text(staff.get(EMAILS))
 
 
 def test_saving_the_cap_records_it_in_the_history(staff: Console, caplog: pytest.LogCaptureFixture) -> None:
@@ -203,9 +219,8 @@ def test_saving_the_cap_records_it_in_the_history(staff: Console, caplog: pytest
 
     assert answer.status_code == 303
     assert staff.world.studio().received_emails_per_day == 120
-    shown = text(staff.get(answer.headers["location"]))
-    assert f"Received emails a day, at most: 300 → 120 · {STAFF}" in shown
-    assert 'name="received_emails_per_day" value="120"' in staff.get(SETTINGS).text
+    assert f"Received emails a day, at most: 300 → 120 · {STAFF}" in text(staff.get(HISTORY))
+    assert 'name="received_emails_per_day" value="120"' in staff.get(answer.headers["location"]).text
     assert ("settings_changed", STAFF) in events(caplog)
 
 
@@ -252,14 +267,14 @@ def test_the_history_shows_no_address(staff: Console) -> None:
     save(staff, sending_address=new)
     staff.world.mailer.sent.clear()
 
-    shown = text(staff.get(SETTINGS))
-    history = shown.split("Change history")[1]
+    shown = text(staff.get(EMAILS))
+    history = text(staff.get(HISTORY))
 
     assert "Changed the sending address" in history
     assert new not in history
+    assert old not in history
     assert old not in shown
     assert shown.count(new) == 1  # in the field only
-    assert new not in text(staff.get(f"{SETTINGS}/history"))
 
 
 def test_every_email_after_a_change_uses_the_new_settings(staff: Console) -> None:
@@ -283,7 +298,7 @@ def test_markup_in_the_pickup_hours_is_escaped_on_the_page_and_in_the_email(staf
     hours = 'Open <script>alert("x")</script> & <b>late</b>'
     assert save(staff, pickup_hours_text=hours).status_code == 303
 
-    page_html = staff.get(SETTINGS).text
+    page_html = staff.get(EMAILS).text
     assert "<script>alert" not in page_html
     assert "&lt;script&gt;" in page_html
 
@@ -320,8 +335,8 @@ def test_the_full_history_pages_with_an_opaque_cursor(
         assert pages.count(what) == 1
     made_up = text(staff.get(f"{SETTINGS}/history?before=not-a-cursor"))
     assert (
-        made_up.split("Settings history")[1].split("Older")[0]
-        == first.split("Settings history")[1].split("Older")[0]
+        made_up.split("<h3>Change history</h3>")[1].split("Older")[0]
+        == first.split("<h3>Change history</h3>")[1].split("Older")[0]
     )
 
 
@@ -331,12 +346,12 @@ def test_the_full_history_pages_with_an_opaque_cursor(
 def test_a_used_item_can_be_retired_not_deleted(staff: Console) -> None:
     id = staff.drop_off(1)
     fired(staff.world, id)  # Athena is used by a load
-    assert "Used" in text(staff.get(SETTINGS)).split("Kilns")[1].split("Firing types")[0]
+    assert "In use" in table(staff.get(KILNS)).split("Athena")[1].split("</tr>")[0]
 
     assert list_post(staff, "kilns", "retire", item="athena").status_code == 303
-    page_text = text(staff.get(SETTINGS)).split("Kilns")[1].split("Firing types")[0]
-    assert "Retired" in page_text
-    assert "Delete" not in page_text.split("Athena")[1].split("Helios")[0]
+    retired = table(staff.get(f"{KILNS}?view=retired"))
+    assert "Athena" in retired
+    assert "Delete" not in retired
 
     answer = list_post(staff, "kilns", "delete", item="athena")
     assert answer.status_code == 400
@@ -358,14 +373,15 @@ def test_a_retired_unused_item_can_be_deleted(staff: Console) -> None:
     list_post(staff, "kilns", "retire", item="vulcan")
     answer = list_post(staff, "kilns", "delete", item="vulcan")
     assert answer.status_code == 303
-    assert answer.headers["location"] == "/console/settings?done=deleted#kilns"
+    assert answer.headers["location"] == "/console/settings/kilns?view=retired&done=deleted"
     assert all(item.id != "vulcan" for item in staff.world.studio().kilns)
-    assert "Deleted kiln Vulcan" in text(staff.get(SETTINGS))
+    assert "Deleted." in text(staff.get(answer.headers["location"]))
+    assert "Deleted kiln Vulcan" in text(staff.get(HISTORY))
 
 
 def test_a_retired_item_can_be_brought_back(staff: Console) -> None:
     list_post(staff, "kilns", "retire", item="helios")
-    assert "Bring back" in staff.get(SETTINGS).text
+    assert "Bring back" in staff.get(f"{KILNS}?view=retired").text
     assert list_post(staff, "kilns", "restore", item="helios").status_code == 303
     assert staff.world.studio().item(CatalogList.KILNS, ItemId("helios")).status is ItemStatus.ACTIVE
 
@@ -457,7 +473,7 @@ def test_a_conflict_shows_the_stored_values_not_the_typed_ones(staff: Console) -
 def test_enter_in_the_emails_card_saves_and_the_window_limits_are_the_domain_s(staff: Console) -> None:
     from asmbly_ceramics.domain.limits import PICKUP_WINDOW_MAX, PICKUP_WINDOW_MIN
 
-    card = staff.get(SETTINGS).text.split('action="/console/settings/email"')[1].split("</form>")[0]
+    card = staff.get(EMAILS).text.split('action="/console/settings/email"')[1].split("</form>")[0]
     first_button = card.split("<button", 1)[1].split(">", 1)[0]
     assert "formaction" not in first_button  # the default button saves
     assert f'min="{PICKUP_WINDOW_MIN}" max="{PICKUP_WINDOW_MAX}"' in card
@@ -476,24 +492,24 @@ def test_the_history_page_skips_the_used_scan_and_pages_by_the_use_case_s_size(s
 
 
 def test_cones_and_clay_bodies_listed(staff: Console) -> None:
-    shown = text(staff.get(SETTINGS))
-    cones = shown.split("Cones")[1].split("Clay bodies")[0]
+    cones = text(staff.get(f"{SETTINGS}/cones")).split("<tbody>")[1]
     for name in ("^06", "^5", "^6"):
         assert name in cones
-    clays = shown.split("Clay bodies")[1].split("Change history")[0]
+    clays = text(staff.get(f"{SETTINGS}/clay-bodies")).split("<tbody>")[1]
     for name in ("Buffalo Wallow", "Cinco Blanco", "Cone 5 Porcelain"):
         assert name in clays
     # ^6 is named by Glaze's default program: used, so it can only be retired.
-    assert "Used" in cones.split("^6")[-1]
+    assert "In use" in cones.split("<td>^6</td>")[1].split("</tr>")[0]
 
 
 def test_add_cone(staff: Console, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
     answer = list_post(staff, "cones", "add", name="^04")
     assert answer.status_code == 303
-    assert answer.headers["location"] == "/console/settings?done=added#cones"
+    assert answer.headers["location"] == "/console/settings/cones?done=added"
     assert staff.world.studio().item(CatalogList.CONES, ItemId("item-04")).name == "^04"
-    assert "Added cone ^04" in text(staff.get(SETTINGS))
+    assert "Added." in text(staff.get(answer.headers["location"]))
+    assert "Added cone ^04" in text(staff.get(HISTORY))
     [event] = [vars(r) for r in caplog.records if r.getMessage() == "settings_changed"]
     assert (event["list"], event["item"], event["user"]) == ("cones", "item-04", STAFF)
 
@@ -506,8 +522,8 @@ def test_add_retire_restore_delete_clay_body(staff: Console) -> None:
     assert list_post(staff, "clay-bodies", "restore", item=clay).status_code == 303
     list_post(staff, "clay-bodies", "retire", item=clay)
     answer = list_post(staff, "clay-bodies", "delete", item=clay)
-    assert answer.headers["location"] == "/console/settings?done=deleted#clay-bodies"
-    assert "Deleted clay body Speckled Buff" in text(staff.get(SETTINGS))
+    assert answer.headers["location"] == "/console/settings/clay-bodies?view=retired&done=deleted"
+    assert "Deleted clay body Speckled Buff" in text(staff.get(HISTORY))
     assert list_post(staff, "clay-bodies", "add", name="").status_code == 400
 
 
@@ -552,10 +568,11 @@ def counts_post(console: Console, path: str = COUNTS, **fields: str) -> httpx2.R
     return console.post(path, {"version": version(console)} | fields)
 
 
-def test_settings_page_shows_programs_and_counts(staff: Console) -> None:
-    shown = text(staff.get(SETTINGS))
-    assert "Default program: ^6, medium, preheat 0 h, hold 7 min" in shown
-    assert 'action="/console/settings/firing-types/glaze/program"' in shown
+def test_settings_sections_show_programs_and_counts(staff: Console) -> None:
+    firing_types = text(staff.get(FIRING_TYPES))
+    assert "Default program: ^6, medium, preheat 0 h, hold 7 min" in firing_types
+    assert 'action="/console/settings/firing-types/glaze/program"' in firing_types
+    shown = text(staff.get(KILNS))
     assert "Firing counts: not set" in shown
     assert "Firing # for Helios restarts at 1 from its next firing. The all-time count carries on." in shown
     assert 'action="/console/settings/kilns/helios/new-elements"' in shown
@@ -565,7 +582,7 @@ def test_set_default_program(staff: Console, caplog: pytest.LogCaptureFixture) -
     caplog.set_level(logging.INFO)
     answer = program_post(staff, cone="item-5", speed="slow", preheat_hours="2", hold_minutes="15")
     assert answer.status_code == 303
-    assert answer.headers["location"] == "/console/settings?done=program#firing-types"
+    assert answer.headers["location"] == "/console/settings/firing-types?done=program"
     program = staff.world.studio().item(CatalogList.FIRING_TYPES, ItemId("glaze")).default_program
     assert program is not None
     assert (program.cone, program.speed, program.preheat_hours, program.hold_minutes) == (
@@ -574,9 +591,8 @@ def test_set_default_program(staff: Console, caplog: pytest.LogCaptureFixture) -
         2,
         15,
     )
-    shown = text(staff.get(answer.headers["location"]))
-    assert "Default program saved." in shown
-    assert "Default program for Glaze: ^5, slow, preheat 2 h, hold 15 min" in shown  # the history
+    assert "Default program saved." in text(staff.get(answer.headers["location"]))
+    assert "Default program for Glaze: ^5, slow, preheat 2 h, hold 15 min" in text(staff.get(HISTORY))
     assert all(STAFF_EMAIL not in r.getMessage() for r in caplog.records)
 
 
@@ -584,9 +600,8 @@ def test_clear_default_program(staff: Console) -> None:
     answer = program_post(staff)
     assert answer.status_code == 303
     assert staff.world.studio().item(CatalogList.FIRING_TYPES, ItemId("glaze")).default_program is None
-    shown = text(staff.get(SETTINGS))
-    assert "Default program: none" in shown
-    assert "Cleared the default program for Glaze" in shown
+    assert "Default program: none" in text(staff.get(FIRING_TYPES))
+    assert "Cleared the default program for Glaze" in text(staff.get(HISTORY))
 
 
 def test_default_program_invalid_fields(staff: Console) -> None:
@@ -606,14 +621,14 @@ def test_default_program_invalid_fields(staff: Console) -> None:
 def test_set_kiln_counts(staff: Console) -> None:
     answer = counts_post(staff, since_elements="40", all_time="1200")
     assert answer.status_code == 303
-    assert answer.headers["location"] == "/console/settings?done=counts#kilns"
+    assert answer.headers["location"] == "/console/settings/kilns?done=counts"
     counts = staff.world.studio().item(CatalogList.KILNS, HELIOS).counts
     assert counts is not None
     assert (counts.since_elements, counts.all_time) == (40, 1200)
     shown = text(staff.get(answer.headers["location"]))
     assert "Firing counts saved." in shown
     assert "Firing counts: 40 since new elements, 1,200 all time, as of Fri Nov 13, 2026" in shown
-    assert "Helios counts: 40 since elements, 1,200 all time" in shown  # the history
+    assert "Helios counts: 40 since elements, 1,200 all time" in text(staff.get(HISTORY))
 
 
 @pytest.mark.parametrize(
@@ -629,20 +644,21 @@ def test_kiln_counts_invalid(staff: Console, since: str, total: str, field: str)
 
 def test_new_elements_confirm_then_reset(staff: Console) -> None:
     counts_post(staff, since_elements="40", all_time="1200")
-    confirm = text(staff.get(SETTINGS))
+    confirm = text(staff.get(KILNS))
     assert "New elements…" in confirm
     assert "Yes, new elements" in confirm
 
     answer = counts_post(staff, ELEMENTS)
 
     assert answer.status_code == 303
-    assert answer.headers["location"] == "/console/settings?done=elements#kilns"
+    assert answer.headers["location"] == "/console/settings/kilns?done=elements"
     counts = staff.world.studio().item(CatalogList.KILNS, HELIOS).counts
     assert counts is not None
     assert (counts.since_elements, counts.all_time) == (0, 1200)
-    shown = text(staff.get(answer.headers["location"]))
-    assert "New elements recorded. The next firing is number 1." in shown
-    assert "New elements in Helios" in shown
+    assert "New elements recorded. The next firing is number 1." in text(
+        staff.get(answer.headers["location"])
+    )
+    assert "New elements in Helios" in text(staff.get(HISTORY))
 
 
 @pytest.mark.parametrize("path", [PROGRAM, COUNTS, ELEMENTS])
@@ -705,7 +721,7 @@ def test_the_counts_form_starts_blank_so_saving_it_unchanged_cannot_redate_the_c
     and the summary shows the counts with their day."""
     counts_post(staff, since_elements="40", all_time="1200")
 
-    answer = staff.get(SETTINGS)
+    answer = staff.get(KILNS)
 
     assert 'id="counts-helios-since_elements" name="since_elements" value=""' in answer.text
     assert 'id="counts-helios-all_time" name="all_time" value=""' in answer.text
@@ -765,7 +781,7 @@ def cone_options(page: str, firing_type: str) -> str:
 
 def test_the_program_form_offers_the_retired_cone_its_program_names(staff: Console) -> None:
     assert list_post(staff, "cones", "retire", item="item-6").status_code == 303
-    page = staff.get(SETTINGS).text
+    page = staff.get(FIRING_TYPES).text
     glaze = cone_options(page, "glaze")
     bisque = cone_options(page, "bisque")
     assert '<option value="item-6" selected>^6 (retired)</option>' in glaze
@@ -775,3 +791,350 @@ def test_the_program_form_offers_the_retired_cone_its_program_names(staff: Conso
     program = staff.world.studio().item(CatalogList.FIRING_TYPES, ItemId("glaze")).default_program
     assert program is not None
     assert program.cone == "item-6"
+
+
+# --- the sections (settings A) -------------------------------------------------------------
+
+LIST_SLUGS = ["kilns", "firing-types", "glaze-types", "reasons", "cones", "clay-bodies"]
+SECTIONS = [*LIST_SLUGS, "emails", "history"]
+
+
+def current_section(answer: httpx2.Response) -> str:
+    """The section the nav marks as open."""
+    nav = answer.text.split('<nav class="section-nav"')[1].split("</nav>")[0]
+    marked: list[str] = re.findall(r'href="/console/settings/([a-z-]+)" aria-current="page"', nav)
+    assert len(marked) == 1, marked
+    return marked[0]
+
+
+def current_view(answer: httpx2.Response) -> str:
+    switch = answer.text.split('<nav class="view-switch"')[1].split("</nav>")[0]
+    marked: list[str] = re.findall(r'aria-current="true">(Active|Retired) ·', switch)
+    assert len(marked) == 1, marked
+    return marked[0].lower()
+
+
+def test_settings_redirects_to_kilns(staff: Console) -> None:
+    answer = staff.get(SETTINGS)
+    assert answer.status_code == 303
+    assert answer.headers["location"] == KILNS
+    assert current_section(staff.get(KILNS)) == "kilns"
+
+
+@pytest.mark.parametrize(
+    ("done", "location"), [("added", f"{KILNS}?done=added"), ("<b>x", KILNS), ("", KILNS)]
+)
+def test_settings_keeps_a_known_done_on_redirect(staff: Console, done: str, location: str) -> None:
+    answer = staff.client.get(SETTINGS, params={"done": done}, follow_redirects=False)
+    assert answer.headers["location"] == location
+
+
+@pytest.mark.parametrize("path", [SETTINGS, f"{SETTINGS}/cones", f"{SETTINGS}/no-such-section"])
+def test_settings_without_a_session_goes_to_sign_in_with_next(console: Console, path: str) -> None:
+    """What `scripts/smoke.py`'s console-pages check asks of `/console/settings`; no section,
+    known or not, is answered before the session is checked."""
+    answer = console.get(path)
+    assert answer.status_code == 302
+    assert answer.headers["location"] == "/console/auth/sign-in?next=" + quote(path, safe="")
+
+
+@pytest.mark.parametrize("path", [f"{SETTINGS}/cones", f"{SETTINGS}/emails", SETTINGS])
+def test_every_section_needs_the_ceramics_group(console: Console, path: str) -> None:
+    console.sign_in(groups=("front-desk",), username="front.desk")
+    answer = console.get(path)
+    assert answer.status_code == 403
+    assert "You don't have access to the ceramics console." in text(answer)
+
+
+@pytest.mark.parametrize("section", ["colours-xyz", "email", "test-email", "KILNS"])
+def test_unknown_section_is_404_and_not_echoed(staff: Console, section: str) -> None:
+    answer = staff.get(f"{SETTINGS}/{section}")
+    assert answer.status_code == 404
+    assert "No such settings section." in text(answer)
+    assert section not in answer.text
+
+
+@pytest.mark.parametrize("section", SECTIONS)
+def test_each_section_marks_itself_in_the_nav(staff: Console, section: str) -> None:
+    answer = staff.get(f"{SETTINGS}/{section}")
+    assert answer.status_code == 200
+    assert current_section(answer) == section
+    assert 'href="/console/settings" aria-current="page">Settings' in answer.text  # the tab
+    nav = text(answer).split('<nav class="section-nav"')[1].split("</nav>")[0]
+    for heading in ("Studio lists", "Studio"):
+        assert f">{heading}</h3>" in nav
+    for title in ("Kilns", "Firing types", "Glaze types", "Rejection reasons", "Cones", "Clay bodies"):
+        assert f">{title} <span" in nav
+    for title in ("Emails and pickup", "Change history"):
+        assert f">{title}</a>" in nav
+
+
+def test_the_nav_shows_active_counts(staff: Console) -> None:
+    assert '>Kilns <span class="nav-count">3</span>' in staff.get(EMAILS).text
+    list_post(staff, "kilns", "retire", item="helios")
+    nav = staff.get(EMAILS).text
+    assert '>Kilns <span class="nav-count">2</span>' in nav
+    cones = sum(not cone.retired for cone in staff.world.studio().cones)
+    assert f'>Cones <span class="nav-count">{cones}</span>' in nav
+
+
+@pytest.mark.parametrize("slug", LIST_SLUGS)
+def test_active_and_retired_views(staff: Console, slug: str) -> None:
+    which = page.LISTS[slug]
+    items = staff.world.studio().items(which)
+    gone, *kept = items
+    assert list_post(staff, slug, "retire", item=gone.id).status_code == 303
+
+    active = staff.get(f"{SETTINGS}/{slug}")
+    retired = staff.get(f"{SETTINGS}/{slug}?view=retired")
+
+    for answer in (active, retired):
+        assert f"Active · {len(kept)}</a>" in answer.text
+        assert "Retired · 1</a>" in answer.text
+    assert current_view(active) == "active"
+    assert current_view(retired) == "retired"
+    assert f"<td>{html.escape(gone.name)}</td>" not in active.text
+    assert all(f"<td>{html.escape(item.name)}</td>" in active.text for item in kept)
+    assert f"<td>{html.escape(gone.name)}</td>" in retired.text
+    assert all(f"<td>{html.escape(item.name)}</td>" not in retired.text for item in kept)
+    assert "Retire</button>" in active.text
+    assert "Retire</button>" not in retired.text
+    assert "Bring back</button>" in retired.text
+    assert "Bring back</button>" not in active.text
+
+
+def test_an_empty_retired_view_says_so(staff: Console) -> None:
+    """An active view is never empty: the domain keeps the last active item of each list."""
+    shown = text(staff.get(f"{SETTINGS}/glaze-types?view=retired"))
+    assert "Nothing retired." in shown
+    assert "<tbody>" not in shown
+
+
+@pytest.mark.parametrize("view", ["RETIRED", "both", "<b>", ""])
+def test_unknown_view_is_active(staff: Console, view: str) -> None:
+    answer = staff.client.get(KILNS, params={"view": view}, follow_redirects=False)
+    assert answer.status_code == 200
+    assert current_view(answer) == "active"
+    assert "Retire</button>" in answer.text
+    assert "<b>" not in answer.text
+
+
+def test_add_opens_in_place_and_cancel_closes_it(staff: Console) -> None:
+    closed = staff.get(f"{SETTINGS}/firing-types").text
+    assert '<a class="button" href="/console/settings/firing-types?add=1#add">Add firing type</a>' in closed
+    assert 'id="add"' not in closed
+
+    opened = staff.get(f"{SETTINGS}/firing-types?add=1").text
+    panel = opened.split('<section class="edit-panel" id="add"')[1].split("</section>")[0]
+    assert 'action="/console/settings/firing-types/add"' in panel
+    assert "autofocus" in panel
+    assert 'name="needs_glaze_type" value="1">' in panel
+    assert "Add firing type</button>" in panel
+    assert '<a class="cancel" href="/console/settings/firing-types">Cancel</a>' in panel
+    assert 'class="button" href' not in opened  # one add form, no second Add
+    assert opened.count('id="add"') == 1
+
+    assert 'id="add"' not in staff.get(f"{SETTINGS}/firing-types?view=retired&add=1").text
+    assert 'id="add"' not in staff.get(f"{SETTINGS}/firing-types?add=yes").text
+    assert 'name="needs_message" value="1">' in staff.get(f"{SETTINGS}/reasons?add=1").text
+    assert "needs_" not in staff.get(f"{SETTINGS}/cones?add=1").text
+
+
+def test_a_refused_add_reopens_the_add_form_with_its_error_in_the_field(staff: Console) -> None:
+    answer = list_post(staff, "kilns", "add", name="athena")
+    assert answer.status_code == 400
+    assert current_section(answer) == "kilns"
+    panel = answer.text.split('<section class="edit-panel" id="add"')[1].split("</section>")[0]
+    assert '<div class="field field-invalid">' in panel
+    assert '<p class="field-error" id="add-kilns-error">There is already a kiln called athena.</p>' in panel
+    assert 'value="athena"' in panel
+    assert 'aria-describedby="add-kilns-error"' in panel
+
+    blank = list_post(staff, "firing-types", "add", name="", needs_glaze_type="1")
+    assert blank.status_code == 400
+    assert 'name="needs_glaze_type" value="1" checked>' in blank.text  # the box kept
+
+    stale = list_post(staff, "reasons", "add", name="<i>Cracked</i>", needs_message="1", version="0")
+    assert stale.status_code == 409
+    assert "The settings changed while you were working." in text(stale)
+    assert 'value="&lt;i&gt;Cracked&lt;/i&gt;"' in stale.text  # kept, escaped, open
+    assert "<i>Cracked</i>" not in stale.text
+    assert 'name="needs_message" value="1" checked>' in stale.text
+    assert f'name="version" value="{version(staff)}"' in stale.text
+
+
+def test_delete_is_offered_only_for_unused_retired_items(staff: Console) -> None:
+    fired(staff.world, staff.drop_off(1))  # Athena is used by a load
+    list_post(staff, "kilns", "retire", item="athena")
+    list_post(staff, "kilns", "retire", item="vulcan")
+
+    retired = staff.get(f"{KILNS}?view=retired").text
+    rows = dict(re.findall(r"<td>(Athena|Vulcan)</td>(.*?)</tr>", retired, flags=re.DOTALL))
+    assert 'action="/console/settings/kilns/delete"' not in rows["Athena"]
+    assert 'action="/console/settings/kilns/delete"' in rows["Vulcan"]
+    assert '<button type="submit" class="button-danger-quiet">Delete</button>' in rows["Vulcan"]
+    assert retired.count("button-danger") == 1  # the one red control
+    assert "/delete" not in staff.get(KILNS).text
+
+
+def test_history_section_pages_as_before(staff: Console) -> None:
+    answer = staff.get(HISTORY)
+    assert current_section(answer) == "history"
+    shown = text(answer)
+    assert "Starting settings" in shown
+    assert "Back to settings" not in shown
+    assert "<title>Change history · Settings · Asmbly Ceramics</title>" in shown
+
+
+@pytest.mark.parametrize(
+    ("path", "fields", "location"),
+    [
+        ("email", {}, f"{EMAILS}?done=email"),
+        ("kilns/add", {"name": "Hestia"}, f"{KILNS}?done=added"),
+        ("glaze-types/retire", {"item": "commercial-glaze"}, f"{SETTINGS}/glaze-types?done=retired"),
+        ("firing-types/program", {}, f"{FIRING_TYPES}?done=program"),
+        ("kilns/helios/counts", {"since_elements": "1", "all_time": "2"}, f"{KILNS}?done=counts"),
+        ("kilns/helios/new-elements", {}, f"{KILNS}?done=elements"),
+    ],
+)
+def test_every_post_redirects_to_its_section(
+    staff: Console, path: str, fields: dict[str, str], location: str
+) -> None:
+    if path == "email":
+        answer = save(staff)
+    elif path == "firing-types/program":
+        answer = program_post(staff, cone="item-5")
+    else:
+        answer = staff.post(f"{SETTINGS}/{path}", {"version": version(staff)} | fields)
+    assert answer.status_code == 303, answer.text
+    assert answer.headers["location"] == location
+    assert current_section(staff.get(location)) == location.split("/")[3].split("?")[0]
+
+
+def test_restore_and_delete_redirect_to_their_views(staff: Console) -> None:
+    list_post(staff, "kilns", "retire", item="vulcan")
+    restored = list_post(staff, "kilns", "restore", item="vulcan")
+    assert restored.headers["location"] == f"{KILNS}?done=restored"
+    assert "Brought back." in text(staff.get(restored.headers["location"]))
+    list_post(staff, "kilns", "retire", item="vulcan")
+    deleted = list_post(staff, "kilns", "delete", item="vulcan")
+    assert deleted.headers["location"] == f"{KILNS}?view=retired&done=deleted"
+    assert current_view(staff.get(deleted.headers["location"])) == "retired"
+
+
+@pytest.mark.parametrize(
+    ("action", "fields", "status", "view", "message"),
+    [
+        ("retire", {"item": "athena"}, 400, "active", "Athena is the last active kiln"),
+        ("retire", {"item": "helios", "version": "0"}, 409, "active", "The settings changed"),
+        ("restore", {"item": "nope"}, 400, "retired", "doesn"),
+        ("restore", {"item": "vulcan", "version": "0"}, 409, "retired", "The settings changed"),
+        ("delete", {"item": "athena"}, 400, "retired", "Retire Athena before deleting it."),
+        ("delete", {"item": "vulcan", "version": "0"}, 409, "retired", "The settings changed"),
+    ],
+)
+def test_a_refused_change_shows_its_section_and_view(
+    staff: Console, action: str, fields: dict[str, str], status: int, view: str, message: str
+) -> None:
+    if action == "retire" and status == 400:  # Athena is left the last active kiln
+        list_post(staff, "kilns", "retire", item="helios")
+    if action != "retire" or status == 400:
+        list_post(staff, "kilns", "retire", item="vulcan")
+    before = staff.world.studio()
+    answer = list_post(staff, "kilns", action, **fields)
+    assert answer.status_code == status
+    assert current_section(answer) == "kilns"
+    assert current_view(answer) == view
+    alert = text(answer).split('role="alert">')[1].split("</div>")[0]
+    assert message in alert
+    assert staff.world.studio() == before
+
+
+@pytest.mark.parametrize(
+    ("path", "fields", "section"),
+    [
+        ("email", {"pickup_window_days": "0"}, "emails"),
+        ("test-email", {"sending_address": "x"}, "emails"),
+        ("firing-types/glaze/program", {"speed": "warp"}, "firing-types"),
+        ("kilns/helios/counts", {"since_elements": "x", "all_time": "1"}, "kilns"),
+        ("kilns/helios/new-elements", {"version": "0"}, "kilns"),
+    ],
+)
+def test_a_refused_setting_shows_its_section(
+    staff: Console, path: str, fields: dict[str, str], section: str
+) -> None:
+    if path == "email":
+        answer = save(staff, **fields)
+    else:
+        answer = staff.post(f"{SETTINGS}/{path}", {"version": version(staff)} | fields)
+    assert answer.status_code in (400, 409)
+    assert current_section(answer) == section
+
+
+def test_a_refused_program_for_a_retired_firing_type_shows_the_retired_view(staff: Console) -> None:
+    list_post(staff, "firing-types", "retire", item="glaze")
+    answer = program_post(staff, speed="warp")
+    assert answer.status_code == 400
+    assert current_view(answer) == "retired"
+    assert 'id="prog-glaze-speed-error"' in answer.text
+    assert "<details open>" in answer.text
+
+
+@pytest.mark.parametrize(
+    ("slug", "item", "path", "fields", "done"),
+    [
+        ("firing-types", "glaze", PROGRAM, {"cone": "item-5", "speed": "slow"}, "program"),
+        ("kilns", "helios", COUNTS, {"since_elements": "40", "all_time": "1200"}, "counts"),
+        ("kilns", "helios", ELEMENTS, {}, "elements"),
+    ],
+)
+def test_a_retired_item_s_saved_setting_comes_back_to_the_retired_view(
+    staff: Console, slug: str, item: str, path: str, fields: dict[str, str], done: str
+) -> None:
+    """A retired kiln's counts or a retired firing type's program can still be changed;
+    the page it comes back to lists that item, not the active ones."""
+    list_post(staff, slug, "retire", item=item)
+    blank = dict.fromkeys(("cone", "speed", "preheat_hours", "hold_minutes"), "") if path == PROGRAM else {}
+    answer = counts_post(staff, path, **(blank | fields))
+    assert answer.status_code == 303
+    assert answer.headers["location"] == f"{SETTINGS}/{slug}?view=retired&done={done}"
+    page = staff.get(answer.headers["location"])
+    assert current_view(page) == "retired"
+    assert f'action="{SETTINGS}/{slug}/{item}/' in page.text  # the item is listed, its forms with it
+
+
+def test_a_conflict_on_a_retired_kiln_s_new_elements_shows_the_retired_view(staff: Console) -> None:
+    list_post(staff, "kilns", "retire", item="helios")
+    answer = counts_post(staff, ELEMENTS, version="0")
+    assert answer.status_code == 409
+    assert current_view(answer) == "retired"
+    assert f'action="{ELEMENTS}"' in answer.text
+
+
+def test_a_section_page_reads_the_studio_once(staff: Console) -> None:
+    """#32: one `view_studio` a page (one history read); emails and pickup and the history,
+    which show no list, skip the per-item scan."""
+    reads = staff.world.records.reads
+    for path, scans in (
+        (KILNS, True),
+        (f"{KILNS}?view=retired&add=1", True),
+        (EMAILS, False),
+        (HISTORY, False),
+    ):
+        reads.clear()
+        assert staff.get(path).status_code == 200
+        assert reads.count("history") == 1, path
+        assert ("is_item_used" in reads) is scans, path
+
+
+@pytest.mark.parametrize(("action", "fields"), [("add", {"name": "Hestia"}), ("retire", {"item": "helios"})])
+def test_a_list_change_whose_outcome_is_unknown_says_to_check(
+    staff: Console, action: str, fields: dict[str, str]
+) -> None:
+    from asmbly_ceramics.ports.records import CommitOutcomeUnknown
+
+    staff.world.studio()
+    staff.world.records.fail_next_commit_with = CommitOutcomeUnknown("RequestTimeout")
+    answer = list_post(staff, "kilns", action, **fields)
+    assert answer.status_code == 503
+    assert "may or may not have been saved" in answer.text

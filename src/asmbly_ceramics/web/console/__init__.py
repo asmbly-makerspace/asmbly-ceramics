@@ -68,6 +68,7 @@ def console_routes() -> list[BaseRoute]:
         Route("/console/firing-log.csv", firing_log.firing_log_csv, methods=["GET"]),
         Route("/console/settings", settings.settings_page, methods=["GET"]),
         Route("/console/settings/history", settings.history_page, methods=["GET"]),
+        Route("/console/settings/{section}", settings.section_page, methods=["GET"]),
         Route("/console/settings/email", settings.save_email_settings, methods=["POST"]),
         Route("/console/settings/test-email", settings.send_test_email, methods=["POST"]),
         Route(firing_type + "/program", settings.set_default_program, methods=["POST"]),

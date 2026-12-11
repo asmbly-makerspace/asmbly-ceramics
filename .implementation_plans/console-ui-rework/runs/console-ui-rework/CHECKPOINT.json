@@ -117,7 +117,7 @@
    ],
    "status": "done",
    "base_sha": "3768cd24219ba943f5e6b7ca7636a3aed8698f3e",
-   "squashed_sha": null,
+   "squashed_sha": "0150940dd6a09d7d54c14114f5bcb752caab3963",
    "review_rounds": 3,
    "cold_review": "fixed",
    "split_from": null,
@@ -142,19 +142,23 @@
    "depends_on": [
     "2"
    ],
-   "status": "pending",
-   "base_sha": null,
+   "status": "done",
+   "base_sha": "0150940dd6a09d7d54c14114f5bcb752caab3963",
    "squashed_sha": null,
-   "review_rounds": 0,
-   "cold_review": null,
+   "review_rounds": 1,
+   "cold_review": "fixed",
    "split_from": null,
    "parked_branch": null,
    "closes": [],
    "refs": [
-    6
+    6,
+    69
    ],
-   "admin_actions": [],
-   "notes": ""
+   "admin_actions": [
+    "Maintainer, merge condition: on stage, add, retire, restore and delete a made-up glaze type, save pickup, send a test email, page the history",
+    "Maintainer, after phases 3 and 5 reach prod: tell staff about the new load page and settings sections"
+   ],
+   "notes": "Per-section use scan left to #32 (one view_studio per page, pinned by a test). Tags column always shown, as planned."
   },
   {
    "id": "phase-6-settings-kilns-and-firing-types",
@@ -395,6 +399,45 @@
    "ts": "2026-12-11T21:57:51Z",
    "type": "phase_done",
    "phase": "phase-4-load-page-waiting-tray"
+  },
+  {
+   "ts": "2026-12-11T21:57:54Z",
+   "type": "squash",
+   "unit": "phase-4-load-page-waiting-tray",
+   "sha": "0150940"
+  },
+  {
+   "ts": "2026-12-11T21:57:54Z",
+   "type": "phase_start",
+   "phase": "phase-5-settings-sections"
+  },
+  {
+   "ts": "2026-12-11T22:27:39Z",
+   "type": "cold_review",
+   "phase": "phase-5-settings-sections",
+   "review_lead": "APPROVED",
+   "privacy": "APPROVED",
+   "block": 0,
+   "warn": 3
+  },
+  {
+   "ts": "2026-12-11T22:27:39Z",
+   "type": "decision",
+   "topic": "refused restore",
+   "choice": "show the retired view",
+   "reason": "its button is there"
+  },
+  {
+   "ts": "2026-12-11T22:27:39Z",
+   "type": "decision",
+   "topic": "edit-panel",
+   "choice": "one .console .edit-panel rule",
+   "reason": "one rule before phase 6"
+  },
+  {
+   "ts": "2026-12-11T22:27:39Z",
+   "type": "phase_done",
+   "phase": "phase-5-settings-sections"
   }
  ]
 }

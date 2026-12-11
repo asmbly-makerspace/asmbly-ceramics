@@ -116,7 +116,7 @@ program on the firing record's controls), so the pull request that lands phase 6
 | 2 | [Colour roles: purple acts, pink shows state](phase-2-colour-roles.md) | web | S | [x] Complete |
 | 3 | [The load's status steps, timeline and edit-in-place](phase-3-load-steps-and-timeline.md) | web | L | [x] Complete |
 | 4 | [The load page's waiting tray](phase-4-load-page-waiting-tray.md) | web | M | [x] Complete |
-| 5 | [Settings: sections, lists, emails, history](phase-5-settings-sections.md) | web | L | [ ] Pending |
+| 5 | [Settings: sections, lists, emails, history](phase-5-settings-sections.md) | web | L | [x] Complete |
 | 6 | [Settings: kilns and firing types, edit in place](phase-6-settings-kilns-and-firing-types.md) | web | L | [ ] Pending |
 
 ## Dependencies

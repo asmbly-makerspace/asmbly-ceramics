@@ -88,14 +88,17 @@ def test_cancel_links_are_at_least_44px() -> None:
 
 
 def test_summaries_and_action_links_are_at_least_44px() -> None:
-    """The settings page's drop-downs and the weeks' links are tapped at the kiln, as the
-    buttons are."""
+    """The settings drop-downs, the settings section nav and the weeks' links are tapped at
+    the kiln, as the buttons are."""
     rules = dict(re.findall(r"([^{}]+)\{([^{}]*)\}", REST))
-    for selector in ("summary", ".actions a"):
+    for selector in ("summary", ".actions a", ".section-nav a", ".chip"):
         body = next(body for sel, body in rules.items() if sel.strip() == selector)
         assert "min-height: var(--tap-target)" in body, selector
-    settings = (WEB / "templates" / "console" / "settings.html").read_text()
+    settings = (WEB / "templates" / "console" / "settings" / "list.html").read_text()
     assert "<summary>" in settings
+    assert '<a class="chip" href="{{ active_href }}"' in settings  # the view switch's links are chips
+    layout = (WEB / "templates" / "console" / "settings" / "_layout.html").read_text()
+    assert '<nav class="section-nav" aria-label="Settings sections">' in layout
     counts = (WEB / "templates" / "console" / "counts.html").read_text()
     assert '<nav class="actions" aria-label="Weeks">' in counts
 
@@ -275,6 +278,8 @@ def test_console_actions_are_purple_and_state_is_pink() -> None:
         '.chip[aria-current="true"]',
         ".segmented input:checked + label",
         ".load-card",  # the load's top edge: this is the load
+        '.section-nav a[aria-current="page"]',  # the open settings section
+        ".console .edit-panel",  # an edit panel is state, wherever it opens
     ):
         assert "var(--accent-strong)" in _body(rules, selector), selector
     # What is only waiting is a tinted, dashed box, never the load's pink edge.
@@ -294,7 +299,9 @@ def test_console_actions_are_purple_and_state_is_pink() -> None:
     assert "color" not in next_step
     assert "background" not in next_step
     assert "min-height: var(--tap-target)" in next_step
-    assert "var(--accent-strong)" in _body(rules, ".timeline .edit-panel")  # an edit panel is state
+    # One rule colours every edit panel; the places that open one set only their margin.
+    painted = [sel.split("\n")[-1].strip() for sel, body in rules if "edit-panel" in sel and "accent" in body]
+    assert painted == [".console .edit-panel"]
     assert colour("action") == COLOURS["asmbly-purple"]
     assert colour("action-hover") == COLOURS["asmbly-purple-80"]
     assert [sel for sel, body in rules if "aria-current" in sel and "var(--action" in body] == []

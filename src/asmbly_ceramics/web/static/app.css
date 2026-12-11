@@ -112,7 +112,7 @@
   --record-col: 18rem; /* a firing record group's narrowest column (#42) */
   --field-joined-wide: 10rem; /* a joined unit box whose example text needs room ("e.g. 11:38") */
   --card-min-inset: 8.25rem; /* a card inside a panel: the firing record's six tiles in one row */
-  --settings-col: 26rem;
+  --section-nav: 14rem; /* the settings section nav's column on a wide screen */
   --photo-min: 18rem;
   --none: 0;
   --full: 100%;
@@ -519,18 +519,51 @@ a { color: var(--accent-strong); }
 }
 .input-narrow { max-width: var(--field-narrow); }
 .console .field-invalid select, .console .field-invalid textarea { border-color: var(--error-edge); border-width: var(--border-width-accent); }
-.add-form { margin-top: var(--space-4); padding-top: var(--space-4); border-top: var(--border-width) solid var(--line-soft); }
-.add-form > label { display: block; font-weight: var(--weight-strong); margin-bottom: var(--space-2); }
-.add-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
-.add-row input[type="text"] { flex: 1; width: auto; min-width: var(--form-col-min); }
-.add-row .choice, .choice-small { font-size: var(--font-size-small); }
+.choice-small { font-size: var(--font-size-small); }
 
-/* Settings: the emails card in two columns, the four lists in a grid. */
-.settings-grid { display: grid; gap: var(--none) var(--space-6); }
-.settings-grid .actions { margin-top: calc(-1 * var(--space-3)); margin-bottom: var(--space-5); }
-.settings-grid .actions .hint { margin: var(--none); }
-.lists-grid, .counts-grid { display: grid; gap: var(--space-5); margin-bottom: var(--space-5); }
-.lists-grid .panel, .counts-grid .panel { margin: var(--none); }
+/* Settings: a section nav beside the open section (above it on a phone). The open
+   section's link is state (pink); a list's Active / Retired switch is a pair of chips. */
+.settings-layout { display: grid; grid-template-columns: minmax(var(--none), 1fr); gap: var(--space-5); align-items: start; }
+.section-nav h3 {
+  margin: var(--space-4) var(--none) var(--space-1);
+  font-size: var(--font-size-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.section-nav h3:first-child { margin-top: var(--none); }
+.section-nav ul { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); list-style: none; margin: var(--none); padding: var(--none); }
+.section-nav a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--tap-target);
+  padding: var(--none) var(--space-3);
+  color: var(--text);
+  text-decoration: none;
+  border-left: var(--border-width-accent) solid transparent;
+  border-radius: var(--radius);
+}
+.section-nav a[aria-current="page"] { color: var(--text); background: var(--tag-bg); border-left-color: var(--accent-strong); font-weight: var(--weight-strong); }
+.section-nav .nav-count { color: var(--muted); font-size: var(--font-size-small); }
+.section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
+.section-head h3 { margin: var(--none); }
+.view-switch { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--none) var(--none) var(--space-4); }
+/* An edit panel (a list's add form, a Timeline line being edited) is state: a tinted box
+   with the pink edge. `.console` lifts it over `.timeline li`'s padding; each place sets
+   only its own margin. The view switch's links are chips, so `.chip` marks the one shown. */
+.console .edit-panel { padding: var(--space-3) var(--space-4); background: var(--notice-bg); border-left: var(--border-width-accent) solid var(--accent-strong); border-radius: var(--radius); }
+.settings-section .edit-panel { margin: var(--none) var(--none) var(--space-4); }
+.settings-section .edit-panel .field { margin-bottom: var(--space-3); }
+/* On a phone a retired item's Bring back and Delete wrap rather than run off the card. */
+.settings-section .list .row-actions, .settings-section .list .tag { white-space: normal; }
+.settings-section .row-actions .inline-form { margin-top: var(--space-1); margin-bottom: var(--space-1); }
+.settings-cards h4 { margin: var(--none) var(--none) var(--space-4); }
+.settings-cards, .counts-grid { display: grid; gap: var(--space-5); margin-bottom: var(--space-5); }
+.settings-cards .panel, .counts-grid .panel { margin: var(--none); }
+.settings-cards .actions { margin-top: calc(-1 * var(--space-3)); margin-bottom: var(--space-5); }
+.settings-cards .actions .hint { margin: var(--none); }
 .history { list-style: none; margin: var(--none); padding: var(--none); }
 .history li { padding: var(--space-2) var(--none); border-bottom: var(--border-width) solid var(--line-soft); }
 .history li:last-child { border-bottom: var(--none); }
@@ -597,7 +630,7 @@ summary { min-height: var(--tap-target); padding: var(--space-2) var(--none); cu
 .timeline li:last-child { border-bottom: var(--none); }
 .timeline-what { font-weight: var(--weight-strong); }
 .timeline li > a { display: inline-flex; align-items: center; min-height: var(--tap-target); margin-left: auto; }
-.timeline .edit-panel { display: block; margin: var(--space-2) var(--none); padding: var(--space-3) var(--space-4); background: var(--notice-bg); border-left: var(--border-width-accent) solid var(--accent-strong); border-radius: var(--radius); }
+.timeline .edit-panel { display: block; margin: var(--space-2) var(--none); }
 .edit-panel .timeline-what { margin: var(--none) var(--none) var(--space-2); }
 .edit-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--full), var(--form-col-min)), 1fr)); gap: var(--none) var(--space-5); }
 /* "Read, then Edit": facts as a line of label: value pairs, and one Edit below them. */
@@ -739,6 +772,8 @@ summary { min-height: var(--tap-target); padding: var(--space-2) var(--none); cu
   .load-columns { grid-template-columns: minmax(var(--none), 3fr) minmax(var(--none), 2fr); }
 }
 @media (min-width: 60rem) {
-  .settings-grid { grid-template-columns: 1fr 1fr; }
-  .lists-grid { grid-template-columns: repeat(auto-fit, minmax(var(--settings-col), 1fr)); }
+  .settings-layout { grid-template-columns: var(--section-nav) minmax(var(--none), 1fr); }
+  .section-nav ul { display: block; }
+  .section-nav li + li { margin-top: var(--space-1); }
+  .settings-cards { grid-template-columns: 1fr 1fr; }
 }

@@ -1,6 +1,6 @@
 # Phase 5: Settings: sections, lists, emails, history
 
-> **Status:** [ ] Pending
+> **Status:** [x] Complete — 2026-12-11 on branch feat/console-ui-rework
 
 ## Required reading
 
@@ -165,7 +165,7 @@ uses `?before=` on `/console/settings/history`, unchanged.
 | `save_email_settings` | `/console/settings/emails?done=email` | emails, the typed form |
 | `send_test_email` | as today's outcome, on emails | emails |
 | `add_item` | `/console/settings/<slug>?done=added` | `<slug>` with the add form open |
-| retire, restore | `/console/settings/<slug>?done=<action>` | `<slug>`, active view, error banner |
+| retire, restore | `/console/settings/<slug>?done=<action>` | `<slug>`, error banner; retire in the active view, restore in the retired view (where its button was) |
 | delete | `/console/settings/<slug>?view=retired&done=deleted` | `<slug>`, retired view, error banner |
 | program | `/console/settings/firing-types?done=program` | firing-types, the program open |
 | counts, new elements | `/console/settings/kilns?done=<counts\|elements>` | kilns, the counts open |
@@ -233,12 +233,19 @@ needs no change: the smoke test still asks for `/console/settings`.
 
 ## Verification
 
-- [ ] `uv run ruff check . && uv run ruff format --check .`
-- [ ] `uv run mypy`
-- [ ] `uv run pytest --cov`
-- [ ] `uv run python scripts/smoke.py` is not run locally (it needs a site). Instead,
+- [x] `uv run ruff check . && uv run ruff format --check .`: all checks passed, 353
+      files already formatted.
+- [x] `uv run mypy`: no issues in 234 source files.
+- [x] `uv run pytest --cov`: 4203 passed, 3 failed, coverage 99.39% (floor 90%). The 3
+      are `tests/repo/test_offshore_guardrails.py`'s `[awk]` variants, which fail on a
+      machine whose `awk` is mawk; known, not this phase's.
+- [x] `uv run python scripts/smoke.py` is not run locally (it needs a site). Instead,
       `test_settings_without_a_session_goes_to_sign_in_with_next` pins what it checks.
-- [ ] Locally on the fakes: screenshots of each section at 390px and 1280px.
+- [x] Locally on the fakes: each section (the six lists, a retired view, an open add
+      form, emails and pickup, the history) rendered through the console's test client
+      and shot in headless Chrome at 390px and 1280px. The section nav, the Active ·
+      Retired chips and the add form's edit panel render as designed; no sideways
+      scroll on the phone.
 - [ ] After the merge, the deploy's smoke test passes on stage and prod
       (`console-pages`). On stage:
   - add and retire a made-up glaze type;
@@ -259,7 +266,34 @@ with phase 3).
 
 ## Hand-off
 
-- [ ] `Section`, `_section_page` and `list.html`. Phase 6 gives kilns and firing types
-      their own table partials, chosen by section.
-- [ ] The add-in-place pattern (`?add=1`, `.edit-panel`) is reused by phase 6's
-      `?edit=<item>`.
+- [x] `web/console/settings.py`: `Section` (the eight slugs; the six lists' are `LISTS`'s
+      keys), `View` (`active`, `retired`), `SECTION_TITLES`, `NOUNS`, `FLAGS` (the add
+      form's box per list), `NAV_GROUPS`, `_section_href(section, **query)`, and
+      `_section_page(request, staff, section, *, view, add_open, email, list_form,
+      program_form, counts_form, notice, problem, status)`, which makes one `view_studio`
+      call (history limit 1; `with_used=False` for emails and pickup) and renders
+      `console/settings/list.html` or `emails.html`. `_list_context` builds a list's
+      rows for the view shown; a refused program or counts form of a retired item opens
+      the retired view.
+- [x] Templates: `console/settings/_layout.html` (the nav, the notice and problem
+      banners, a `section` block), `list.html` (the switch, `#add` as
+      `.edit-panel`, the active and retired tables; kilns' and firing types' extra rows
+      are still the `<details>` forms, with `colspan="{{ columns }}"`), `emails.html`
+      (one form, `.settings-cards`, one Save) and `history.html`. Context keys added:
+      `section`, `section_title`, `nav`, `catalog`, `view`, `rows`, `active_count`,
+      `retired_count`, `active_href`, `retired_href`, `add_href`, `add_open`, `form`;
+      none is one `layout.html` or the Jinja globals read.
+- [x] The add-in-place pattern (`?add=1`, `.settings-section .edit-panel`, Cancel back to
+      the section) is what phase 6's `?edit=<item>` can reuse. Phase 6 gives kilns and
+      firing types their own table partials, chosen by `catalog.slug`.
+- [x] CSS: `.settings-layout` (`minmax(0, 1fr)`; `var(--section-nav) 1fr` from `60rem`),
+      `.section-nav`, `.section-head`, `.view-switch` (its links are `.chip`s),
+      `.settings-cards`. `.settings-grid`, `.lists-grid` and `--settings-col` are gone.
+- Decided in the build: a refused restore shows the retired view (the table above), and
+  a refused add keeps its "Needs a …" box ticked (`ListForm.flag`).
+- Not done here: `RECENT_CHANGES` is gone with the history panel; the section pages
+  still read one history change (`view_studio` needs a limit of at least 1).
+- Checked on the fakes with headless Chromium at 390, 768 and 1280px (no screenshot
+  committed): no page is wider than the screen; at 390px the nav wraps above the
+  section and a retired row's Bring back and Delete wrap. The stage check after the
+  merge (Verification) is still to do.

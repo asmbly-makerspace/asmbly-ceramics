@@ -83,6 +83,13 @@ After this phase, no `<details>` is left anywhere in the console.
 - The edit row is `<tr class="edit-row" id="item-<id>"><td colspan="…">`, holding an
   `.edit-panel`. Cancel links back to the section, `#item-<id>`.
 - In the retired view rows have no Edit, only Bring back and Delete (phase 5).
+- Phase 5's fixes, kept: a saved program, counts or new elements for a retired item
+  comes back with `view=retired` (`_view_of`), and a new-elements `Conflict` shows the
+  retired view when its kiln is retired (`_section_page(focus=…)`). Keep both, and their
+  tests, when these forms move into the edit row.
+- The edit row's panel takes its colour from the one `.console .edit-panel` rule (phase
+  5); `.edit-row .edit-panel` sets only its margin, as `.timeline` and
+  `.settings-section` do.
 
 **Kilns table (`_kilns_table.html`).**
 

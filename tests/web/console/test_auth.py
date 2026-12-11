@@ -34,6 +34,7 @@ GETS = [
     "/console/loads/L-1",
     "/console/settings",
     "/console/settings/history",
+    "/console/settings/cones",
     "/console/counts",
     "/console/firing-log",
     "/console/firing-log.csv",
@@ -458,6 +459,7 @@ def test_every_console_route_is_in_the_checked_lists() -> None:
     }
     checked = {p.replace("/bisque/", "/{item}/").replace("/athena/", "/{item}/") for p in checked}
     checked = {p if "{item}" in p else p.replace("/settings/kilns/", "/settings/{list}/") for p in checked}
+    checked = {p.replace("/settings/cones", "/settings/{section}") for p in checked}
     checked = {p.replace("/steps/fired/", "/steps/{step}/").replace("/N-1/", "/{note}/") for p in checked}
     for route in console_routes():
         assert isinstance(route, Route)
