@@ -4,8 +4,8 @@
  "issue": 69,
  "feature_branch": "feat/console-ui-rework",
  "worktree": null,
- "status": "in-progress",
- "stage": "qa",
+ "status": "stopped",
+ "stage": "pr",
  "selected_phases": [
   "1",
   "2",
@@ -218,7 +218,7 @@
  },
  "qa": {
   "base_sha": "f8f8b59a945a8cd6dc03afc68454061e57abd3d7",
-  "squashed_sha": null,
+  "squashed_sha": "0e1b205abb1a1275262c321529ecea5e0c86a29e",
   "closes": [
    47,
    69
@@ -231,7 +231,7 @@
  },
  "pr": {
   "number": null,
-  "result": null,
+  "result": "stuck",
   "rounds": []
  },
  "events": [
@@ -562,6 +562,22 @@
     47,
     69
    ]
+  },
+  {
+   "ts": "2026-12-11T23:34:43Z",
+   "type": "squash",
+   "unit": "qa",
+   "sha": "0e1b205"
+  },
+  {
+   "ts": "2026-12-11T23:36:10Z",
+   "type": "pr_stuck",
+   "reason": "the guardrail hook blocks gh api POST .../pulls and gh pr create needs refused GraphQL; body ready in .offshore/console-ui-rework/pr-body.md"
+  },
+  {
+   "ts": "2026-12-11T23:36:10Z",
+   "type": "stopped",
+   "reason": "pull request could not be opened from this session"
   }
  ]
 }
