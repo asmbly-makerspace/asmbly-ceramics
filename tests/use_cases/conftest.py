@@ -29,6 +29,7 @@ from asmbly_ceramics.use_cases.loads import (
     AddManyToLoad,
     AddToLoad,
     ChangeLoad,
+    ChangeStepBy,
     CorrectStepTime,
     DeleteLoad,
     ListLoads,
@@ -111,6 +112,7 @@ class World:
     list_loads: ListLoads
     save_firing_record: SaveFiringRecord
     correct_step_time: CorrectStepTime
+    change_step_by: ChangeStepBy
     firing_log: FiringLog
     write_note: WriteNote
     edit_note: EditNote
@@ -192,6 +194,7 @@ def world() -> World:
         list_loads=ListLoads(records, clock),
         save_firing_record=SaveFiringRecord(records, clock, studio),
         correct_step_time=CorrectStepTime(records, clock),
+        change_step_by=ChangeStepBy(records, clock),
         firing_log=FiringLog(records, clock, studio),
         write_note=WriteNote(records, ids, clock, studio),
         edit_note=EditNote(records, clock, studio),

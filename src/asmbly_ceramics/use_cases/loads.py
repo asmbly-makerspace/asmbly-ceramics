@@ -19,7 +19,13 @@ from types import MappingProxyType
 
 from asmbly_ceramics.domain.dropoff import DropOff, DropOffState
 from asmbly_ceramics.domain.email import Email, EmailKind, EmailStatus, needs_acting_on
-from asmbly_ceramics.domain.errors import AlreadyFired, FiredLoadNotDeletable, NotFound, TooManyNotesToMove
+from asmbly_ceramics.domain.errors import (
+    AlreadyFired,
+    FiredLoadNotDeletable,
+    NotAStaffUsername,
+    NotFound,
+    TooManyNotesToMove,
+)
 from asmbly_ceramics.domain.firing import (
     FiringRecord,
     changed_fields,
@@ -35,10 +41,12 @@ from asmbly_ceramics.domain.load import (
     LoadStatus,
     Step,
     add_to_load,
+    can_change_step_by,
     can_correct_step,
     can_delete,
     can_start_firing,
     change_load,
+    change_step_by,
     correct_step_time,
     delete_load,
     fire,
@@ -48,6 +56,8 @@ from asmbly_ceramics.domain.load import (
     set_firing_record,
     start_firing,
     start_load,
+    step_by,
+    step_reached,
     step_time,
     suggest_numbers,
 )
@@ -63,7 +73,7 @@ from asmbly_ceramics.domain.studio import (
 from asmbly_ceramics.ports.clock import Clock
 from asmbly_ceramics.ports.ids import IdNumbers
 from asmbly_ceramics.ports.records import MAX_CHANGES, Change, Conflict, Put, Records, Update
-from asmbly_ceramics.ports.staff import StaffMember
+from asmbly_ceramics.ports.staff import STAFF_USERNAME_MAX, StaffMember, is_staff_username
 from asmbly_ceramics.use_cases.log import log_event
 from asmbly_ceramics.use_cases.studio import CurrentStudio, item_name
 from asmbly_ceramics.use_cases.waiting import WaitingList, WaitingRow
@@ -79,6 +89,11 @@ _STEP_CORRECTED = {
     Step.STARTED: "when it was started",
     Step.FIRING: "when it started firing",
     Step.FIRED: "when it was fired",
+}
+_STEP_WHO = {
+    Step.STARTED: "who started the load",
+    Step.FIRING: "who started firing",
+    Step.FIRED: "who marked it fired",
 }
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
@@ -454,6 +469,37 @@ class CorrectStepTime:
         return _stored(corrected)
 
 
+class ChangeStepBy:
+    def __init__(self, records: Records, clock: Clock) -> None:
+        self._records = records
+        self._clock = clock
+
+    def __call__(self, load_id: LoadId, step: Step, by: str, version: int, staff: StaffMember) -> Load:
+        """Who reached a step, changed to who really did it: one person may start a load's
+        paperwork while another fills the kiln. The old and new usernames go in the
+        history line, under the username of whoever changed it; the step's time stays.
+        The same username: no commit. `NotAStaffUsername` for text not shaped like one
+        (an email address or a phone number never is), `NotFound`, `StepNotReached`,
+        `Conflict`.
+
+        No one checks that the username belongs to a member of the staff group: this
+        repository has no rights over the staff sign-in. A typo is corrected the same
+        way."""
+        if not is_staff_username(by):
+            raise NotAStaffUsername(load_id, STAFF_USERNAME_MAX)
+        load = _load(self._records, load_id)
+        changed = change_step_by(load, step, by)
+        _check_version(load, version)
+        old = step_by(load, step)
+        if old == by:
+            return load
+        what = f"Changed {_STEP_WHO[step]}: {old or 'not recorded'} → {by}"
+        now = self._clock.now()
+        self._records.commit([Update(changed), _event(changed, staff, now, what)])
+        log_event("step_by_changed", load_id=str(load.id), kind=step.value, user=staff.username)
+        return _stored(changed)
+
+
 @dataclass(frozen=True, slots=True)
 class StepView:
     step: Step
@@ -462,26 +508,29 @@ class StepView:
     by: str | None  # None with reached True: "not recorded" (a load made before #42)
     at: datetime | None
     can_correct: bool  # the domain's `can_correct_step`: False for a pre-#42 load's firing step
+    can_change_by: bool  # the domain's `can_change_step_by`: any reached step of a live load
 
 
 def _steps(load: Load) -> tuple[StepView, ...]:
-    reached = {
-        Step.STARTED: True,
-        Step.FIRING: load.status in (LoadStatus.FIRING, LoadStatus.FIRED),
-        Step.FIRED: load.status is LoadStatus.FIRED,
-    }
-    by = {Step.STARTED: load.started_by, Step.FIRING: load.firing_started_by, Step.FIRED: load.fired_by}
     return tuple(
         StepView(
             step=step,
             label=STEP_LABELS[step],
-            reached=reached[step],
-            by=by[step] if reached[step] else None,
-            at=step_time(load, step) if reached[step] else None,
+            reached=(reached := step_reached(load, step)),
+            by=step_by(load, step) if reached else None,
+            at=step_time(load, step) if reached else None,
             can_correct=can_correct_step(load, step),
+            can_change_by=can_change_step_by(load, step),
         )
         for step in Step
     )
+
+
+def _staff_seen(load: Load, history: Sequence[LoadEvent]) -> tuple[str, ...]:
+    """The staff usernames this load already names (its steps, then its history), each
+    once, in that order: the "who" field's suggestions."""
+    names = [load.started_by, load.firing_started_by, load.fired_by, *(e.by for e in history)]
+    return tuple(dict.fromkeys(name for name in names if name))
 
 
 def _kiln_counts(studio: Studio, kiln: ItemId) -> KilnCounts | None:
@@ -505,6 +554,7 @@ class LoadView:
     firing_type_locked: bool  # the domain's `firing_type_locked`
     steps: tuple[StepView, ...]  # STARTED, FIRING, FIRED in order
     history: tuple[LoadEvent, ...]  # oldest first
+    staff_seen: tuple[str, ...]  # the usernames the load names, for the "who" field's suggestions
     suggested: tuple[int | None, int | None]  # (firing #, all time #) for the record form
     cones: tuple[CatalogItem, ...]  # the cones the record form offers (`record_cones`)
     record_fields: Mapping[str, str]  # the record as the form shows it ("11:38", "8.19", "none")
@@ -523,6 +573,7 @@ class ViewLoad:
         load = _load(self._records, load_id)
         studio = self._studio()
         now = self._clock.now()
+        history = tuple(self._records.load_events(load.id))
         members = tuple(
             drop_off for id in load.members if (drop_off := self._records.drop_off(id)) is not None
         )
@@ -554,7 +605,8 @@ class ViewLoad:
             can_delete=can_delete(load),
             firing_type_locked=firing_type_locked(load),
             steps=_steps(load),
-            history=tuple(self._records.load_events(load.id)),
+            history=history,
+            staff_seen=_staff_seen(load, history),
             suggested=self._suggested(load, studio, now),
             cones=record_cones(studio, load.record),
             record_fields=MappingProxyType(record_values(load.record)),

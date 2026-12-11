@@ -4,7 +4,16 @@
 {% if notice %}<div class="notice" role="status"><p>{{ notice }}</p></div>{% endif %}
 {% if problem %}<div class="notice notice-error" role="alert"><h2>{{ problem }}</h2></div>{% endif %}
 <div class="drop-off-head">
-  <h2 class="drop-off-title mono">{{ drop_off.id }}</h2>
+  <div class="head-row">
+    <h2 class="drop-off-title mono">{{ drop_off.id }}</h2>
+    {% if can_delete and not confirm_delete %}
+    <form method="post" action="/console/drop-offs/{{ drop_off.id }}/delete" class="inline-form head-delete">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="version" value="{{ drop_off.version }}">
+      <button type="submit" class="button-danger-quiet"><svg class="button-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 1h4l1 1h3v2H2V2h3zM3 5h10l-1 10H4z"/></svg> Delete {{ drop_off.id }}…</button>
+    </form>
+    {% endif %}
+  </div>
   {% if drop_off.contact %}<p class="lead">{{ drop_off.contact.name }}</p>{% endif %}
   <p><span class="tag">{{ view.firing_type }}</span> <span class="state">{{ state }}</span></p>
   {% if drop_off.load_id %}<p class="drop-off-load">Load: <a href="/console/loads/{{ drop_off.load_id }}" class="mono">{{ drop_off.load_id }}</a></p>{% endif %}
@@ -130,17 +139,5 @@
   </form>
 </section>
 {% endif %}
-{% endif %}
-
-{% if can_delete and not confirm_delete %}
-<details class="panel">
-  <summary>Delete this drop-off</summary>
-  <p>Only for a drop-off made by mistake or as a test. Its contact details and photos are deleted at once, and no email is sent. You'll be asked to confirm.</p>
-  <form method="post" action="/console/drop-offs/{{ drop_off.id }}/delete" class="inline-form">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <input type="hidden" name="version" value="{{ drop_off.version }}">
-    <button type="submit" class="button-danger">Delete {{ drop_off.id }}…</button>
-  </form>
-</details>
 {% endif %}
 {% endblock %}

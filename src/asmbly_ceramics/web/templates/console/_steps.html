@@ -22,7 +22,27 @@
       </form>
     </details>
     {% endif %}
+    {% if step.can_change_by %}
+    {% set by_id = "step-" ~ step.step.value ~ "-by" %}
+    <details class="step-correct"{% if row.who_error %} open{% endif %}>
+      <summary>Change who</summary>
+      <form method="post" action="/console/loads/{{ load.id }}/steps/{{ step.step.value }}/by">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="version" value="{{ load.version }}">
+        <div class="field{% if row.who_error %} field-invalid{% endif %}">
+          <label for="{{ by_id }}">{{ row.who_prompt }}</label>
+          <p class="hint" id="{{ by_id }}-hint">Their staff username. The time stays as it is.</p>
+          {% if row.who_error %}<p class="field-error" id="{{ by_id }}-error">{{ row.who_error }}</p>{% endif %}
+          <input type="text" id="{{ by_id }}" name="by" value="{{ row.who_value }}" maxlength="{{ username_max }}" list="staff-seen" autocomplete="off" autocapitalize="none" spellcheck="false" required aria-describedby="{{ by_id }}-hint{% if row.who_error %} {{ by_id }}-error{% endif %}"{% if row.who_error %} autofocus{% endif %}>
+        </div>
+        <button type="submit" class="button-quiet">Save who</button>
+      </form>
+    </details>
+    {% endif %}
     {% endif %}
   </li>
   {% endfor %}
 </ol>
+<datalist id="staff-seen">
+  {% for name in staff_seen %}<option value="{{ name }}">{% endfor %}
+</datalist>

@@ -259,6 +259,7 @@ a { color: var(--accent-strong); }
   /* A quiet button turns solid on hover, so its text turns white with it. */
   button.button-quiet:hover:not(:disabled), .button.button-quiet:hover { color: var(--on-accent); }
   .button-danger:hover:not(:disabled) { background: var(--danger); text-decoration: underline; }
+  .button-danger-quiet:hover:not(:disabled) { color: var(--on-accent); background: var(--danger); }
 }
 
 [hidden] { display: none; }
@@ -337,9 +338,13 @@ a { color: var(--accent-strong); }
   border-radius: var(--radius-card);
 }
 .panel { padding: var(--space-5); margin: var(--none) var(--none) var(--space-5); }
-/* Deleting a load: a red-edged panel and a solid red button (after .panel, so it wins). */
+/* Deleting a load or a drop-off: a red-edged panel and a solid red button (after .panel,
+   so it wins). What opens it is a red-outlined button at the top of the page, by its ID. */
 .panel-danger { border: var(--border-width-accent) solid var(--error-edge); background: var(--error-bg); }
 .button-danger { color: var(--on-accent); background: var(--danger); }
+.button-danger-quiet { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--danger); background: var(--surface); border: var(--border-width) solid var(--danger); }
+.button-icon { flex: none; width: var(--space-4); height: var(--space-4); fill: currentColor; }
+.head-delete { margin: var(--none); }
 .page-console .panel > h3:first-child, .page-console .card > h3:first-child { margin-top: var(--none); }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--card-min-width), 1fr)); gap: var(--space-4); margin: var(--none) var(--none) var(--space-5); }
@@ -521,6 +526,7 @@ a { color: var(--accent-strong); }
 
 /* A drop-off and a load. */
 .drop-off-head { margin-bottom: var(--space-5); }
+.head-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-4); }
 .drop-off-head p { margin: var(--space-1) var(--none); }
 .drop-off-title { color: var(--ceramics-shade); font-size: var(--font-size-id); margin: var(--none); }
 .drop-off-body { display: grid; gap: var(--space-5); align-items: start; }

@@ -40,6 +40,11 @@ EXPECTED: list[tuple[errors.DomainError, str]] = [
     (errors.LoadNotNotable(L4), "Load L-4 was deleted: it takes no notes."),
     (errors.StepNotReached(L4, "firing"), "Load L-4 hasn't reached firing, or its time wasn't recorded."),
     (
+        errors.NotAStaffUsername(L4, 40),
+        "Enter a staff username: up to 40 letters, numbers, dots, dashes or underscores, "
+        "with at least one letter.",
+    ),
+    (
         errors.StepTimeOutOfOrder(L4, "firing"),
         "Load L-4 can't have started firing before it was started, "
         "or have been fired before it started firing.",

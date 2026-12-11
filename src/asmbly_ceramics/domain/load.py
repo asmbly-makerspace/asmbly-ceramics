@@ -1,9 +1,9 @@
 """A kiln load (story #4): `loading → firing → fired`, or `deleted` from loading or firing.
 
-A load records who moved it from step to step and when (#42), may be a test firing, and
-carries an optional firing record (`domain.firing`) that can change at any live status
-without touching its drop-offs. A test load can start firing and be fired with no
-drop-offs in it; any other load needs one.
+A load records who moved it from step to step and when (#42), and staff can correct
+both afterwards. It may be a test firing, and it carries an optional firing record
+(`domain.firing`) that can change at any live status without touching its drop-offs. A
+test load can start firing and be fired with no drop-offs in it; any other load needs one.
 
 Drop-offs are added and removed only while the load is loading; a fired load's contents
 and its drop-offs never change. A load started by mistake can be deleted while it is
@@ -351,6 +351,58 @@ def step_time(load: Load, step: Step) -> dt.datetime | None:
             return load.fired_at
 
 
+def step_reached(load: Load, step: Step) -> bool:
+    """`load` has reached `step`: every load was started, a firing or fired one started
+    firing, and a fired one was fired. A load made before #42 reached its firing step
+    without recording who or when."""
+    match step:
+        case Step.STARTED:
+            return True
+        case Step.FIRING:
+            return load.status in (LoadStatus.FIRING, LoadStatus.FIRED)
+        case Step.FIRED:
+            return load.status is LoadStatus.FIRED
+
+
+def step_by(load: Load, step: Step) -> str | None:
+    """Who reached `step`, by staff username, or None if no one has or a load made before
+    #42 didn't record it."""
+    match step:
+        case Step.STARTED:
+            return load.started_by
+        case Step.FIRING:
+            return load.firing_started_by
+        case Step.FIRED:
+            return load.fired_by
+
+
+def can_change_step_by(load: Load, step: Step) -> bool:
+    """Whether `change_step_by` accepts a username for `step`: the load is live and has
+    reached it, including a load made before #42 whose step recorded no one."""
+    return load.status is not LoadStatus.DELETED and step_reached(load, step)
+
+
+def change_step_by(load: Load, step: Step, by: str) -> Load:
+    """Who reached a step changed to the staff member who really did it: someone may start
+    a load's paperwork while another fills the kiln. Its time stays as it was, and so does
+    everything else on the load. `StepNotReached` for a step the load hasn't reached,
+    `NotFound` on a deleted load. The username's shape is the caller's to check (the port's
+    `is_staff_username`), as for a signed-in member's."""
+    if not by:
+        raise ValueError("a step needs the staff username")
+    if load.status is LoadStatus.DELETED:
+        raise NotFound(load.id)
+    if not step_reached(load, step):
+        raise StepNotReached(load.id, step.value)
+    match step:
+        case Step.STARTED:
+            return replace(load, started_by=by)
+        case Step.FIRING:
+            return replace(load, firing_started_by=by)
+        case Step.FIRED:
+            return replace(load, fired_by=by)
+
+
 def can_correct_step(load: Load, step: Step) -> bool:
     """Whether `correct_step_time` accepts a time for `step` at all: the load is live and
     the step has a time (not the firing step of a load made before #42)."""
@@ -372,7 +424,7 @@ def correct_step_time(load: Load, step: Step, at: dt.datetime, now: dt.datetime)
     `StepTimeInFuture` when `at` is after `now`, `StepTimeTooEarly` when it is before
     `STEP_TIME_YEAR_MIN` in Austin (a typed year's typo). `StepTimeOutOfOrder` unless started ≤
     firing ≤ fired holds afterwards, among the steps that have a time. `NotFound` on a
-    deleted load. Who reached each step never changes.
+    deleted load. Who reached the step stays as it is: `change_step_by` changes that.
     """
     _check_aware(at)
     _check_aware(now)

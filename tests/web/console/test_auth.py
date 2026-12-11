@@ -58,6 +58,7 @@ POSTS = [
     "/console/loads/L-1/emails/AC-1/retry",
     "/console/loads/L-1/record",
     "/console/loads/L-1/steps/fired/time",
+    "/console/loads/L-1/steps/fired/by",
     "/console/loads/L-1/notes",
     "/console/loads/L-1/notes/N-1/edit",
     "/console/loads/L-1/notes/N-1/remove",

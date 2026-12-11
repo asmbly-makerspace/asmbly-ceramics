@@ -19,6 +19,7 @@ from asmbly_ceramics.domain.errors import (
     ItemRetired,
     LoadFull,
     LoadNotLoading,
+    NotAStaffUsername,
     NotFound,
     NotInLoad,
     NotWaiting,
@@ -47,7 +48,7 @@ from asmbly_ceramics.ports.records import MAX_CHANGES, Conflict, Put, Update
 from asmbly_ceramics.ports.staff import StaffMember
 from asmbly_ceramics.use_cases.loads import NOTES_MOVED_MAX
 from asmbly_ceramics.use_cases.reject import RejectRequest
-from tests.domain.builders import NOW, STAFF, TEST_MESSAGE, a_drop_off, a_load, a_note, an_address
+from tests.domain.builders import NOW, STAFF, TEST_MESSAGE, TEST_PHONE, a_drop_off, a_load, a_note, an_address
 from tests.use_cases.conftest import World
 from tests.use_cases.flows import (
     ATHENA,
@@ -1209,6 +1210,102 @@ def test_correct_step_time_refusals(world: World) -> None:
             load.id, Step.STARTED, NOW - timedelta(hours=1), deleted.version, STAFF_MEMBER
         )
     assert len(world.records.commits) == commits + 2  # the firing and the delete only
+
+
+# Changing who did a step
+
+
+def test_change_step_by_writes_old_and_new(world: World, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
+    load = world.start_load(ATHENA, BISQUE, None, STAFF_MEMBER, test=True)
+    world.clock.advance(timedelta(minutes=5))
+    commits = len(world.records.commits)
+
+    changed = world.change_step_by(load.id, Step.STARTED, "sam.k", load.version, OTHER_STAFF)
+
+    assert (changed.started_by, changed.started_at) == ("sam.k", NOW)  # the time stays
+    assert world.records.load(load.id) == changed
+    assert len(world.records.commits) == commits + 1  # the load and its line, in one commit
+    line = world.records.load_events(load.id)[-1]
+    assert (line.by, line.at) == ("robin", NOW + timedelta(minutes=5))  # who changed it, and when
+    assert line.what == f"Changed who started the load: {STAFF} → sam.k"
+    [event] = events(caplog, "step_by_changed")
+    assert (event["load_id"], event["kind"], event["user"]) == ("L-1", "started", "robin")
+    assert "sam.k" not in caplog.text  # the new username is in the history, not the log
+
+
+def test_change_step_by_names_each_step(world: World) -> None:
+    load = world.start_load(ATHENA, BISQUE, None, STAFF_MEMBER, test=True)
+    load = world.start_firing(load.id, load.version, STAFF_MEMBER)
+    load = world.mark_fired(load.id, load.version, STAFF_MEMBER)
+    world.clock.advance(timedelta(minutes=1))
+    load = world.change_step_by(load.id, Step.FIRING, "sam", load.version, STAFF_MEMBER)
+    world.clock.advance(timedelta(minutes=1))  # two lines at one instant come in no promised order
+    load = world.change_step_by(load.id, Step.FIRED, "alex", load.version, STAFF_MEMBER)
+
+    assert (load.started_by, load.firing_started_by, load.fired_by) == (STAFF, "sam", "alex")
+    assert [what for _, what in history(world, load.id)[-2:]] == [
+        f"Changed who started firing: {STAFF} → sam",
+        f"Changed who marked it fired: {STAFF} → alex",
+    ]
+    commits = len(world.records.commits)
+    assert world.change_step_by(load.id, Step.FIRED, "alex", load.version, STAFF_MEMBER) == load
+    assert len(world.records.commits) == commits  # the same username again: nothing to record
+
+
+def test_change_step_by_fills_in_an_old_loads_unrecorded_step(world: World) -> None:
+    world.studio()
+    world.records.commit([Put(a_load(5, LoadStatus.FIRED, before_42=True))])
+    old = world.records.load(LoadId(5))
+    assert old is not None
+
+    changed = world.change_step_by(old.id, Step.FIRING, "sam", old.version, STAFF_MEMBER)
+
+    assert (changed.firing_started_by, changed.firing_started_at) == ("sam", None)
+    assert history(world, old.id)[-1][1] == "Changed who started firing: not recorded → sam"
+
+
+@pytest.mark.parametrize(
+    "typed",
+    ["", " ", "sam smith", "123", an_address("sam"), TEST_PHONE, "a" * 41, "<b>sam</b>", "sam\n"],
+)
+def test_change_step_by_refuses_what_isnt_a_staff_username(world: World, typed: str) -> None:
+    load = world.start_load(ATHENA, BISQUE, None, STAFF_MEMBER, test=True)
+    commits = len(world.records.commits)
+    with pytest.raises(NotAStaffUsername) as refused:
+        world.change_step_by(load.id, Step.STARTED, typed, load.version, STAFF_MEMBER)
+    assert typed.strip() == "" or typed not in refused.value.message  # never repeated back
+    assert len(world.records.commits) == commits
+
+
+def test_change_step_by_refusals(world: World) -> None:
+    load = world.start_load(ATHENA, BISQUE, None, STAFF_MEMBER, test=True)
+    commits = len(world.records.commits)
+    with pytest.raises(StepNotReached):
+        world.change_step_by(load.id, Step.FIRING, "sam", load.version, STAFF_MEMBER)
+    firing_load = world.start_firing(load.id, load.version, STAFF_MEMBER)
+    with pytest.raises(Conflict):
+        world.change_step_by(load.id, Step.STARTED, "sam", load.version, STAFF_MEMBER)
+    deleted = world.delete_load(load.id, firing_load.version, STAFF_MEMBER)
+    with pytest.raises(NotFound):
+        world.change_step_by(load.id, Step.STARTED, "sam", deleted.version, STAFF_MEMBER)
+    assert len(world.records.commits) == commits + 2  # the firing and the delete only
+
+
+def test_view_load_offers_to_change_who_on_each_reached_step(world: World) -> None:
+    load = world.start_load(ATHENA, BISQUE, None, STAFF_MEMBER, test=True)
+    assert [s.can_change_by for s in world.view_load(load.id).steps] == [True, False, False]
+    world.records.commit([Put(a_load(5, LoadStatus.FIRED, before_42=True))])
+    assert [s.can_change_by for s in world.view_load(LoadId(5)).steps] == [True, True, True]
+
+
+def test_view_load_staff_seen_names_each_username_once(world: World) -> None:
+    load = world.start_load(ATHENA, BISQUE, None, STAFF_MEMBER, test=True)
+    load = world.start_firing(load.id, load.version, OTHER_STAFF)
+    world.clock.advance(timedelta(minutes=1))
+    world.change_step_by(load.id, Step.STARTED, "sam", load.version, StaffMember("alex", None))
+
+    assert world.view_load(load.id).staff_seen == ("sam", "robin", STAFF, "alex")
 
 
 # Viewing a load's steps, record and history (#42)

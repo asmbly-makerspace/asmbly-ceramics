@@ -45,10 +45,12 @@ from asmbly_ceramics.domain.load import (
     Step,
     accepts_drop_offs,
     add_to_load,
+    can_change_step_by,
     can_correct_step,
     can_delete,
     can_start_firing,
     change_load,
+    change_step_by,
     correct_step_time,
     delete_load,
     fire,
@@ -62,6 +64,8 @@ from asmbly_ceramics.domain.load import (
     set_firing_record,
     start_firing,
     start_load,
+    step_by,
+    step_reached,
     step_time,
     suggest_numbers,
 )
@@ -902,3 +906,71 @@ def test_change_from_a_deleted_firing_type_swaps_only_an_empty_program() -> None
     assert changed.record.program == a_default_program("glaze")
     kept = replace(load, record=FiringRecord(program=Program(hold_minutes=3)))
     assert change_load(kept, ATHENA, GLAZE, TODAY, a_studio(), test=False).record == kept.record
+
+
+# --- who did a step, corrected ---------------------------------------------------------------
+
+
+def test_change_step_by_each_step_changes_only_that_username() -> None:
+    load = a_fired_load()
+    for step in Step:
+        changed = change_step_by(load, step, "sam")
+        assert step_by(changed, step) == "sam"
+        others = [s for s in Step if s is not step]
+        assert [step_by(changed, s) for s in others] == [step_by(load, s) for s in others]
+        # Its time, status, drop-offs and record stay as they were.
+        assert (
+            replace(
+                changed,
+                started_by=load.started_by,
+                firing_started_by=load.firing_started_by,
+                fired_by=load.fired_by,
+            )
+            == load
+        )
+
+
+def test_change_step_by_while_loading_and_firing() -> None:
+    assert change_step_by(a_load(), Step.STARTED, "sam").started_by == "sam"
+    firing = a_load(status=LoadStatus.FIRING, members=[1])
+    assert change_step_by(firing, Step.FIRING, "sam").firing_started_by == "sam"
+
+
+def test_change_step_by_not_reached() -> None:
+    with pytest.raises(StepNotReached, match="L-1 hasn't reached firing"):
+        change_step_by(a_load(), Step.FIRING, "sam")
+    with pytest.raises(StepNotReached, match="L-1 hasn't reached fired"):
+        change_step_by(a_load(status=LoadStatus.FIRING, members=[1]), Step.FIRED, "sam")
+
+
+def test_change_step_by_fills_in_an_old_loads_unrecorded_step() -> None:
+    old = a_load(status=LoadStatus.FIRED, members=[1], before_42=True)
+    assert (old.firing_started_by, old.firing_started_at) == (None, None)
+    changed = change_step_by(old, Step.FIRING, "sam")
+    assert (changed.firing_started_by, changed.firing_started_at) == ("sam", None)  # no time invented
+
+
+def test_change_step_by_deleted_load_not_found() -> None:
+    with pytest.raises(NotFound):
+        change_step_by(a_load(status=LoadStatus.DELETED), Step.STARTED, "sam")
+
+
+def test_change_step_by_needs_a_username() -> None:
+    with pytest.raises(ValueError, match="username"):
+        change_step_by(a_load(), Step.STARTED, "")
+
+
+def test_can_change_step_by_any_reached_step_of_a_live_load() -> None:
+    assert [can_change_step_by(a_load(), step) for step in Step] == [True, False, False]
+    assert all(can_change_step_by(a_fired_load(), step) for step in Step)
+    old = a_load(status=LoadStatus.FIRED, members=[1], before_42=True)
+    assert all(can_change_step_by(old, step) for step in Step)  # unlike `can_correct_step`
+    assert not any(can_change_step_by(a_load(status=LoadStatus.DELETED), step) for step in Step)
+
+
+def test_step_reached_and_step_by() -> None:
+    assert [step_reached(a_load(), step) for step in Step] == [True, False, False]
+    firing = a_load(status=LoadStatus.FIRING, members=[1])
+    assert [step_reached(firing, step) for step in Step] == [True, True, False]
+    assert [step_by(a_fired_load(), step) for step in Step] == [STAFF, "robin", "alex"]
+    assert [step_by(a_load(), step) for step in Step] == [STAFF, None, None]

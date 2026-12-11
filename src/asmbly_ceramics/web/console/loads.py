@@ -33,6 +33,7 @@ from asmbly_ceramics.domain.errors import (
     ItemRetired,
     LoadFull,
     LoadNotLoading,
+    NotAStaffUsername,
     NotFound,
     NotInLoad,
     NotWaiting,
@@ -67,6 +68,7 @@ from asmbly_ceramics.domain.load import (
     LoadStatus,
     Step,
     accepts_drop_offs,
+    can_change_step_by,
     require_correctable,
     require_deletable,
     require_firing,
@@ -77,6 +79,7 @@ from asmbly_ceramics.domain.search import QUERY_MAX, parse_query
 from asmbly_ceramics.domain.studio import CatalogItem, CatalogList, Studio
 from asmbly_ceramics.mail.compose import austin_day, austin_time
 from asmbly_ceramics.ports.records import CommitOutcomeUnknown, Conflict
+from asmbly_ceramics.ports.staff import STAFF_USERNAME_MAX
 from asmbly_ceramics.use_cases.loads import RECENT_LOADS, LoadView
 from asmbly_ceramics.use_cases.studio import active_items, item_name
 from asmbly_ceramics.use_cases.waiting import Found
@@ -105,6 +108,7 @@ DELETED = "Load {id} deleted. Its drop-offs are back in the waiting list."
 BAD_TIME = "Enter a date and time."
 SKIPPED_TIME = "The clocks went forward an hour then, so that time didn't happen. Enter another."
 CHANGED_ELSEWHERE = "Someone else changed this load. Check it and save again."
+STEP_NOT_REACHED = "This load hasn't reached that step. Reload the load to see where it is."
 NO_CONE_SUFFIX = "_none"  # "<witness cone>_none=1": the "No cone" box, sent as `none`
 _LOCAL_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", flags=re.ASCII)
 _STEP_PROMPTS = {
@@ -112,6 +116,12 @@ _STEP_PROMPTS = {
     Step.FIRING: "When it started firing",
     Step.FIRED: "When it was fired",
 }
+_STEP_WHO_PROMPTS = {
+    Step.STARTED: "Who started the load",
+    Step.FIRING: "Who started firing",
+    Step.FIRED: "Who marked it fired",
+}
+STEP_BY_TYPED_MAX = 64  # what a refused "Save who" keeps of the text typed
 _CURRENT_STEP = {
     LoadStatus.LOADING: Step.STARTED,
     LoadStatus.FIRING: Step.FIRING,
@@ -130,6 +140,7 @@ DONE = {
     "retried": "The email to {id} will be sent again.",
     "record": "Firing record saved.",
     "time": "Time corrected.",
+    "by": "Who did it changed.",
 }
 # After a note's change the page opens at its notes (`#notes`): the notice shows there.
 NOTE_DONE = {
@@ -309,11 +320,13 @@ async def start_load(request: Request) -> Response:
 
 @dataclass(frozen=True)
 class StepForm:
-    """A refused "Correct time": which step, the text typed (kept), and why."""
+    """A refused "Correct time" (`field` "at") or "Change who" (`field` "by"): which step,
+    the text typed (kept), and why."""
 
     step: Step
     typed: str
     error: str
+    field: str = "at"
 
 
 @dataclass(frozen=True)
@@ -360,14 +373,19 @@ def _step_rows(view: LoadView, refused: StepForm | None) -> list[dict[str, Any]]
     rows = []
     for step in view.steps:
         mine = refused if refused is not None and refused.step is step.step else None
+        time = mine if mine is not None and mine.field == "at" else None
+        who = mine if mine is not None and mine.field == "by" else None
         rows.append(
             {
                 "view": step,
                 "current": step.step is current,
                 "prompt": _STEP_PROMPTS[step.step],
                 "when": austin_time(step.at) if step.at else "",
-                "value": mine.typed if mine else (_local_input(step.at) if step.at else ""),
-                "error": mine.error if mine else None,
+                "value": time.typed if time else (_local_input(step.at) if step.at else ""),
+                "error": time.error if time else None,
+                "who_prompt": _STEP_WHO_PROMPTS[step.step],
+                "who_value": who.typed if who else (step.by or ""),
+                "who_error": who.error if who else None,
             }
         )
     return rows
@@ -522,6 +540,8 @@ def _load_page(
         "firing": load.status is LoadStatus.FIRING,
         "fired": load.status is LoadStatus.FIRED,
         "steps": _step_rows(view, step_form),
+        "staff_seen": tuple(dict.fromkeys((*view.staff_seen, staff.member.username))),
+        "username_max": STAFF_USERNAME_MAX,
         "record": _record_context(view, record, studio),
         "history": [(austin_time(e.at), e.by, e.what) for e in view.history],
         "members": [_member_row(d) for d in view.members],
@@ -933,7 +953,7 @@ async def delete_load(request: Request) -> Response:
     return RedirectResponse(f"/console/loads?done=deleted&load={id}", status_code=303)
 
 
-# --- POST .../record and .../steps/{step}/time (#42) ------------------------------------------
+# --- POST .../record, .../steps/{step}/time (#42) and .../steps/{step}/by --------------------
 
 
 async def save_record(request: Request) -> Response:
@@ -1009,3 +1029,33 @@ async def correct_step_time(request: Request) -> Response:
     except CommitOutcomeUnknown:
         raise PageError(503, MAYBE_SAVED) from None
     return _done(id, "time")
+
+
+async def change_step_by(request: Request) -> Response:
+    """Who did a reached step, typed as a staff username: someone may start a load's
+    paperwork while another fills the kiln. The step's time stays."""
+    staff, form = await require_staff_post(request)
+    id = load_id(request)
+    step = _step(request)
+    version = form_version(form)
+    typed = form.get("by", "")[:STEP_BY_TYPED_MAX]
+
+    def refused(error: str, status: int) -> Response:
+        view = _view(request, id)
+        if not can_change_step_by(view.load, step):  # a stale page or a crafted post
+            return _load_page(request, staff, view, problem=STEP_NOT_REACHED, status=status)
+        return _load_page(request, staff, view, step_form=StepForm(step, typed, error, "by"), status=status)
+
+    try:
+        services(request).change_step_by(id, step, typed.strip(), version, staff.member)
+    except NotFound:
+        raise _load_not_found(id) from None
+    except NotAStaffUsername as wrong:
+        return refused(wrong.message, 422)
+    except StepNotReached:
+        return refused(STEP_NOT_REACHED, 422)
+    except Conflict:
+        return refused(CHANGED_ELSEWHERE, 409)
+    except CommitOutcomeUnknown:
+        raise PageError(503, MAYBE_SAVED) from None
+    return _done(id, "by")

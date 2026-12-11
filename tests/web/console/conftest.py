@@ -64,6 +64,7 @@ def console_services(world: World) -> ConsoleServices:
         delete_load=world.delete_load,
         save_firing_record=world.save_firing_record,
         correct_step_time=world.correct_step_time,
+        change_step_by=world.change_step_by,
         firing_log=world.firing_log,
         write_note=world.write_note,
         edit_note=world.edit_note,

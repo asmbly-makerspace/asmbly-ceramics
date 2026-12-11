@@ -474,11 +474,13 @@ def delete(console: Console, typed: str | None = None, *, version: str | None = 
     return console.post(f"{PAGE}/delete", data)
 
 
-def test_a_waiting_drop_off_offers_delete_behind_a_closed_panel(ready: Console) -> None:
+def test_a_waiting_drop_off_offers_delete_at_the_top_by_its_id(ready: Console) -> None:
     page = html.unescape(ready.get(PAGE).text)
-    assert "<summary>Delete this drop-off</summary>" in page
-    assert f'action="{PAGE}/delete"' in page
-    assert "Delete AC-1…" in page
+    head = page.split('class="drop-off-head"')[1].split('class="drop-off-body"')[0]
+    assert f'action="{PAGE}/delete"' in head  # beside the ID, not below the page's panels
+    assert 'class="button-danger-quiet"' in head
+    assert "Delete AC-1…" in head
+    assert page.count(f'action="{PAGE}/delete"') == 1
     assert 'name="typed_id"' not in page  # the confirmation comes only after asking
 
 
@@ -492,7 +494,7 @@ def test_delete_asks_first_and_says_what_goes(ready: Console) -> None:
     assert "no one is emailed about it" in page
     assert 'name="typed_id"' in page
     assert "Delete AC-1 for good" in page
-    assert "<summary>Delete this drop-off</summary>" not in page
+    assert "Delete AC-1…" not in page  # the button that asked is gone while asking
     assert state(ready) is DropOffState.WAITING
     assert ready.world.photos.kept_count(AC_1) == 4
 
@@ -532,7 +534,7 @@ def test_delete_with_the_id_typed_erases_the_person_and_their_photos(
     assert TEST_PHONE_DIGITS not in page
     assert FORMATTED_PHONE not in page
     assert "/photos/1" not in page
-    assert "Delete this drop-off" not in page
+    assert "Delete AC-1…" not in page
     assert "Reject…" not in page
     assert ready.get(f"{PAGE}/photos/1").status_code == 404
     assert ("drop_off_deleted", STAFF) in [(r.message, getattr(r, "user", None)) for r in caplog.records]
@@ -547,7 +549,7 @@ def test_a_deleted_notice_shows_only_for_a_deleted_drop_off(ready: Console) -> N
 
 def test_a_drop_off_in_a_load_says_to_remove_it_first(ready: Console) -> None:
     loaded(ready.world, AC_1)
-    assert "Delete this drop-off" not in ready.get(PAGE).text
+    assert "Delete AC-1…" not in ready.get(PAGE).text
 
     for answer in (delete(ready), delete(ready, "AC-1")):
         assert answer.status_code == 400
@@ -561,7 +563,7 @@ def test_a_drop_off_in_a_load_says_to_remove_it_first(ready: Console) -> None:
 
 def test_a_rejected_drop_off_cannot_be_deleted(ready: Console) -> None:
     reject(ready)
-    assert "Delete this drop-off" not in ready.get(PAGE).text
+    assert "Delete AC-1…" not in ready.get(PAGE).text
     answer = delete(ready, "AC-1")
     assert answer.status_code == 400
     assert "AC-1 is rejected: only a waiting drop-off can be deleted." in html.unescape(answer.text)
