@@ -5,7 +5,7 @@ import logging
 
 import pytest
 
-from asmbly_ceramics.domain.ids import DropOffId
+from asmbly_ceramics.domain.ids import DropOffId, ItemId
 from asmbly_ceramics.ports.staff import StaffMember
 from tests.use_cases.flows import STAFF_EMAIL
 from tests.web.conftest import Site
@@ -139,9 +139,14 @@ def test_the_record_steps_and_history_hold_no_contact_details_and_echo_nothing_t
     corrected = console.post(
         "/console/loads/L-1/steps/started/time", {"version": version(), "at": "2026-11-13T11:17"}
     )
+    kiln_lead = StaffMember("kiln.lead", None)
+    console.world.start_load(ItemId("athena"), ItemId("bisque"), None, kiln_lead)  # on the list
+    who = console.post("/console/loads/L-1/steps/started/by", {"version": version(), "by": "kiln.lead"})
+    assert who.status_code == 303
     page = console.get("/console/loads/L-1").text
 
-    for answer in (started, saved, corrected):
+    for answer in (started, saved, corrected, who):
+        assert "kiln.lead" not in answer.headers.get("location", "")
         location = answer.headers.get("location", "")
         assert "2236" not in location
         assert "11:17" not in location
@@ -153,6 +158,8 @@ def test_the_record_steps_and_history_hold_no_contact_details_and_echo_nothing_t
     for record in caplog.records:
         assert not holds(record, "2236"), record.getMessage()
         assert not holds(record, NAME), record.getMessage()
+        if record.getMessage() == "step_by_changed":  # the new username is in the history only
+            assert not holds(record, "kiln.lead"), record.getMessage()
 
 
 NOTE_TEXT = "Glimmerwick slip crawled on the Orvantine shelf"  # made up, unique enough to search for

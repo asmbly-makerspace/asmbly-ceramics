@@ -57,6 +57,7 @@ def console_routes() -> list[BaseRoute]:
         Route(load + "/delete", loads.delete_load, methods=["POST"]),
         Route(load + "/record", loads.save_record, methods=["POST"]),
         Route(load + "/steps/{step}/time", loads.correct_step_time, methods=["POST"]),
+        Route(load + "/steps/{step}/by", loads.change_step_by, methods=["POST"]),
         Route(load + "/emails/{drop_off}/retry", loads.retry_email, methods=["POST"]),
         Route(load + "/notes", notes.write_note, methods=["POST"]),
         Route(note + "/edit", notes.edit_page, methods=["GET"]),

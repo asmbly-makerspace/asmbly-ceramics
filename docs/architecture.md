@@ -102,8 +102,12 @@ What the domain code settles, beyond the stories:
   while it is loading. A test can start firing and be marked fired with no drop-offs,
   and then emails no one; one that holds drop-offs fires as any load does. Each step a
   load reaches (started, firing, fired) keeps who reached it, by staff username, and
-  when; staff can correct a step's time (never its username), keeping started ≤ firing ≤
-  fired and nothing in the future.
+  when. Staff can correct a step's time, keeping started ≤ firing ≤ fired and nothing in
+  the future, and change who reached a step to who really did it (one person may start
+  the paperwork while another fills the kiln). They pick from a list, which the server
+  checks too: the usernames on the open loads and on fired loads dated in the last 8
+  weeks, on that load's steps and history, and their own. Each came from a sign-in, so no
+  typed name is ever stored (this repository can't read the staff group to check one).
 - Each live load has an optional **firing record** (#42), every field optional and
   checked on the server: % full, the firing number since the kiln's elements and all
   time (suggested from the kiln's last numbered firing, or its counts, plus every load
@@ -112,9 +116,9 @@ What the domain code settles, beyond the stories:
   the top, center and bottom witness cones bent (or "no cone"). Saving it never touches
   the load's drop-offs or sends an email, so a fired load's contents still can't change.
 - A load has a **history**: one line per change (started, changed, firing started,
-  fired, deleted, the record's changed fields with their new values, a step's time
-  corrected), with the staff username and the time. Adding or removing a drop-off
-  writes none. The record and the history hold no personal details and the close (#7)
+  fired, deleted, the record's changed fields with their new values, a step's time or its
+  username corrected, old and new), with the staff username and the time. Adding or
+  removing a drop-off writes none. The record and the history hold no personal details and the close (#7)
   never touches them.
 - The **firing log** lists fired loads by kiln, a date range of at most 5 years read
   from an index, and kind (all, tests only, no tests), with the record's main fields as

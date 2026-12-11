@@ -19,7 +19,13 @@ from types import MappingProxyType
 
 from asmbly_ceramics.domain.dropoff import DropOff, DropOffState
 from asmbly_ceramics.domain.email import Email, EmailKind, EmailStatus, needs_acting_on
-from asmbly_ceramics.domain.errors import AlreadyFired, FiredLoadNotDeletable, NotFound, TooManyNotesToMove
+from asmbly_ceramics.domain.errors import (
+    AlreadyFired,
+    FiredLoadNotDeletable,
+    NotFound,
+    StaffNotListed,
+    TooManyNotesToMove,
+)
 from asmbly_ceramics.domain.firing import (
     FiringRecord,
     changed_fields,
@@ -29,16 +35,18 @@ from asmbly_ceramics.domain.firing import (
 )
 from asmbly_ceramics.domain.history import LoadEvent, event
 from asmbly_ceramics.domain.ids import DropOffId, ItemId, LoadId
-from asmbly_ceramics.domain.limits import STUDIO_TZ
+from asmbly_ceramics.domain.limits import NUMBERS_READ_AHEAD, STUDIO_TZ
 from asmbly_ceramics.domain.load import (
     Load,
     LoadStatus,
     Step,
     add_to_load,
+    can_change_step_by,
     can_correct_step,
     can_delete,
     can_start_firing,
     change_load,
+    change_step_by,
     correct_step_time,
     delete_load,
     fire,
@@ -48,6 +56,8 @@ from asmbly_ceramics.domain.load import (
     set_firing_record,
     start_firing,
     start_load,
+    step_by,
+    step_reached,
     step_time,
     suggest_numbers,
 )
@@ -79,6 +89,11 @@ _STEP_CORRECTED = {
     Step.STARTED: "when it was started",
     Step.FIRING: "when it started firing",
     Step.FIRED: "when it was fired",
+}
+_STEP_WHO = {
+    Step.STARTED: "who started the load",
+    Step.FIRING: "who started firing",
+    Step.FIRED: "who marked it fired",
 }
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
@@ -432,7 +447,7 @@ class CorrectStepTime:
 
     def __call__(self, load_id: LoadId, step: Step, at: datetime, version: int, staff: StaffMember) -> Load:
         """A reached step's time corrected, for a button pressed late (#42): the old and new
-        times go in the history line, and who reached the step never changes. The same
+        times go in the history line, and who reached the step stays (`ChangeStepBy`). The same
         time to the minute (the page posts minutes; the line shows them): no commit, and
         the stored seconds stay. The line shows the years when they differ. `NotFound`,
         `StepNotReached`, `StepTimeInFuture`, `StepTimeTooEarly`, `StepTimeOutOfOrder`,
@@ -454,6 +469,36 @@ class CorrectStepTime:
         return _stored(corrected)
 
 
+class ChangeStepBy:
+    def __init__(self, records: Records, clock: Clock) -> None:
+        self._records = records
+        self._clock = clock
+
+    def __call__(self, load_id: LoadId, step: Step, by: str, version: int, staff: StaffMember) -> Load:
+        """Who reached a step, changed to who really did it: one person may start a load's
+        paperwork while another fills the kiln. The old and new usernames go in the
+        history line, under the username of whoever changed it; the step's time stays.
+        The same username: no commit. `StaffNotListed` for anyone but `staff_choices`
+        offers, `NotFound`, `StepNotReached`, `Conflict`.
+
+        Only a username that came from a sign-in can be named, so a step's "who" never
+        holds a typed name: this repository can't read the staff group to check one."""
+        load = _load(self._records, load_id)
+        history = self._records.load_events(load.id)
+        if by not in staff_choices(self._records, self._clock.now(), load, history, staff):
+            raise StaffNotListed(load_id)
+        changed = change_step_by(load, step, by)
+        _check_version(load, version)
+        old = step_by(load, step)
+        if old == by:
+            return load
+        what = f"Changed {_STEP_WHO[step]}: {old or 'not recorded'} → {by}"
+        now = self._clock.now()
+        self._records.commit([Update(changed), _event(changed, staff, now, what)])
+        log_event("step_by_changed", load_id=str(load.id), kind=step.value, user=staff.username)
+        return _stored(changed)
+
+
 @dataclass(frozen=True, slots=True)
 class StepView:
     step: Step
@@ -462,26 +507,59 @@ class StepView:
     by: str | None  # None with reached True: "not recorded" (a load made before #42)
     at: datetime | None
     can_correct: bool  # the domain's `can_correct_step`: False for a pre-#42 load's firing step
+    can_change_by: bool  # the domain's `can_change_step_by`: any reached step of a live load
 
 
 def _steps(load: Load) -> tuple[StepView, ...]:
-    reached = {
-        Step.STARTED: True,
-        Step.FIRING: load.status in (LoadStatus.FIRING, LoadStatus.FIRED),
-        Step.FIRED: load.status is LoadStatus.FIRED,
-    }
-    by = {Step.STARTED: load.started_by, Step.FIRING: load.firing_started_by, Step.FIRED: load.fired_by}
     return tuple(
         StepView(
             step=step,
             label=STEP_LABELS[step],
-            reached=reached[step],
-            by=by[step] if reached[step] else None,
-            at=step_time(load, step) if reached[step] else None,
+            reached=(reached := step_reached(load, step)),
+            by=step_by(load, step) if reached else None,
+            at=step_time(load, step) if reached else None,
             can_correct=can_correct_step(load, step),
+            can_change_by=can_change_step_by(load, step),
         )
         for step in Step
     )
+
+
+def _steps_by(load: Load) -> list[str | None]:
+    return [load.started_by, load.firing_started_by, load.fired_by]
+
+
+def staff_choices(
+    records: Records, now: datetime, load: Load, history: Sequence[LoadEvent], staff: StaffMember
+) -> tuple[str, ...]:
+    """Whom "Change who" may name, case-insensitively sorted: the page offers exactly
+    these and `ChangeStepBy` accepts exactly these. The usernames on the loading and
+    firing loads, on the fired loads dated in the last `RECENT_LOADS`, on `load`'s steps
+    and `history`, and `staff`'s own. Each came from a sign-in, or from a "Change who"
+    that could only pick one of them, so none is a typed name.
+
+    Three index reads: the two open statuses, and the fired loads by date, from
+    `RECENT_LOADS` back to `NUMBERS_READ_AHEAD` ahead (a load can be planned ahead and
+    fired before its date, as the firing numbers allow for)."""
+    day = now.astimezone(STUDIO_TZ).date()
+    recent = [
+        *records.loads_in({LoadStatus.LOADING, LoadStatus.FIRING}),
+        *records.loads_dated_between({LoadStatus.FIRED}, day - RECENT_LOADS, day + NUMBERS_READ_AHEAD),
+    ]
+    names = [*_steps_by(load), *(e.by for e in history), staff.username]
+    names += [name for other in recent for name in _steps_by(other)]
+    return tuple(sorted({name for name in names if name}, key=lambda name: (name.lower(), name)))
+
+
+class StaffChoices:
+    def __init__(self, records: Records, clock: Clock) -> None:
+        self._records = records
+        self._clock = clock
+
+    def __call__(self, load: Load, history: Sequence[LoadEvent], staff: StaffMember) -> tuple[str, ...]:
+        """`staff_choices` for the load page's "Change who" (with `ViewLoad`'s load and
+        history, so neither is read twice). A read: logs nothing."""
+        return staff_choices(self._records, self._clock.now(), load, history, staff)
 
 
 def _kiln_counts(studio: Studio, kiln: ItemId) -> KilnCounts | None:
@@ -523,6 +601,7 @@ class ViewLoad:
         load = _load(self._records, load_id)
         studio = self._studio()
         now = self._clock.now()
+        history = tuple(self._records.load_events(load.id))
         members = tuple(
             drop_off for id in load.members if (drop_off := self._records.drop_off(id)) is not None
         )
@@ -554,7 +633,7 @@ class ViewLoad:
             can_delete=can_delete(load),
             firing_type_locked=firing_type_locked(load),
             steps=_steps(load),
-            history=tuple(self._records.load_events(load.id)),
+            history=history,
             suggested=self._suggested(load, studio, now),
             cones=record_cones(studio, load.record),
             record_fields=MappingProxyType(record_values(load.record)),

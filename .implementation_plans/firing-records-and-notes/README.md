@@ -47,7 +47,9 @@ What this plan adds to the model of `drop-off-and-firing`, without reworking it:
   - `set_firing_record` works on any live load (loading, firing or fired) and never
     touches its drop-offs: "a fired load can't change" stays true of its contents.
   - `correct_step_time` changes when a reached step (started, firing, fired) happened,
-    keeping started ≤ firing ≤ fired and never in the future. The username can't change.
+    keeping started ≤ firing ≤ fired and never in the future. `change_step_by` changes
+    who reached a step, to a username picked from the staff on recent loads, with a
+    history line (#42's 2026-12-11 decision).
 - **`FiringRecord`** (`domain/firing.py`), every field optional: % full, the firing number
   since the kiln's elements and all time, a `Program` (preheat hours, cone, `Speed` slow,
   medium or fast, hold minutes), firing time in minutes, max and board temperature in °F,

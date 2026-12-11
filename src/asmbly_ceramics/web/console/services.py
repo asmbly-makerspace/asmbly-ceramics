@@ -14,12 +14,14 @@ from asmbly_ceramics.use_cases.loads import (
     AddManyToLoad,
     AddToLoad,
     ChangeLoad,
+    ChangeStepBy,
     CorrectStepTime,
     DeleteLoad,
     ListLoads,
     MarkFired,
     RemoveFromLoad,
     SaveFiringRecord,
+    StaffChoices,
     StartFiring,
     StartLoad,
     ViewLoad,
@@ -84,6 +86,8 @@ class ConsoleServices:
     # The firing record (the load page) and the firing log (#42)
     save_firing_record: SaveFiringRecord
     correct_step_time: CorrectStepTime
+    change_step_by: ChangeStepBy
+    staff_choices: StaffChoices
     firing_log: FiringLog
     # Firing notes (#17): on the load page, the notes search, and the firing log's counts
     write_note: WriteNote

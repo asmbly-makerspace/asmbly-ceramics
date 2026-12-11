@@ -253,8 +253,9 @@ staff typed in a record (no temperatures, no costs), only field names.
    history, in the same commit (#42 "Who moved the load").
 2. Saving the firing record records who and when, never changes drop-offs and never
    queues an email (#42).
-3. A step's time correction keeps the original in the history, and the username can't be
-   changed (#42).
+3. A step's time correction keeps the original in the history and leaves the username as
+   it is (#42). Since #42's 2026-12-11 decision the username can be changed separately,
+   by `ChangeStepBy` (asmbly-makerspace/asmbly-ceramics#67).
 4. A test can be fired with no drop-offs; marking or unmarking a test (while loading) is
    in the history (#42 "Test firings").
 5. The suggested numbers follow phase 2's rule and stop once the record has numbers
