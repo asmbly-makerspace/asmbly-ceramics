@@ -5,7 +5,7 @@
  "feature_branch": "feat/console-ui-rework",
  "worktree": null,
  "status": "in-progress",
- "stage": "docs",
+ "stage": "qa",
  "selected_phases": [
   "1",
   "2",
@@ -214,13 +214,20 @@
  },
  "docs": {
   "base_sha": "8ebbb68fbadb98ceb50ac4d9841b4aeec4ebc0c6",
-  "squashed_sha": null
+  "squashed_sha": "f8f8b59a945a8cd6dc03afc68454061e57abd3d7"
  },
  "qa": {
-  "base_sha": null,
+  "base_sha": "f8f8b59a945a8cd6dc03afc68454061e57abd3d7",
   "squashed_sha": null,
-  "closes": [],
-  "refs": []
+  "closes": [
+   47,
+   69
+  ],
+  "refs": [
+   4,
+   6,
+   42
+  ]
  },
  "pr": {
   "number": null,
@@ -537,6 +544,24 @@
    "topic": "docs",
    "choice": "README, docs/README, architecture updated; no new decision record or runbook",
    "reason": "rule change approved in the plan; nothing reaches AWS"
+  },
+  {
+   "ts": "2026-12-11T23:33:04Z",
+   "type": "squash",
+   "unit": "docs",
+   "sha": "f8f8b59"
+  },
+  {
+   "ts": "2026-12-11T23:34:40Z",
+   "type": "qa_written",
+   "steps": 45,
+   "stories": [
+    4,
+    42,
+    6,
+    47,
+    69
+   ]
   }
  ]
 }
