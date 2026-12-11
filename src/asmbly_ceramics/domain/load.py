@@ -393,7 +393,7 @@ def change_step_by(load: Load, step: Step, by: str) -> Load:
     if load.status is LoadStatus.DELETED:
         raise NotFound(load.id)
     if not step_reached(load, step):
-        raise StepNotReached(load.id, step.value)
+        raise StepNotReached(load.id, step.value, timed=False)
     match step:
         case Step.STARTED:
             return replace(load, started_by=by)

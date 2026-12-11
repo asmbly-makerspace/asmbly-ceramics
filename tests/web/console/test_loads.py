@@ -1869,7 +1869,7 @@ def test_who_started_firing_changed(staff: Console) -> None:
         before.status,
     )
     page = text(staff.get(answer.headers["location"]))
-    assert "Who did it changed." in page
+    assert "Saved who did that step." in page
     assert "by sam.k</span>" in page
     assert f"Changed who started firing: {STAFF} → sam.k" in page  # the history keeps the old name
     assert '<option value="sam.k">' in page
@@ -1892,10 +1892,14 @@ def test_an_old_loads_unrecorded_step_can_be_filled_in(staff: Console) -> None:
 
 
 @pytest.mark.parametrize("typed", ["", "sam smith", an_address("sam"), TEST_PHONE, "x" * 41])
-def test_change_who_refuses_what_isnt_a_username_and_keeps_it(staff: Console, typed: str) -> None:
+def test_change_who_refuses_what_isnt_a_username_and_keeps_it(
+    staff: Console, typed: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
     start(staff)
     before = load_of(staff)
     answer = change_who(staff, "started", typed)
+    assert not typed or typed not in caplog.text  # what was typed is never logged
     assert answer.status_code == 422
     page = text(answer)
     assert "Enter a staff username" in page
@@ -1919,7 +1923,8 @@ def test_change_who_for_a_step_not_reached_says_why_above(staff: Console) -> Non
     answer = change_who(staff, "fired", "sam")
     assert answer.status_code == 422
     page = text(answer)
-    assert "This load hasn't reached that step." in page
+    assert "Load L-1 hasn't reached fired. Reload it to see where it is." in page
+    assert "time wasn't recorded" not in page
     assert 'class="notice notice-error" role="alert"' in page
     assert load_of(staff) == before
 
@@ -1930,6 +1935,22 @@ def test_change_who_conflict(staff: Console) -> None:
     assert answer.status_code == 409
     assert "Someone else changed this load. Check it and save again." in text(answer)
     assert 'name="by" value="sam"' in answer.text
+
+
+def test_change_who_when_the_outcome_is_unknown_says_check_the_load(staff: Console) -> None:
+    start(staff)
+    staff.world.records.fail_next_commit_with = CommitOutcomeUnknown("RequestTimeout")
+    answer = change_who(staff, "started", "sam")
+    assert answer.status_code == 503
+    assert "may or may not have been saved" in text(answer)
+
+
+def test_change_who_checks_the_whole_text_not_just_what_is_shown_back(staff: Console) -> None:
+    start(staff)
+    before = load_of(staff)
+    answer = change_who(staff, "started", "sam" + " " * 70 + "smith")
+    assert answer.status_code == 422
+    assert load_of(staff) == before
 
 
 def test_change_who_unknown_step_and_deleted_load_404(staff: Console) -> None:

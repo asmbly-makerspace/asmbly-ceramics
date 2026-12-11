@@ -171,8 +171,13 @@ class LoadNotNotable(DomainError):
 
 
 class StepNotReached(DomainError):
-    def __init__(self, load_id: LoadId, step: str) -> None:
-        super().__init__(f"Load {load_id} hasn't reached {step}, or its time wasn't recorded.")
+    """A step with no time to correct (`timed`), or one the load hasn't reached at all."""
+
+    def __init__(self, load_id: LoadId, step: str, *, timed: bool = True) -> None:
+        if timed:
+            super().__init__(f"Load {load_id} hasn't reached {step}, or its time wasn't recorded.")
+        else:
+            super().__init__(f"Load {load_id} hasn't reached {step}. Reload it to see where it is.")
         self.load_id = load_id
 
 

@@ -115,8 +115,8 @@ What the domain code settles, beyond the stories:
   the load's drop-offs or sends an email, so a fired load's contents still can't change.
 - A load has a **history**: one line per change (started, changed, firing started,
   fired, deleted, the record's changed fields with their new values, a step's time or its
-  username corrected, old and new), with the staff username and the time. Adding or removing a drop-off
-  writes none. The record and the history hold no personal details and the close (#7)
+  username corrected, old and new), with the staff username and the time. Adding or
+  removing a drop-off writes none. The record and the history hold no personal details and the close (#7)
   never touches them.
 - The **firing log** lists fired loads by kiln, a date range of at most 5 years read
   from an index, and kind (all, tests only, no tests), with the record's main fields as

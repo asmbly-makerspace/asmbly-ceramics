@@ -108,7 +108,6 @@ DELETED = "Load {id} deleted. Its drop-offs are back in the waiting list."
 BAD_TIME = "Enter a date and time."
 SKIPPED_TIME = "The clocks went forward an hour then, so that time didn't happen. Enter another."
 CHANGED_ELSEWHERE = "Someone else changed this load. Check it and save again."
-STEP_NOT_REACHED = "This load hasn't reached that step. Reload the load to see where it is."
 NO_CONE_SUFFIX = "_none"  # "<witness cone>_none=1": the "No cone" box, sent as `none`
 _LOCAL_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", flags=re.ASCII)
 _STEP_PROMPTS = {
@@ -140,7 +139,7 @@ DONE = {
     "retried": "The email to {id} will be sent again.",
     "record": "Firing record saved.",
     "time": "Time corrected.",
-    "by": "Who did it changed.",
+    "by": "Saved who did that step.",
 }
 # After a note's change the page opens at its notes (`#notes`): the notice shows there.
 NOTE_DONE = {
@@ -991,7 +990,7 @@ def _step(request: Request) -> Step:
 
 
 async def correct_step_time(request: Request) -> Response:
-    """A reached step's time, typed as Austin time; who reached it never changes."""
+    """A reached step's time, typed as Austin time; who reached it stays (`change_step_by`)."""
     staff, form = await require_staff_post(request)
     id = load_id(request)
     step = _step(request)
@@ -1038,22 +1037,24 @@ async def change_step_by(request: Request) -> Response:
     id = load_id(request)
     step = _step(request)
     version = form_version(form)
-    typed = form.get("by", "")[:STEP_BY_TYPED_MAX]
+    posted = form.get("by", "")  # checked whole; only what is echoed back is cut
+    typed = posted[:STEP_BY_TYPED_MAX]
 
     def refused(error: str, status: int) -> Response:
         view = _view(request, id)
         if not can_change_step_by(view.load, step):  # a stale page or a crafted post
-            return _load_page(request, staff, view, problem=STEP_NOT_REACHED, status=status)
+            stale = StepNotReached(id, step.value, timed=False).message
+            return _load_page(request, staff, view, problem=stale, status=status)
         return _load_page(request, staff, view, step_form=StepForm(step, typed, error, "by"), status=status)
 
     try:
-        services(request).change_step_by(id, step, typed.strip(), version, staff.member)
+        services(request).change_step_by(id, step, posted.strip(), version, staff.member)
     except NotFound:
         raise _load_not_found(id) from None
     except NotAStaffUsername as wrong:
         return refused(wrong.message, 422)
-    except StepNotReached:
-        return refused(STEP_NOT_REACHED, 422)
+    except StepNotReached as wrong:
+        return refused(wrong.message, 422)
     except Conflict:
         return refused(CHANGED_ELSEWHERE, 409)
     except CommitOutcomeUnknown:

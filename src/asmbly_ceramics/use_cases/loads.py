@@ -447,7 +447,7 @@ class CorrectStepTime:
 
     def __call__(self, load_id: LoadId, step: Step, at: datetime, version: int, staff: StaffMember) -> Load:
         """A reached step's time corrected, for a button pressed late (#42): the old and new
-        times go in the history line, and who reached the step never changes. The same
+        times go in the history line, and who reached the step stays (`ChangeStepBy`). The same
         time to the minute (the page posts minutes; the line shows them): no commit, and
         the stored seconds stay. The line shows the years when they differ. `NotFound`,
         `StepNotReached`, `StepTimeInFuture`, `StepTimeTooEarly`, `StepTimeOutOfOrder`,

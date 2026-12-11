@@ -76,7 +76,8 @@ check maps back to an issue (#42, #17).
 10. On the fired load, open **Correct time** under the Fired step, enter a time earlier than
     the Firing step's → refused with a message, nothing changed.
 11. Enter a time after the Firing step and before now → "Time corrected."; the step shows
-    the new time, with the same username. The username has no field to change.
+    the new time, with the same username. (Since 11 December 2026 the username can be
+    changed too, under **Change who**, with a line in the history: #42's rule changed.)
 12. Enter a time in the future → refused, nothing changed.
 
 ### The history (stage)
@@ -187,8 +188,8 @@ check maps back to an issue (#42, #17).
 38. Press **Remove…** on a note, then **Keep it** → the note stays. Press **Remove…** again,
     then **Yes, remove** → "Note removed."; it is gone from the load and from the notes
     search, and the Firing log's count drops by one. (Product call below: its text is kept.)
-39. On a load that has a note and is still loading (or firing), use **Delete this load**,
-    type its ID, and confirm → "Load <ID> deleted." and its drop-offs are back in the
+39. On a load that has a note and is still loading (or firing), press **Delete <ID>…** at
+    the top of the page, type its ID, and confirm → "Load <ID> deleted." and its drop-offs are back in the
     waiting list. Its notes no longer show in `/console/notes`. A deleted load takes no
     new note.
 
