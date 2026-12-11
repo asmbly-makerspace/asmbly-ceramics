@@ -3,23 +3,17 @@
    an "Edit firing record" link (`?edit=record`, its fragment the first field so the
    browser focuses it) that swaps it for the form, with a Cancel. After a conflict the
    readout shows the record as it is stored now. Errors and hints follow their control
-   in every row and cell. #}
-{% macro described(name, hint=False) %}{% if name in record.errors or hint %} aria-describedby="{% if name in record.errors %}rec-{{ name }}-error{% endif %}{% if name in record.errors and hint %} {% endif %}{% if hint %}rec-{{ name }}-hint{% endif %}"{% endif %}{% endmacro %}
-{% macro after(name, hint=False) %}
+   in every row and cell. `whole` and `choose` are `_controls.html`'s, with the ids
+   `rec-<field>`. #}
+{% import "console/_controls.html" as controls %}
+{% macro described(name) %}{% if name in record.errors %} aria-describedby="rec-{{ name }}-error"{% endif %}{% endmacro %}
+{% macro after(name) %}
   {% if name in record.errors %}<p class="field-error" id="rec-{{ name }}-error">{{ record.errors[name] }}</p>{% endif %}
-  {% if hint %}<p class="hint" id="rec-{{ name }}-hint">Suggested from {{ view.kiln }}'s firing count. Change it if it's wrong.</p>{% endif %}
 {% endmacro %}
 {% macro whole(name, unit) %}
 {% set low, high = record.whole[name] %}
-{% set hint = name in record.suggested %}
-<div class="sheet-row{% if name in record.errors %} field-invalid{% endif %}">
-  <label for="rec-{{ name }}">{{ record.labels[name] }}</label>
-  <div class="unit-row unit-row-joined">
-    <input type="number" id="rec-{{ name }}" name="{{ name }}" value="{{ record.fields[name] }}" inputmode="numeric" min="{{ low }}" max="{{ high }}" step="1"{{ described(name, hint) }}{% if name == "percent_full" and record.open and focus_edit %} autofocus{% endif %}>
-    {% if unit %}<span class="unit">{{ unit }}</span>{% endif %}
-  </div>
-  {{ after(name, hint) }}
-</div>
+{% set hint %}{% if name in record.suggested %}Suggested from {{ view.kiln }}'s firing count. Change it if it's wrong.{% endif %}{% endset %}
+{{ controls.whole("rec-", name, record.labels[name], record.fields[name], record.errors.get(name), low, high, unit, hint=hint, autofocus=name == "percent_full" and record.open and focus_edit) }}
 {% endmacro %}
 {% macro text(name, unit, length, mode, placeholder) %}
 <div class="sheet-row{% if name in record.errors %} field-invalid{% endif %}">
@@ -32,20 +26,7 @@
   {{ after(name) }}
 </div>
 {% endmacro %}
-{% macro choose(name, options) %}
-{# One tap per choice; "—" leaves it not recorded. The first button carries the field's ID,
-   so the error summary's link lands on it. #}
-<div class="sheet-row{% if name in record.errors %} field-invalid{% endif %}" role="radiogroup" aria-labelledby="rec-{{ name }}-label"{{ described(name) }}>
-  <span class="sheet-label" id="rec-{{ name }}-label">{{ record.labels[name] }}</span>
-  <div class="segmented">
-    <input type="radio" class="visually-hidden" id="rec-{{ name }}" name="{{ name }}" value=""{% if not record.fields[name] %} checked{% endif %}><label for="rec-{{ name }}">—<span class="visually-hidden"> not recorded</span></label>
-    {% for value, shown in options %}
-    <input type="radio" class="visually-hidden" id="rec-{{ name }}-{{ loop.index }}" name="{{ name }}" value="{{ value }}"{% if record.fields[name] == value %} checked{% endif %}><label for="rec-{{ name }}-{{ loop.index }}">{{ shown }}</label>
-    {% endfor %}
-  </div>
-  {{ after(name) }}
-</div>
-{% endmacro %}
+{% macro choose(name, options) %}{{ controls.choose("rec-", name, record.labels[name], record.fields[name], record.errors.get(name), options) }}{% endmacro %}
 {% macro witness(name) %}
 {% set ticked = name in record.no_cone %}
 <div class="cone-cell{% if name in record.errors %} field-invalid{% endif %}">

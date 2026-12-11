@@ -148,7 +148,8 @@ What the domain code settles, beyond the stories:
   console with a history of who changed what. Anything a drop-off or load has used is
   retired, not deleted. A firing type can carry a **default program** that fills each
   new load's record, and a kiln its **firing counts** (since new elements and all time,
-  as of when they were set), which "New elements" resets so its next firing is number 1.
+  as of when they were set), which "New elements fitted…" resets, after a confirm, so its
+  next firing is number 1.
 
 ## The shape of the code
 

@@ -1,0 +1,82 @@
+{# Kilns (#6, #42): each kiln's firing counts as columns, with the day they were set. One
+   Edit per active row swaps it for its forms (`?edit=<item>`): the counts, "New elements
+   fitted…" (which asks first, `?confirm=elements`), Retire and Cancel. #}
+{% import "console/settings/_item_forms.html" as forms with context %}
+{% set columns = 5 %}
+<div class="table-box">
+<table class="list">
+  <thead>
+    <tr>
+      <th scope="col">Kiln</th>
+      <th scope="col" class="num">Since new elements</th>
+      <th scope="col" class="num">All time</th>
+      <th scope="col" class="use-col">In use</th>
+      <th scope="col"><span class="visually-hidden">Actions</span></th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for row in rows %}
+  {% set item = row.item %}
+  {% set counts = row.counts %}
+  {% if row.editing %}
+    <tr class="edit-row" id="item-{{ item.id }}">
+      <td colspan="{{ columns }}">
+        <section class="edit-panel" aria-labelledby="item-{{ item.id }}-title">
+          <h4 id="item-{{ item.id }}-title">{{ item.name }}</h4>
+          <form method="post" action="/console/settings/kilns/{{ item.id }}/counts">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="version" value="{{ studio.version }}">
+            <p class="hint">{{ item.name }}'s counts today. Each fired load's suggested firing numbers count on from them.</p>
+            {% if counts.error and counts.error_field not in ("since_elements", "all_time") %}<p class="field-error">{{ counts.error }}</p>{% endif %}
+            <div class="form-row">
+            {% for name, label in (("since_elements", "Firings since new elements"), ("all_time", "All time")) %}
+            {% set field_id = "counts-" ~ item.id ~ "-" ~ name %}
+            <div class="field{% if counts.error_field == name %} field-invalid{% endif %}">
+              <label for="{{ field_id }}">{{ label }}</label>
+              {% if counts.error_field == name %}<p class="field-error" id="{{ field_id }}-error">{{ counts.error }}</p>{% endif %}
+              <input type="number" id="{{ field_id }}" name="{{ name }}" value="{{ counts.fields[name] }}" inputmode="numeric" min="0" max="{{ count_max }}" step="1" class="input-narrow"{% if counts.error_field == name %} aria-describedby="{{ field_id }}-error"{% endif %}>
+            </div>
+            {% endfor %}
+            </div>
+            <div class="actions"><button type="submit">Save counts</button></div>
+          </form>
+          {% if row.confirming %}
+          <div class="elements-confirm">
+            <p>Firing # for {{ item.name }} restarts at 1 from its next firing. The all-time count carries on.</p>
+            <form method="post" action="/console/settings/kilns/{{ item.id }}/new-elements" class="actions">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <input type="hidden" name="version" value="{{ studio.version }}">
+              <input type="hidden" name="confirm" value="1">
+              <button type="submit">Yes, new elements</button>
+              <a class="cancel" href="{{ row.edit_href }}">Cancel</a>
+            </form>
+          </div>
+          {% else %}
+          <p class="actions"><a class="button button-quiet" href="{{ row.confirm_href }}">New elements fitted…</a></p>
+          {% endif %}
+          <div class="actions edit-foot">
+            {% if not item.retired %}{{ forms.retire(item) }}{% endif %}
+            <a class="cancel" href="{{ row.cancel_href }}">Cancel</a>
+          </div>
+        </section>
+      </td>
+    </tr>
+  {% else %}
+    <tr id="item-{{ item.id }}">
+      <td>{{ item.name }}</td>
+      {% if counts.shown %}
+      <td class="num">{{ counts.shown.since_elements }}<span class="cell-note">Set {{ counts.shown.as_of }}</span></td>
+      <td class="num">{{ counts.shown.all_time }}</td>
+      {% else %}
+      <td class="muted" colspan="2">Not set</td>
+      {% endif %}
+      <td class="muted use-col">{{ "In use" if row.used else "Not used yet" }}</td>
+      <td class="row-actions">
+        {% if item.retired %}{{ forms.retired_actions(row) }}{% else %}<a class="button button-quiet" href="{{ row.edit_href }}">Edit<span class="visually-hidden"> {{ item.name }}</span></a>{% endif %}
+      </td>
+    </tr>
+  {% endif %}
+  {% endfor %}
+  </tbody>
+</table>
+</div>

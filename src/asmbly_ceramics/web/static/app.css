@@ -452,9 +452,6 @@ a { color: var(--accent-strong); }
 .list .muted { color: var(--muted); font-size: var(--font-size-small); }
 .list .row-actions { text-align: right; white-space: nowrap; }
 .row-actions .inline-form + .inline-form { margin-left: var(--space-2); }
-/* A settings item's own forms (default program, firing counts) sit under its row, as part of it. */
-.list tr:has(+ .row-extra) > * { border-bottom: var(--none); }
-.list .row-extra > td { padding-top: var(--none); }
 /* A row that opens something (a drop-off, a load) is one link: its .row-link, in the cell
    that names it, stretches over the whole row, and a chevron ends the row. A button or
    form in the row sits above the stretched link, so it still does its own thing. Only
@@ -556,6 +553,22 @@ a { color: var(--accent-strong); }
 .console .edit-panel { padding: var(--space-3) var(--space-4); background: var(--notice-bg); border-left: var(--border-width-accent) solid var(--accent-strong); border-radius: var(--radius); }
 .settings-section .edit-panel { margin: var(--none) var(--none) var(--space-4); }
 .settings-section .edit-panel .field { margin-bottom: var(--space-3); }
+/* Kilns and firing types: number columns line up, and a kiln's counts carry the day they
+   were set as a muted line under them. Edit swaps one row for its edit row, whose panel
+   spans every column; its forms stack, and Retire and Cancel sit at its foot. */
+.settings-section .list .num { text-align: right; font-variant-numeric: tabular-nums; }
+.settings-section .list .cell-note { display: block; color: var(--muted); font-size: var(--font-size-small); font-variant-numeric: normal; }
+/* Every settings table's cells pad less than a load's, and on a phone kilns' and firing
+   types' "In use" gives way (from 48rem it is back), so each row's Edit stays on screen
+   rather than past the table's scroll. */
+.settings-section .list th, .settings-section .list td { padding-left: var(--space-2); padding-right: var(--space-2); }
+.settings-section .list .use-col { display: none; }
+.edit-row .edit-panel { margin: var(--space-1) var(--none); }
+.edit-row .edit-panel h4 { margin: var(--none) var(--none) var(--space-2); }
+.edit-row .program-sheet { margin: var(--space-3) var(--none); }
+.edit-row .elements-confirm { padding-top: var(--space-3); border-top: var(--border-width) solid var(--line-soft); }
+.edit-row .elements-confirm p { margin: var(--none); }
+.edit-row .edit-foot { margin-bottom: var(--none); padding-top: var(--space-2); border-top: var(--border-width) solid var(--line-soft); }
 /* On a phone a retired item's Bring back and Delete wrap rather than run off the card. */
 .settings-section .list .row-actions, .settings-section .list .tag { white-space: normal; }
 .settings-section .row-actions .inline-form { margin-top: var(--space-1); margin-bottom: var(--space-1); }
@@ -599,7 +612,6 @@ a { color: var(--accent-strong); }
 .cancel { display: inline-flex; align-items: center; min-height: var(--tap-target); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-4) var(--none); }
 .actions a { display: inline-flex; align-items: center; min-height: var(--tap-target); }
-summary { min-height: var(--tap-target); padding: var(--space-2) var(--none); cursor: pointer; font-weight: var(--weight-strong); }
 .steps { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: var(--none) var(--none) var(--space-5); padding: var(--none); }
 .steps li {
   display: flex;
@@ -765,6 +777,7 @@ summary { min-height: var(--tap-target); padding: var(--space-2) var(--none); cu
   .drop-off-body { grid-template-columns: 3fr 2fr; }
   .counts-grid { grid-template-columns: 1fr 1fr; }
   .form-row { grid-template-columns: repeat(3, minmax(var(--none), 1fr)) auto; }
+  .settings-section .list .use-col { display: table-cell; }
 }
 /* The load and the tray side by side only where the load's table (with its Remove) fits
    in its column: below this they stack, the load first. */

@@ -1,6 +1,6 @@
 # Phase 6: Settings: kilns and firing types, edit in place
 
-> **Status:** [ ] Pending
+> **Status:** [x] Complete — 2026-12-11 on branch feat/console-ui-rework
 
 ## Required reading
 
@@ -148,6 +148,36 @@ spans every column, and its forms stack.
 **Redirects.** Unchanged from phase 5: success lands on the section without `edit`, so
 the row is back in read mode with the notice.
 
+### Settled at prep (2026-12-11)
+
+- **The shared macros' signature.** `_record.html`'s `choose` and `whole` read the
+  page's `record` (its `fields`, `errors`, `labels`, `whole`, `suggested`), `view.kiln`
+  (the suggestion hint) and `focus_edit` (autofocus), so moving them needs more than an
+  id prefix. `_controls.html`'s macros take what they draw as arguments: `choose(prefix,
+  name, label, value, error, options)` and `whole(prefix, name, label, value, error, low,
+  high, unit, hint=none, autofocus=false)`. Ids are `<prefix><name>`, `<prefix><name>-<n>`,
+  `<prefix><name>-error`, `<prefix><name>-hint` and `<prefix><name>-label`, so with the
+  prefix `rec-` the record's markup is unchanged after whitespace normalisation. `_record.html`
+  keeps a thin wrapper that passes `record`'s values and its kiln hint.
+- **`?edit=` in the retired view.** Retired rows show no Edit link, but a refused or
+  conflicted program, counts or new-elements form of a retired item (phase 5's
+  `focus`) still opens that item's edit row in the retired view, without Retire (Bring
+  back and Delete stay on the read row). `?edit=<id>` is kept when `<id>` is an item of
+  the list shown in the view shown.
+- **`record_new_elements` without `confirm=1`.** An unknown kiln is still a 404 first.
+  Otherwise nothing changes and the answer is a 303 to
+  `?edit=<id>&confirm=elements#item-<id>` (with `view=retired` for a retired kiln), so a
+  reload never re-posts. A `Conflict` with `confirm=1` shows the row at the confirm again,
+  under the new version.
+- **Tests that move with the markup.** `test_settings_sections_show_programs_and_counts`,
+  `test_set_kiln_counts`, `test_clear_default_program` (the old `<summary>` text),
+  `test_new_elements_confirm_then_reset`, `test_each_conflict`,
+  `test_each_outcome_unknown_says_to_check` and `test_unknown_item_404` (new elements now
+  posts `confirm=1`), `test_a_conflict_keeps_the_typed_program_open` and `cone_options`
+  (radios, not `<option>`).
+- **CSS left only for the old rows:** `summary`, `.list tr:has(+ .row-extra)` and
+  `.list .row-extra`. `.form-row` and `.details` stay (other pages use them).
+
 ## Tests
 
 In `tests/web/console/test_settings.py`:
@@ -193,11 +223,16 @@ In `tests/web/test_style.py`:
 
 ## Verification
 
-- [ ] `uv run ruff check . && uv run ruff format --check .`
-- [ ] `uv run mypy`
-- [ ] `uv run pytest --cov`
-- [ ] Locally on the fakes: screenshots of both sections, read and edit, at 390px and
-      1280px.
+- [x] `uv run ruff check . && uv run ruff format --check .`: clean.
+- [x] `uv run mypy`: no issues in 234 source files.
+- [x] `uv run pytest --cov`: 4224 passed, coverage 99.39%; the 3 `[awk]` cases of
+      `tests/repo/test_offshore_guardrails.py` fail on this machine (mawk), as on the
+      base.
+- [x] Locally on the fakes, with headless Chromium at 390, 768 and 1280px (no screenshot
+      committed): both sections read, edit, the new-elements confirm and a refused save.
+      No page is wider than the screen, and at 390px each table fits its card with Edit
+      on screen ("In use" gives way below 48rem). At 320px the tables still scroll
+      sideways inside their card (`.table-box`), as phase 5's do.
 - [ ] After the merge, on stage:
   - set a test kiln's counts;
   - see them in the columns;
@@ -214,7 +249,30 @@ None beyond the README's note to staff after phases 3 and 5.
 
 ## Hand-off
 
-- [ ] The console has no `<details>`, and `test_no_details_anywhere_in_the_console`
-      keeps it that way.
-- [ ] A new section (the kiln schedule, #9; a glaze log) adds a `Section` value, a nav
+- [x] The console has no `<details>`, and `test_no_details_anywhere_in_the_console`
+      keeps it that way; `app.css` has no `summary` or `.row-extra` rule left.
+- [x] A new section (the kiln schedule, #9; a glaze log) adds a `Section` value, a nav
       link and a template, and reuses `?edit=` and `.edit-panel`.
+- [x] `console/_controls.html`: `choose(prefix, name, label, value, error, options,
+      unset=…)` and `whole(prefix, name, label, value, error, low, high, unit, hint=…,
+      autofocus=…)`, shared by `_record.html` (prefix `rec-`, its markup unchanged,
+      `test_firing_record_markup_is_unchanged_after_moving_the_macros`) and the firing
+      types' program form (prefix `prog-<item>-`).
+- [x] `web/console/settings.py`: `EDIT_TABLES` (kilns, firing types, each with its table), `CONFIRM_ELEMENTS`;
+      `_list_context(…, edit, confirm_elements)` decides the one open row (a refused or
+      conflicted form's item first, else `?edit=` if it names an item listed in the view
+      shown) and gives each row `editing`, `confirming`, `edit_href`, `confirm_href` and
+      `cancel_href`; `_counts_row` gives `shown` (`since_elements`, `all_time`, `as_of`)
+      instead of a summary. `record_new_elements` needs `confirm=1`; without it, a 303
+      to the confirm (`_confirm_elements_href`), after a 404 for an unknown kiln.
+- [x] Templates: `settings/_kilns_table.html`, `settings/_firing_types_table.html`, and
+      `settings/_item_forms.html` (Retire, Bring back and Delete, imported `with
+      context`), which `list.html` also uses for the other lists. No new top-level
+      context key.
+- [x] CSS: `.settings-section .list .num` (right, tabular figures), `.cell-note`,
+      `.use-col` (hidden below 48rem), `.edit-row .edit-panel` (its margin only),
+      `.edit-foot`, `.elements-confirm`, `.program-sheet`.
+- Decided in the build: an edit row's panel holds Retire only for an active item; a
+  retired one keeps Bring back and Delete on its read row. The program's "—" reads
+  "not set" to a screen reader (the record's, "not recorded").
+- Not done here: the stage check above (Verification) waits for the merge.

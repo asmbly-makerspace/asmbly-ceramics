@@ -1429,6 +1429,11 @@ def test_a_suggested_firing_number_keeps_the_fired_form_open_until_saved(staff: 
 
     assert 'name="firing_number" value="42"' in page
     assert "Suggested from Athena's firing count." in page
+    # The hint is the block-set string `_record.html` passes to `_controls.html`: it keeps
+    # its id, and the field is described by it.
+    assert '<p class="hint" id="rec-firing_number-hint">Suggested from Athena' in page
+    assert 'id="rec-firing_number" name="firing_number" value="42"' in page
+    assert 'aria-describedby="rec-firing_number-hint"' in page
     assert "Edit firing record" not in page  # open, so the suggestion is seen and saved
     assert (
         save_record(staff, {"firing_number": "42", "all_time_number": "301"}, load=LoadId(2)).status_code
@@ -2328,6 +2333,29 @@ def test_firing_record_edit_link_and_cancel(staff: Console) -> None:
 
     assert save_record(staff, {"max_temp_f": "2240"}).headers["location"] == "/console/loads/L-1?done=record"
     assert EDIT_RECORD in staff.get("/console/loads/L-1?done=record").text  # back in read mode
+
+
+def test_firing_record_markup_is_unchanged_after_moving_the_macros(staff: Console) -> None:
+    """The record's one-tap choices and joined unit boxes come from `_controls.html` (#47),
+    shared with a firing type's default program; their ids, labels and descriptions stay the
+    record's own (`rec-`), so the error summary's links still land on each field."""
+    start(staff)
+    page = save_record(staff, {"cone": "no-such-cone", "preheat_hours": "99"}).text
+    assert '<input type="radio" class="visually-hidden" id="rec-cone" name="cone" value="">' in page
+    assert '<label for="rec-speed-1">Slow</label>' in page
+    assert re.search(
+        r'role="radiogroup" aria-labelledby="rec-cone-label" aria-describedby="rec-cone-error"', page
+    )
+    assert '<span class="sheet-label" id="rec-speed-label">' in page
+    assert 'id="rec-cone-error"' in page
+    assert re.search(
+        r'<div class="unit-row unit-row-joined">\s*<input type="number" id="rec-preheat_hours" '
+        r'name="preheat_hours" value="99"[^>]* aria-describedby="rec-preheat_hours-error">\s*'
+        r'<span class="unit">hours</span>',
+        page,
+    )
+    assert '<a href="#rec-cone">' in page
+    assert "prog-" not in page
 
 
 def test_history_is_a_plain_section(staff: Console) -> None:

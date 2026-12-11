@@ -1,0 +1,33 @@
+{# The console's one-tap choices and joined unit boxes, shared by a load's firing record
+   and a firing type's default program (#47). Each macro takes what it draws: `prefix` makes
+   every id (`<prefix><name>`, `-<n>`, `-error`, `-hint`, `-label`), so two forms on one
+   page never share one. An error and a hint follow their control. #}
+{% macro described(prefix, name, error, hint) %}{% if error or hint %} aria-describedby="{% if error %}{{ prefix }}{{ name }}-error{% endif %}{% if error and hint %} {% endif %}{% if hint %}{{ prefix }}{{ name }}-hint{% endif %}"{% endif %}{% endmacro %}
+{% macro after(prefix, name, error, hint) %}
+  {% if error %}<p class="field-error" id="{{ prefix }}{{ name }}-error">{{ error }}</p>{% endif %}
+  {% if hint %}<p class="hint" id="{{ prefix }}{{ name }}-hint">{{ hint }}</p>{% endif %}
+{% endmacro %}
+{% macro whole(prefix, name, label, value, error, low, high, unit, hint=none, autofocus=false) %}
+<div class="sheet-row{% if error %} field-invalid{% endif %}">
+  <label for="{{ prefix }}{{ name }}">{{ label }}</label>
+  <div class="unit-row unit-row-joined">
+    <input type="number" id="{{ prefix }}{{ name }}" name="{{ name }}" value="{{ value }}" inputmode="numeric" min="{{ low }}" max="{{ high }}" step="1"{{ described(prefix, name, error, hint) }}{% if autofocus %} autofocus{% endif %}>
+    {% if unit %}<span class="unit">{{ unit }}</span>{% endif %}
+  </div>
+  {{ after(prefix, name, error, hint) }}
+</div>
+{% endmacro %}
+{% macro choose(prefix, name, label, value, error, options, unset="not recorded") %}
+{# One tap per choice; "—" leaves it unset (`unset` says how, to a screen reader). The
+   first button carries the field's ID, so an error summary's link lands on it. #}
+<div class="sheet-row{% if error %} field-invalid{% endif %}" role="radiogroup" aria-labelledby="{{ prefix }}{{ name }}-label"{{ described(prefix, name, error, none) }}>
+  <span class="sheet-label" id="{{ prefix }}{{ name }}-label">{{ label }}</span>
+  <div class="segmented">
+    <input type="radio" class="visually-hidden" id="{{ prefix }}{{ name }}" name="{{ name }}" value=""{% if not value %} checked{% endif %}><label for="{{ prefix }}{{ name }}">—<span class="visually-hidden"> {{ unset }}</span></label>
+    {% for option, shown in options %}
+    <input type="radio" class="visually-hidden" id="{{ prefix }}{{ name }}-{{ loop.index }}" name="{{ name }}" value="{{ option }}"{% if value == option %} checked{% endif %}><label for="{{ prefix }}{{ name }}-{{ loop.index }}">{{ shown }}</label>
+    {% endfor %}
+  </div>
+  {{ after(prefix, name, error, none) }}
+</div>
+{% endmacro %}

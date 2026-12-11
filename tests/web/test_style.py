@@ -87,15 +87,18 @@ def test_cancel_links_are_at_least_44px() -> None:
         assert '<a class="cancel" href="/console/drop-offs/{{ drop_off.id }}">Cancel</a>' in page, template
 
 
-def test_summaries_and_action_links_are_at_least_44px() -> None:
-    """The settings drop-downs, the settings section nav and the weeks' links are tapped at
-    the kiln, as the buttons are."""
+def test_action_links_are_at_least_44px() -> None:
+    """The settings section nav, the view switch and the weeks' links are tapped at the
+    kiln, as the buttons are. No drop-down is left, so no `summary` rule either."""
     rules = dict(re.findall(r"([^{}]+)\{([^{}]*)\}", REST))
-    for selector in ("summary", ".actions a", ".section-nav a", ".chip"):
+    for selector in (".actions a", ".section-nav a", ".chip"):
         body = next(body for sel, body in rules.items() if sel.strip() == selector)
         assert "min-height: var(--tap-target)" in body, selector
+    assert not any(re.search(r"(^|[\s,>])(summary|details)\b", sel) for sel in rules), (
+        "a drop-down rule is left"
+    )
+    assert "row-extra" not in CSS
     settings = (WEB / "templates" / "console" / "settings" / "list.html").read_text()
-    assert "<summary>" in settings
     assert '<a class="chip" href="{{ active_href }}"' in settings  # the view switch's links are chips
     layout = (WEB / "templates" / "console" / "settings" / "_layout.html").read_text()
     assert '<nav class="section-nav" aria-label="Settings sections">' in layout
@@ -427,3 +430,23 @@ def test_the_waiting_tray_s_rows_fit_the_tray() -> None:
     tray = (WEB / "templates" / "console" / "_waiting_tray.html").read_text()
     assert '<table class="list tray-list" role="table">' in tray
     assert tray.count('role="cell"') == 7
+
+
+def test_settings_tables_line_up_their_numbers_and_keep_edit_on_a_phone() -> None:
+    """Kilns' counts are right-aligned in tabular figures; on a phone "In use" gives way so
+    each row's Edit stays on screen, and from 48rem it is back. An edit row's panel sets only
+    its margin: its colour is the one `.console .edit-panel` rule's."""
+    rules = _console_rules()
+    number = _body(rules, ".settings-section .list .num")
+    assert "text-align: right" in number
+    assert "font-variant-numeric: tabular-nums" in number
+    assert "display: none" in _body(rules, ".settings-section .list .use-col")
+    wide = REST[REST.index("@media (min-width: 48rem)") :]
+    wide = wide[: wide.index("\n}\n")]
+    assert ".settings-section .list .use-col { display: table-cell; }" in wide
+    panel = _body(rules, ".edit-row .edit-panel")
+    assert panel.strip().startswith("margin:")
+    assert panel.count(":") == 1
+    for table in ("_kilns_table.html", "_firing_types_table.html"):
+        page = (WEB / "templates" / "console" / "settings" / table).read_text()
+        assert page.count("use-col") == 2, table  # its header and its cell

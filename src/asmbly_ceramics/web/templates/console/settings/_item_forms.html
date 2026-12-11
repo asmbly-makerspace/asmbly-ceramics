@@ -1,0 +1,15 @@
+{# A list item's Retire, Bring back and Delete, each its own POST with the page's CSRF
+   token and the studio's version. Imported `with context` (`slug`, `csrf`, `studio`). #}
+{% macro item_post(action, item, label, style) %}
+<form method="post" action="/console/settings/{{ slug }}/{{ action }}" class="inline-form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="version" value="{{ studio.version }}">
+  <input type="hidden" name="item" value="{{ item.id }}">
+  <button type="submit" class="{{ style }}">{{ label }}</button>
+</form>
+{% endmacro %}
+{% macro retire(item) %}{{ item_post("retire", item, "Retire", "button-quiet") }}{% endmacro %}
+{% macro retired_actions(row) %}
+{{ item_post("restore", row.item, "Bring back", "button-quiet") }}
+{% if row.can_delete %}{{ item_post("delete", row.item, "Delete", "button-danger-quiet") }}{% endif %}
+{% endmacro %}

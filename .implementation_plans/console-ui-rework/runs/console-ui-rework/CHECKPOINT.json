@@ -144,7 +144,7 @@
    ],
    "status": "done",
    "base_sha": "0150940dd6a09d7d54c14114f5bcb752caab3963",
-   "squashed_sha": null,
+   "squashed_sha": "d7e03ae533aa205b513bf19b5c3368ce81bcb4c0",
    "review_rounds": 1,
    "cold_review": "fixed",
    "split_from": null,
@@ -170,11 +170,11 @@
    "depends_on": [
     "5"
    ],
-   "status": "pending",
-   "base_sha": null,
+   "status": "done",
+   "base_sha": "d7e03ae533aa205b513bf19b5c3368ce81bcb4c0",
    "squashed_sha": null,
-   "review_rounds": 0,
-   "cold_review": null,
+   "review_rounds": 3,
+   "cold_review": "fixed",
    "split_from": null,
    "parked_branch": null,
    "closes": [
@@ -184,8 +184,10 @@
    "refs": [
     6
    ],
-   "admin_actions": [],
-   "notes": ""
+   "admin_actions": [
+    "Maintainer, merge condition: on stage, check kiln counts, new elements via its confirm, and set and clear a firing type's default program"
+   ],
+   "notes": "New elements now needs confirm=1 (a POST without it redirects to the confirm). 'In use' hidden below 48rem for kilns and firing types: a design call."
   }
  ],
  "gate": {
@@ -438,6 +440,45 @@
    "ts": "2026-12-11T22:27:39Z",
    "type": "phase_done",
    "phase": "phase-5-settings-sections"
+  },
+  {
+   "ts": "2026-12-11T22:27:42Z",
+   "type": "squash",
+   "unit": "phase-5-settings-sections",
+   "sha": "d7e03ae"
+  },
+  {
+   "ts": "2026-12-11T22:27:42Z",
+   "type": "phase_start",
+   "phase": "phase-6-settings-kilns-and-firing-types"
+  },
+  {
+   "ts": "2026-12-11T23:00:38Z",
+   "type": "cold_review",
+   "phase": "phase-6-settings-kilns-and-firing-types",
+   "review_lead": "APPROVED",
+   "privacy": "APPROVED",
+   "block": 0,
+   "warn": 1
+  },
+  {
+   "ts": "2026-12-11T23:00:38Z",
+   "type": "decision",
+   "topic": "new elements without confirm",
+   "choice": "303 to the confirm",
+   "reason": "PRG; no state change"
+  },
+  {
+   "ts": "2026-12-11T23:00:38Z",
+   "type": "decision",
+   "topic": "banner link",
+   "choice": "'Go to <name>' to the open edit row on any problem",
+   "reason": "covers program, counts, retire, conflict"
+  },
+  {
+   "ts": "2026-12-11T23:00:38Z",
+   "type": "phase_done",
+   "phase": "phase-6-settings-kilns-and-firing-types"
   }
  ]
 }

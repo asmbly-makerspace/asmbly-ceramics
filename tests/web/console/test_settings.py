@@ -4,7 +4,9 @@ hours, the studio's lists, and the change history, each at `/console/settings/<s
 import html
 import logging
 import re
+from collections.abc import Callable
 from datetime import timedelta
+from pathlib import Path
 from urllib.parse import quote
 
 import httpx2
@@ -568,14 +570,228 @@ def counts_post(console: Console, path: str = COUNTS, **fields: str) -> httpx2.R
     return console.post(path, {"version": version(console)} | fields)
 
 
+def row_of(page: str, item: str) -> str:
+    """One item's row in a section's table: its read row, or its edit row when open."""
+    return page.split(f'id="item-{item}"')[1].split("</tr>")[0]
+
+
 def test_settings_sections_show_programs_and_counts(staff: Console) -> None:
-    firing_types = text(staff.get(FIRING_TYPES))
-    assert "Default program: ^6, medium, preheat 0 h, hold 7 min" in firing_types
-    assert 'action="/console/settings/firing-types/glaze/program"' in firing_types
-    shown = text(staff.get(KILNS))
-    assert "Firing counts: not set" in shown
-    assert "Firing # for Helios restarts at 1 from its next firing. The all-time count carries on." in shown
-    assert 'action="/console/settings/kilns/helios/new-elements"' in shown
+    firing_types = staff.get(FIRING_TYPES).text
+    assert "<td>^6, medium, preheat 0 h, hold 7 min</td>" in row_of(firing_types, "glaze")
+    assert 'action="/console/settings/firing-types/glaze/program"' not in firing_types  # behind Edit
+    opened = staff.get(f"{FIRING_TYPES}?edit=glaze").text
+    assert 'action="/console/settings/firing-types/glaze/program"' in row_of(opened, "glaze")
+    kilns = staff.get(KILNS).text
+    assert '<td class="muted" colspan="2">Not set</td>' in row_of(kilns, "helios")
+    assert "/new-elements" not in kilns
+    confirm = text(staff.get(f"{KILNS}?edit=helios&confirm=elements"))
+    assert "Firing # for Helios restarts at 1 from its next firing. The all-time count carries on." in confirm
+    assert 'action="/console/settings/kilns/helios/new-elements"' in confirm
+
+
+def test_kilns_table_shows_counts_and_their_date(staff: Console) -> None:
+    counts_post(staff, since_elements="41", all_time="1208")
+    page = staff.get(KILNS).text
+    head = page.split("<thead>")[1].split("</thead>")[0]
+    assert '<th scope="col" class="num">Since new elements</th>' in head
+    assert '<th scope="col" class="num">All time</th>' in head
+    helios = row_of(page, "helios")
+    assert '<td class="num">41<span class="cell-note">Set Fri Nov 13, 2026</span></td>' in helios
+    assert '<td class="num">1,208</td>' in helios
+
+
+def test_kilns_without_counts_say_not_set(staff: Console) -> None:
+    page = staff.get(KILNS).text
+    for kiln in ("athena", "helios", "vulcan"):
+        assert '<td class="muted" colspan="2">Not set</td>' in row_of(page, kiln)
+    assert "cell-note" not in page
+
+
+def test_firing_types_table_shows_the_program_or_none(staff: Console) -> None:
+    program_post(staff, cone="item-5", speed="slow", preheat_hours="2", hold_minutes="15")
+    page = staff.get(FIRING_TYPES).text
+    assert '<th scope="col">Default program</th>' in page
+    assert "<td>^5, slow, preheat 2 h, hold 15 min</td>" in row_of(page, "glaze")
+    program_post(staff)  # cleared
+    assert '<td class="muted">None</td>' in row_of(staff.get(FIRING_TYPES).text, "glaze")
+
+
+@pytest.mark.parametrize(
+    ("slug", "item", "form"), [("kilns", "helios", "counts"), ("firing-types", "glaze", "program")]
+)
+def test_edit_opens_one_row(staff: Console, slug: str, item: str, form: str) -> None:
+    closed = staff.get(f"{SETTINGS}/{slug}").text
+    edit = f'<a class="button button-quiet" href="/console/settings/{slug}?edit={item}#item-{item}">Edit'
+    assert edit in closed
+    assert closed.count(">Edit<span") == len(re.findall(r'<tr id="item-', closed))  # one per row
+    assert 'class="edit-row"' not in closed
+    assert f'action="/console/settings/{slug}/{item}/{form}"' not in closed
+
+    opened = staff.get(f"{SETTINGS}/{slug}?edit={item}").text
+    assert opened.count('class="edit-row"') == 1
+    row = row_of(opened, item)
+    assert f'action="/console/settings/{slug}/{item}/{form}"' in row
+    assert '<section class="edit-panel"' in row
+    assert f'action="/console/settings/{slug}/retire"' in row
+    assert f'<a class="cancel" href="/console/settings/{slug}#item-{item}">Cancel</a>' in row
+    assert edit not in opened  # the open row is swapped, not repeated
+    assert opened.count(">Edit<span") == closed.count(">Edit<span") - 1
+    assert f'<tr class="edit-row" id="item-{item}">' in opened
+
+
+def test_cancel_returns_to_read(staff: Console) -> None:
+    opened = staff.get(f"{KILNS}?edit=helios").text
+    cancel = re.findall(r'<a class="cancel" href="([^"]+)">Cancel</a>', row_of(opened, "helios"))[-1]
+    assert cancel == f"{KILNS}#item-helios"
+    back = staff.get(cancel.split("#")[0]).text
+    assert 'class="edit-row"' not in back
+    assert '<tr id="item-helios">' in back
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        "<script>alert(1)</script>",
+        "glaze",  # a firing type, on the kilns section
+        "item-5",  # a cone
+        "no-such-kiln",
+        "",
+    ],
+)
+def test_unknown_edit_is_ignored_and_not_echoed(staff: Console, edit: str) -> None:
+    answer = staff.client.get(KILNS, params={"edit": edit, "confirm": "elements"}, follow_redirects=False)
+    assert answer.status_code == 200
+    assert 'class="edit-row"' not in answer.text
+    assert "<script>alert(1)</script>" not in answer.text
+    assert "&lt;script&gt;" not in answer.text
+    assert "edit=glaze" not in answer.text
+    assert "/new-elements" not in answer.text
+
+
+def test_edit_is_ignored_on_a_list_without_forms_and_for_an_item_of_the_other_view(staff: Console) -> None:
+    assert 'class="edit-row"' not in staff.get(f"{SETTINGS}/cones?edit=item-5").text
+    list_post(staff, "kilns", "retire", item="vulcan")
+    assert 'class="edit-row"' not in staff.get(f"{KILNS}?edit=vulcan").text  # listed only when retired
+    assert 'class="edit-row"' not in staff.get(f"{KILNS}?view=retired&edit=helios").text  # active
+
+
+def test_a_refused_counts_save_reopens_its_row_with_the_error(staff: Console) -> None:
+    answer = counts_post(staff, since_elements="11", all_time="10")
+    assert answer.status_code == 400
+    assert answer.text.count('class="edit-row"') == 1
+    row = row_of(answer.text, "helios")
+    assert '<div class="field field-invalid">' in row
+    assert 'id="counts-helios-since_elements-error"' in row
+    assert 'aria-describedby="counts-helios-since_elements-error"' in row
+    assert 'name="since_elements" value="11"' in row
+
+
+def test_a_refused_program_save_reopens_its_row_with_the_error(staff: Console) -> None:
+    answer = program_post(staff, speed="warp", hold_minutes="15")
+    assert answer.status_code == 400
+    assert answer.text.count('class="edit-row"') == 1
+    row = row_of(answer.text, "glaze")
+    assert 'id="prog-glaze-speed-error"' in row
+    assert 'name="hold_minutes" value="15"' in row
+
+
+def test_a_refused_program_marks_each_field(staff: Console) -> None:
+    answer = program_post(staff, cone="no-such-cone", speed="warp", preheat_hours="99", hold_minutes="7")
+    assert answer.status_code == 400
+    row = row_of(answer.text, "glaze")
+    for name in ("cone", "speed"):
+        assert re.search(
+            rf'<div class="sheet-row field-invalid" role="radiogroup" '
+            rf'aria-labelledby="prog-glaze-{name}-label" aria-describedby="prog-glaze-{name}-error">',
+            row,
+        ), name
+        assert f'<p class="field-error" id="prog-glaze-{name}-error">' in row
+    assert re.search(r'<div class="sheet-row field-invalid">\s*<label for="prog-glaze-preheat_hours">', row)
+    assert re.search(
+        r'id="prog-glaze-preheat_hours"[^>]* aria-describedby="prog-glaze-preheat_hours-error"', row
+    )
+    assert re.search(r'<div class="sheet-row">\s*<label for="prog-glaze-hold_minutes">', row)
+    assert 'aria-describedby="prog-glaze-hold_minutes-error"' not in row
+
+
+def test_program_uses_one_tap_choices_and_joined_units(staff: Console) -> None:
+    """#47: the default program is edited with the firing record's controls."""
+    row = row_of(staff.get(f"{FIRING_TYPES}?edit=glaze").text, "glaze")
+    assert "<select" not in row
+    assert "<option" not in row
+    assert (
+        '<input type="radio" class="visually-hidden" id="prog-glaze-cone" name="cone" value="">'
+        '<label for="prog-glaze-cone">—<span class="visually-hidden"> not set</span></label>'
+    ) in row
+    assert '<input type="radio" class="visually-hidden" id="prog-glaze-speed" name="speed" value="">' in row
+    assert re.search(r'id="prog-glaze-speed-\d+" name="speed" value="medium" checked><label', row)
+    assert re.search(
+        r'id="prog-glaze-cone-\d+" name="cone" value="item-6" checked><label[^>]*>\^6</label>', row
+    )
+    for name, unit in (("preheat_hours", "hours"), ("hold_minutes", "min")):
+        assert re.search(
+            rf'<div class="unit-row unit-row-joined">\s*<input type="number" id="prog-glaze-{name}" '
+            rf'name="{name}"[^>]*>\s*<span class="unit">{unit}</span>',
+            row,
+        ), name
+    assert 'role="radiogroup" aria-labelledby="prog-glaze-cone-label"' in row
+
+
+def test_retire_from_the_edit_row(staff: Console) -> None:
+    row = row_of(staff.get(f"{KILNS}?edit=helios").text, "helios")
+    assert re.search(
+        r'action="/console/settings/kilns/retire" class="inline-form">.*?'
+        r'name="item" value="helios">\s*<button type="submit" class="button-quiet">Retire</button>',
+        row,
+        flags=re.DOTALL,
+    )
+    answer = list_post(staff, "kilns", "retire", item="helios")
+    assert answer.headers["location"] == f"{KILNS}?done=retired"
+    assert staff.world.studio().item(CatalogList.KILNS, HELIOS).retired
+    retired = staff.get(f"{KILNS}?view=retired&edit=helios").text
+    assert "Retire</button>" not in row_of(retired, "helios")  # a retired row's panel has no Retire
+
+
+def alert_of(answer: httpx2.Response) -> str:
+    """The section's problem banner."""
+    return answer.text.split('role="alert">')[1].split("</div>")[0]
+
+
+@pytest.mark.parametrize(
+    ("slug", "item", "name", "fields", "status"),
+    [
+        ("kilns", "athena", "Athena", {}, 400),  # the last active kiln
+        ("kilns", "helios", "Helios", {"version": "0"}, 409),
+        ("firing-types", "glaze", "Glaze", {"version": "0"}, 409),
+    ],
+)
+def test_a_refused_or_conflicted_retire_reopens_its_edit_row(
+    staff: Console, slug: str, item: str, name: str, fields: dict[str, str], status: int
+) -> None:
+    if status == 400:
+        list_post(staff, "kilns", "retire", item="helios")
+        list_post(staff, "kilns", "retire", item="vulcan")
+    answer = list_post(staff, slug, "retire", item=item, **fields)
+    assert answer.status_code == status
+    assert answer.text.count('class="edit-row"') == 1
+    assert f'<tr class="edit-row" id="item-{item}">' in answer.text
+    assert "Retire</button>" in row_of(answer.text, item)  # Retire is offered again
+    assert f'<a href="#item-{item}">Go to {name}</a>' in alert_of(answer)
+
+
+def test_a_refused_change_on_a_list_without_edit_rows_opens_none_and_links_none(staff: Console) -> None:
+    answer = list_post(staff, "cones", "retire", item="item-6", version="0")
+    assert answer.status_code == 409
+    assert 'class="edit-row"' not in answer.text
+    assert "Go to" not in alert_of(answer)
+
+
+def test_no_details_anywhere_in_the_console() -> None:
+    """Every console card reads, then edits in place (`?edit=`): no drop-down is left."""
+    templates = Path(page.__file__).parents[1] / "templates" / "console"
+    found = sorted(path.name for path in templates.rglob("*.html") if "<details" in path.read_text())
+    assert found == []
+    assert len(list(templates.rglob("*.html"))) > 20  # the folder was found
 
 
 def test_set_default_program(staff: Console, caplog: pytest.LogCaptureFixture) -> None:
@@ -600,7 +816,7 @@ def test_clear_default_program(staff: Console) -> None:
     answer = program_post(staff)
     assert answer.status_code == 303
     assert staff.world.studio().item(CatalogList.FIRING_TYPES, ItemId("glaze")).default_program is None
-    assert "Default program: none" in text(staff.get(FIRING_TYPES))
+    assert '<td class="muted">None</td>' in row_of(staff.get(FIRING_TYPES).text, "glaze")
     assert "Cleared the default program for Glaze" in text(staff.get(HISTORY))
 
 
@@ -625,9 +841,12 @@ def test_set_kiln_counts(staff: Console) -> None:
     counts = staff.world.studio().item(CatalogList.KILNS, HELIOS).counts
     assert counts is not None
     assert (counts.since_elements, counts.all_time) == (40, 1200)
-    shown = text(staff.get(answer.headers["location"]))
-    assert "Firing counts saved." in shown
-    assert "Firing counts: 40 since new elements, 1,200 all time, as of Fri Nov 13, 2026" in shown
+    page = staff.get(answer.headers["location"])
+    assert "Firing counts saved." in text(page)
+    helios = row_of(page.text, "helios")
+    assert '<td class="num">40<span class="cell-note">Set Fri Nov 13, 2026</span></td>' in helios
+    assert '<td class="num">1,200</td>' in helios
+    assert 'class="edit-row"' not in page.text  # back in read mode
     assert "Helios counts: 40 since elements, 1,200 all time" in text(staff.get(HISTORY))
 
 
@@ -642,13 +861,30 @@ def test_kiln_counts_invalid(staff: Console, since: str, total: str, field: str)
     assert f'id="counts-helios-{field}-error"' in answer.text
 
 
-def test_new_elements_confirm_then_reset(staff: Console) -> None:
+def test_new_elements_asks_first(staff: Console) -> None:
     counts_post(staff, since_elements="40", all_time="1200")
-    confirm = text(staff.get(KILNS))
-    assert "New elements…" in confirm
-    assert "Yes, new elements" in confirm
+    opened = row_of(staff.get(f"{KILNS}?edit=helios").text, "helios")
+    assert (
+        f'<a class="button button-quiet" href="{KILNS}?edit=helios&amp;confirm=elements#item-helios">'
+        "New elements fitted…</a>"
+    ) in opened
+    assert "/new-elements" not in opened  # a link to the confirm, not a POST
 
-    answer = counts_post(staff, ELEMENTS)
+    confirm = row_of(staff.get(f"{KILNS}?edit=helios&confirm=elements").text, "helios")
+    assert "Firing # for Helios restarts at 1 from its next firing. The all-time count carries on." in confirm
+    assert '<input type="hidden" name="confirm" value="1">' in confirm
+    assert "Yes, new elements</button>" in confirm
+    assert f'<a class="cancel" href="{KILNS}?edit=helios#item-helios">Cancel</a>' in confirm
+    assert "New elements fitted…" not in confirm
+
+    before = staff.world.studio()
+    for sent in ({}, {"confirm": "yes"}, {"confirm": ""}):  # a stale or crafted post: the confirm
+        unconfirmed = counts_post(staff, ELEMENTS, **sent)
+        assert unconfirmed.status_code == 303
+        assert unconfirmed.headers["location"] == f"{KILNS}?edit=helios&confirm=elements#item-helios"
+        assert staff.world.studio() == before
+
+    answer = counts_post(staff, ELEMENTS, confirm="1")
 
     assert answer.status_code == 303
     assert answer.headers["location"] == "/console/settings/kilns?done=elements"
@@ -659,6 +895,9 @@ def test_new_elements_confirm_then_reset(staff: Console) -> None:
         staff.get(answer.headers["location"])
     )
     assert "New elements in Helios" in text(staff.get(HISTORY))
+    start = staff.post("/console/loads", {"kiln": "helios", "firing_type": "bisque", "date": "2026-11-13"})
+    assert start.status_code == 303
+    assert 'name="firing_number" value="1"' in staff.get(start.headers["location"]).text  # the next is 1
 
 
 @pytest.mark.parametrize("path", [PROGRAM, COUNTS, ELEMENTS])
@@ -673,7 +912,9 @@ def test_each_needs_csrf(staff: Console, path: str) -> None:
 @pytest.mark.parametrize("path", [PROGRAM, COUNTS, ELEMENTS])
 def test_each_conflict(staff: Console, path: str) -> None:
     before = staff.world.studio()
-    answer = counts_post(staff, path, version="0", since_elements="1", all_time="2", cone="item-5")
+    answer = counts_post(
+        staff, path, version="0", since_elements="1", all_time="2", cone="item-5", confirm="1"
+    )
     assert answer.status_code == 409
     assert "The settings changed while you were working. Here they are now; try again." in text(answer)
     assert staff.world.studio() == before
@@ -685,7 +926,7 @@ def test_each_outcome_unknown_says_to_check(staff: Console, path: str) -> None:
 
     staff.world.studio()
     staff.world.records.fail_next_commit_with = CommitOutcomeUnknown("RequestTimeout")
-    answer = counts_post(staff, path, since_elements="1", all_time="2", cone="item-5")
+    answer = counts_post(staff, path, since_elements="1", all_time="2", cone="item-5", confirm="1")
     assert answer.status_code == 503
     assert "may or may not have been saved" in answer.text
 
@@ -703,6 +944,7 @@ def test_each_outcome_unknown_says_to_check(staff: Console, path: str) -> None:
 def test_unknown_item_404(staff: Console, path: str) -> None:
     before = staff.world.studio()
     assert counts_post(staff, path, since_elements="1", all_time="2").status_code == 404
+    assert counts_post(staff, path, since_elements="1", all_time="2", confirm="1").status_code == 404
     assert staff.world.studio() == before
 
 
@@ -721,11 +963,11 @@ def test_the_counts_form_starts_blank_so_saving_it_unchanged_cannot_redate_the_c
     and the summary shows the counts with their day."""
     counts_post(staff, since_elements="40", all_time="1200")
 
-    answer = staff.get(KILNS)
+    answer = staff.get(f"{KILNS}?edit=helios")
 
     assert 'id="counts-helios-since_elements" name="since_elements" value=""' in answer.text
     assert 'id="counts-helios-all_time" name="all_time" value=""' in answer.text
-    assert "as of Fri Nov 13, 2026" in text(answer)
+    assert "Set Fri Nov 13, 2026" in text(staff.get(KILNS))
     before = staff.world.studio()
     blank = counts_post(staff, since_elements="", all_time="")  # "Save counts" untouched
     assert blank.status_code == 400
@@ -740,6 +982,23 @@ def test_a_refused_counts_save_has_the_top_banner(staff: Console) -> None:
     assert 'name="since_elements" value="11"' in answer.text  # the typed values kept, the form open
 
 
+@pytest.mark.parametrize(
+    ("post", "fields", "item", "name"),
+    [
+        (counts_post, {"since_elements": "11", "all_time": "10"}, "helios", "Helios"),
+        (program_post, {"speed": "warp"}, "glaze", "Glaze"),
+        (program_post, {"speed": "fast", "version": "0"}, "glaze", "Glaze"),  # a conflict
+    ],
+)
+def test_a_refused_program_or_counts_banner_links_to_the_reopened_row(
+    staff: Console, post: Callable[..., httpx2.Response], fields: dict[str, str], item: str, name: str
+) -> None:
+    answer = post(staff, **fields)
+    assert answer.status_code in (400, 409)
+    assert f'<a href="#item-{item}">Go to {name}</a>' in alert_of(answer)
+    assert f'<tr class="edit-row" id="item-{item}">' in answer.text  # the link's target
+
+
 def test_a_conflict_keeps_the_typed_program_open(staff: Console) -> None:
     answer = program_post(
         staff, version="0", cone="item-5", speed="slow", preheat_hours="2", hold_minutes="15"
@@ -748,8 +1007,8 @@ def test_a_conflict_keeps_the_typed_program_open(staff: Console) -> None:
     assert "The settings changed while you were working." in text(answer)
     assert 'name="preheat_hours" value="2"' in answer.text
     assert 'name="hold_minutes" value="15"' in answer.text
-    assert '<option value="slow" selected>' in answer.text
-    assert '<option value="item-5" selected>' in answer.text
+    assert re.search(r'name="speed" value="slow" checked>', answer.text)
+    assert re.search(r'name="cone" value="item-5" checked>', answer.text)
     assert f'name="version" value="{version(staff)}"' in answer.text  # resubmittable as is
 
 
@@ -774,17 +1033,19 @@ def test_markup_in_a_program_number_is_refused_and_escaped(staff: Console, field
     assert "&lt;script&gt;" in answer.text  # kept in the field, escaped
 
 
-def cone_options(page: str, firing_type: str) -> str:
-    """The cone select of one firing type's "Default program" form."""
-    return page.split(f'id="prog-{firing_type}-cone"')[1].split("</select>")[0]
+def cone_options(console: Console, firing_type: str) -> str:
+    """The cone choices of one firing type's "Default program" form, opened."""
+    page = console.get(f"{FIRING_TYPES}?edit={firing_type}").text
+    return page.split(f'aria-labelledby="prog-{firing_type}-cone-label"')[1].split("</div>")[0]
 
 
 def test_the_program_form_offers_the_retired_cone_its_program_names(staff: Console) -> None:
     assert list_post(staff, "cones", "retire", item="item-6").status_code == 303
-    page = staff.get(FIRING_TYPES).text
-    glaze = cone_options(page, "glaze")
-    bisque = cone_options(page, "bisque")
-    assert '<option value="item-6" selected>^6 (retired)</option>' in glaze
+    glaze = cone_options(staff, "glaze")
+    bisque = cone_options(staff, "bisque")
+    assert re.search(
+        r'name="cone" value="item-6" checked><label for="prog-glaze-cone-\d+">\^6 \(retired\)</label>', glaze
+    )
     assert 'value="item-6"' not in bisque
     answer = program_post(staff, cone="item-6", speed="medium", preheat_hours="0", hold_minutes="7")
     assert answer.status_code == 303
@@ -897,7 +1158,11 @@ def test_active_and_retired_views(staff: Console, slug: str) -> None:
     assert all(f"<td>{html.escape(item.name)}</td>" in active.text for item in kept)
     assert f"<td>{html.escape(gone.name)}</td>" in retired.text
     assert all(f"<td>{html.escape(item.name)}</td>" not in retired.text for item in kept)
-    assert "Retire</button>" in active.text
+    if slug in ("kilns", "firing-types"):  # Retire is in each row's edit panel
+        assert ">Edit<span" in active.text
+        assert ">Edit<span" not in retired.text
+    else:
+        assert "Retire</button>" in active.text
     assert "Retire</button>" not in retired.text
     assert "Bring back</button>" in retired.text
     assert "Bring back</button>" not in active.text
@@ -915,7 +1180,7 @@ def test_unknown_view_is_active(staff: Console, view: str) -> None:
     answer = staff.client.get(KILNS, params={"view": view}, follow_redirects=False)
     assert answer.status_code == 200
     assert current_view(answer) == "active"
-    assert "Retire</button>" in answer.text
+    assert ">Edit<span" in answer.text
     assert "<b>" not in answer.text
 
 
@@ -994,7 +1259,7 @@ def test_history_section_pages_as_before(staff: Console) -> None:
         ("glaze-types/retire", {"item": "commercial-glaze"}, f"{SETTINGS}/glaze-types?done=retired"),
         ("firing-types/program", {}, f"{FIRING_TYPES}?done=program"),
         ("kilns/helios/counts", {"since_elements": "1", "all_time": "2"}, f"{KILNS}?done=counts"),
-        ("kilns/helios/new-elements", {}, f"{KILNS}?done=elements"),
+        ("kilns/helios/new-elements", {"confirm": "1"}, f"{KILNS}?done=elements"),
     ],
 )
 def test_every_post_redirects_to_its_section(
@@ -1057,7 +1322,7 @@ def test_a_refused_change_shows_its_section_and_view(
         ("test-email", {"sending_address": "x"}, "emails"),
         ("firing-types/glaze/program", {"speed": "warp"}, "firing-types"),
         ("kilns/helios/counts", {"since_elements": "x", "all_time": "1"}, "kilns"),
-        ("kilns/helios/new-elements", {"version": "0"}, "kilns"),
+        ("kilns/helios/new-elements", {"version": "0", "confirm": "1"}, "kilns"),
     ],
 )
 def test_a_refused_setting_shows_its_section(
@@ -1076,8 +1341,9 @@ def test_a_refused_program_for_a_retired_firing_type_shows_the_retired_view(staf
     answer = program_post(staff, speed="warp")
     assert answer.status_code == 400
     assert current_view(answer) == "retired"
-    assert 'id="prog-glaze-speed-error"' in answer.text
-    assert "<details open>" in answer.text
+    assert 'id="prog-glaze-speed-error"' in row_of(answer.text, "glaze")
+    assert answer.text.count('class="edit-row"') == 1
+    assert "Retire</button>" not in answer.text
 
 
 @pytest.mark.parametrize(
@@ -1085,7 +1351,7 @@ def test_a_refused_program_for_a_retired_firing_type_shows_the_retired_view(staf
     [
         ("firing-types", "glaze", PROGRAM, {"cone": "item-5", "speed": "slow"}, "program"),
         ("kilns", "helios", COUNTS, {"since_elements": "40", "all_time": "1200"}, "counts"),
-        ("kilns", "helios", ELEMENTS, {}, "elements"),
+        ("kilns", "helios", ELEMENTS, {"confirm": "1"}, "elements"),
     ],
 )
 def test_a_retired_item_s_saved_setting_comes_back_to_the_retired_view(
@@ -1100,15 +1366,30 @@ def test_a_retired_item_s_saved_setting_comes_back_to_the_retired_view(
     assert answer.headers["location"] == f"{SETTINGS}/{slug}?view=retired&done={done}"
     page = staff.get(answer.headers["location"])
     assert current_view(page) == "retired"
-    assert f'action="{SETTINGS}/{slug}/{item}/' in page.text  # the item is listed, its forms with it
+    assert f'<tr id="item-{item}">' in page.text  # the item is listed, in read mode
 
 
 def test_a_conflict_on_a_retired_kiln_s_new_elements_shows_the_retired_view(staff: Console) -> None:
     list_post(staff, "kilns", "retire", item="helios")
-    answer = counts_post(staff, ELEMENTS, version="0")
+    answer = counts_post(staff, ELEMENTS, version="0", confirm="1")
     assert answer.status_code == 409
     assert current_view(answer) == "retired"
-    assert f'action="{ELEMENTS}"' in answer.text
+    row = row_of(answer.text, "helios")
+    assert f'action="{ELEMENTS}"' in row  # the confirm again, under the new version
+    assert f'name="version" value="{version(staff)}"' in row
+
+
+def test_an_unconfirmed_new_elements_for_a_retired_kiln_asks_in_the_retired_view(staff: Console) -> None:
+    list_post(staff, "kilns", "retire", item="helios")
+    before = staff.world.studio()
+    answer = counts_post(staff, ELEMENTS)
+    assert answer.headers["location"] == f"{KILNS}?view=retired&edit=helios&confirm=elements#item-helios"
+    assert staff.world.studio() == before
+    page = staff.get(answer.headers["location"].split("#")[0])
+    assert current_view(page) == "retired"
+    row = row_of(page.text, "helios")
+    assert f'action="{ELEMENTS}"' in row
+    assert f'<a class="cancel" href="{KILNS}?view=retired#item-helios">Cancel</a>' in row
 
 
 def test_a_section_page_reads_the_studio_once(staff: Console) -> None:
