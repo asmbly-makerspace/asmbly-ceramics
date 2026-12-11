@@ -22,6 +22,7 @@
   --asmbly-purple-20: #caccd4;
   --asmbly-purple-40: #a2a4ba;
   --asmbly-purple-5: #e8eae8;
+  --asmbly-purple-80: #515585;
   --midnight-black-70: #595e5a;
 
   /* What each colour is for. */
@@ -33,6 +34,9 @@
   --on-accent: var(--asmbly-white);
   --accent-strong: var(--ceramics-shade);
   --accent-hover: var(--ceramics-shade-60);
+  --action: var(--asmbly-purple); /* what you can do, in the console; --accent marks state there */
+  --action-hover: var(--asmbly-purple-80);
+  --on-action: var(--asmbly-white);
   --line: var(--asmbly-purple); /* input edges: 3:1 or more (WCAG 1.4.11) */
   --field-bg: var(--asmbly-white);
   --focus: var(--ceramics-shade-60);
@@ -273,6 +277,31 @@ a { color: var(--accent-strong); }
    first) is unchanged; tests/web/test_style.py checks it. Tap targets stay 44px for the
    kiln's tablet. */
 .console { background: var(--canvas); }
+
+/* Colour roles: in the console, what you can do is Asmbly purple (buttons, quiet
+   buttons, links) and where things stand is ceramics pink (the current step and tab, a
+   chosen chip or segment, IDs, tags). Red is for delete only. `.console :is(button,
+   .button)` is (0,2,0), so the quiet and danger rules after it tie with it and win by
+   order; the disabled and link rules use :where() to stay at (0,2,0) and (0,1,0), so
+   every rule that already gives a button or a link its own colour keeps winning. */
+.console :is(button, .button) { color: var(--on-action); background: var(--action); }
+.console :where(button):disabled { background: var(--action-hover); }
+.console :where(a) { color: var(--action); }
+.console .button { color: var(--on-action); }
+.console .button-quiet { color: var(--action); background: var(--surface); border-color: var(--control-edge); font-weight: var(--weight-strong); }
+.console .button-quiet:disabled { color: var(--muted); background: var(--surface); border-color: var(--control-edge); }
+.console .button-danger { color: var(--on-accent); background: var(--danger); }
+.console .button-danger-quiet { color: var(--danger); background: var(--surface); border-color: var(--danger); }
+/* On the pink band, "Sign out" is white text and edge, and turns white with action text on hover. */
+.console .console-band .button-quiet { color: var(--on-accent); background: var(--accent-strong); border-color: var(--on-accent); }
+@media (hover: hover) {
+  .console :is(button, .button):hover:not(:disabled) { background: var(--action-hover); }
+  .console :is(button.button-quiet, .button.button-quiet):hover:not(:disabled) { color: var(--on-action); background: var(--action); }
+  .console .button-danger:hover:not(:disabled) { background: var(--danger); }
+  .console .button-danger-quiet:hover:not(:disabled) { color: var(--on-accent); background: var(--danger); }
+  .console .console-band :is(button.button-quiet, .button.button-quiet):hover:not(:disabled) { color: var(--action); background: var(--on-accent); }
+}
+
 .page-console { max-width: var(--console-wide); padding-top: var(--space-6); padding-bottom: var(--space-6); }
 
 /* One band: the Asmbly mark, the ceramics icon and the name on the left, who is signed
@@ -289,7 +318,6 @@ a { color: var(--accent-strong); }
 .console-band :focus-visible { outline-color: var(--on-accent); }
 .signed-in { margin: var(--none); overflow-wrap: anywhere; }
 .inline-form { display: inline-flex; margin: var(--none); }
-.console .button-quiet { border-color: var(--control-edge); font-weight: var(--weight-strong); }
 
 /* Tabs: a light bar under the band; the current tab is dark with a ceramics underline. */
 .tabs { background: var(--surface); border-bottom: var(--border-width) solid var(--line-soft); overflow-x: auto; }
@@ -442,8 +470,8 @@ a { color: var(--accent-strong); }
 .list tr:has(.row-link) .row-go::after { content: "\203A"; font-size: var(--font-size-h2); line-height: var(--line-height-heading); }
 @media (hover: hover) {
   .list tbody tr:has(.row-link):hover { background: var(--row-hover); cursor: pointer; }
-  .list tbody tr:has(.row-link):hover .row-link { color: var(--accent-strong); }
-  .list tbody tr:has(.row-link):hover .row-go { color: var(--accent-strong); }
+  .list tbody tr:has(.row-link):hover .row-link { color: var(--action); }
+  .list tbody tr:has(.row-link):hover .row-go { color: var(--action); }
 }
 .thumb { display: block; width: var(--console-thumb); height: var(--console-thumb); object-fit: cover; border-radius: var(--radius); }
 .mono { font-family: var(--font-mono); }

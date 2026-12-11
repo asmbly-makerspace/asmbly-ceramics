@@ -121,13 +121,20 @@ def test_summaries_and_action_links_are_at_least_44px() -> None:
         ("text", "canvas", 7.0),  # the console's canvas
         ("muted", "canvas", 4.5),  # the console's secondary text
         ("muted", "surface", 4.5),
-        ("accent-strong", "canvas", 4.5),  # links on the canvas
+        ("accent-strong", "canvas", 4.5),  # IDs and the current step on the canvas
         ("tag-text", "tag-bg", 4.5),
         ("line", "canvas", 3.0),
         ("control-edge", "surface", 3.0),  # quiet buttons, chips, the weeks
         ("control-edge", "canvas", 3.0),
-        ("accent-strong", "row-hover", 4.5),  # links on a hovered row
+        ("accent-strong", "row-hover", 4.5),  # an ID on a hovered row
         ("muted", "row-hover", 4.5),
+        ("on-action", "action", 4.5),  # the console's buttons
+        ("on-action", "action-hover", 4.5),
+        ("action", "surface", 4.5),  # quiet buttons, links on cards
+        ("action", "canvas", 4.5),  # links on the canvas
+        ("action", "row-hover", 4.5),  # a hovered row's link and chevron
+        ("action", "error-bg", 4.5),  # a link in an error message
+        ("action", "notice-bg", 4.5),  # a link in a notice
     ],
 )
 def test_text_colour_pairs_meet_wcag_aa(foreground: str, background: str, minimum: float) -> None:
@@ -160,15 +167,31 @@ def _public_classes() -> set[str]:
     return names
 
 
+def _top_level(selectors: str) -> list[str]:
+    """A selector list split on its own commas, not those inside `:is()` or `:where()`."""
+    parts: list[str] = []
+    depth = start = 0
+    for i, char in enumerate(selectors):
+        depth += {"(": 1, ")": -1}.get(char, 0)
+        if char == "," and depth == 0:
+            parts.append(selectors[start:i])
+            start = i + 1
+    return [*parts, selectors[start:]]
+
+
 def test_console_rules_do_not_reach_the_public_form() -> None:
     """A rule in the console's section starts at .console, .page-console, or a class
     only the console uses, so the public form looks as it did."""
+    assert _top_level(".photos, .console :is(button, .button)") == [
+        ".photos",
+        " .console :is(button, .button)",
+    ]
     public = _public_classes()
     assert {"photos", "photo-item", "field", "notice"} <= public
     section = REST[REST.index(".console {") :]
     problems = []
     for selectors, _ in re.findall(r"([^{}]+)\{([^{}]*)\}", section):
-        for selector in selectors.split(","):
+        for selector in _top_level(selectors):
             first = re.search(r"\.([a-z][a-z0-9-]*)", selector)
             if first is not None and first.group(1) in public:
                 problems.append(selector.strip())
@@ -212,12 +235,121 @@ def test_a_disabled_quiet_button_is_readable() -> None:
     """`button:disabled` paints the accent-hover background; the quiet button must set its
     own, or its accent text sits on it at about 1.3:1."""
     rules = dict(re.findall(r"([^{}]+)\{([^{}]*)\}", REST))
-    body = next(body for sel, body in rules.items() if sel.strip() == ".button-quiet:disabled")
-    assert "background: var(--surface)" in body
-    assert "color: var(--muted)" in body
+    for selector in (".button-quiet:disabled", ".console .button-quiet:disabled"):
+        body = next(body for sel, body in rules.items() if sel.strip() == selector)
+        assert "background: var(--surface)" in body, selector
+        assert "color: var(--muted)" in body, selector
+    # The console's disabled rule stays at (0,2,0), so the quiet rule after it wins.
+    assert REST.index(".console :where(button):disabled") < REST.index(".console .button-quiet {")
 
 
 def test_the_hidden_take_a_photo_button_stays_hidden() -> None:
     """`button, .button` sets `display: inline-flex`; the button stays hidden until the
     script shows it only because the global `[hidden]` rule comes after it."""
     assert REST.index("button, .button {") < REST.index("\n[hidden] { display: none; }")
+
+
+def _console_rules() -> list[tuple[str, str]]:
+    """The console section's rules, as (selector, body), media blocks flattened."""
+    section = REST[REST.index(".console {") :]
+    return [(sel.strip(), body) for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", section)]
+
+
+def _body(rules: list[tuple[str, str]], selector: str) -> str:
+    return next(body for sel, body in rules if sel.split("\n")[-1].strip() == selector)
+
+
+def test_console_actions_are_purple_and_state_is_pink() -> None:
+    """In the console, what you can do is Asmbly purple and where things stand is
+    ceramics pink. Later phases add their selectors here."""
+    rules = _console_rules()
+    for selector in (".console :is(button, .button)", ".console :where(a)", ".console .button-quiet"):
+        assert "var(--action)" in _body(rules, selector), selector
+    for selector in (
+        '.steps li[aria-current="step"]',
+        '.tabs a[aria-current="page"]',
+        '.chip[aria-current="true"]',
+        ".segmented input:checked + label",
+    ):
+        assert "var(--accent-strong)" in _body(rules, selector), selector
+    for selector in (
+        ".list tbody tr:has(.row-link):hover .row-link",
+        ".list tbody tr:has(.row-link):hover .row-go",
+    ):
+        assert "color: var(--action)" in _body(rules, selector), selector
+    assert colour("action") == COLOURS["asmbly-purple"]
+    assert colour("action-hover") == COLOURS["asmbly-purple-80"]
+    assert [sel for sel, body in rules if "aria-current" in sel and "var(--action" in body] == []
+
+
+def test_console_danger_is_restated_after_the_action_rule() -> None:
+    """`.console :is(button, .button)` is (0,2,0): the quiet and danger rules tie with it,
+    so they must come after it or a delete button turns purple."""
+    action = REST.index(".console :is(button, .button) {")
+    for selector in (
+        ".console .button-quiet {",
+        ".console .button-danger {",
+        ".console .button-danger-quiet {",
+    ):
+        assert REST.index(selector) > action, selector
+    hover = REST.index(".console :is(button.button-quiet, .button.button-quiet):hover:not(:disabled)")
+    for selector in (
+        ".console .button-danger:hover:not(:disabled)",
+        ".console .button-danger-quiet:hover:not(:disabled)",
+    ):
+        assert REST.index(selector) > REST.index(".console :is(button, .button):hover:not(:disabled)"), (
+            selector
+        )
+    band = REST.index(
+        ".console .console-band :is(button.button-quiet, .button.button-quiet):hover:not(:disabled)"
+    )
+    assert band > hover
+    rules = _console_rules()
+    assert "var(--danger)" in _body(rules, ".console .button-danger")
+    assert "var(--danger)" in _body(rules, ".console .button-danger-quiet")
+    sign_out = _body(rules, ".console .console-band .button-quiet")
+    assert "color: var(--on-accent)" in sign_out
+    assert "background: var(--accent-strong)" in sign_out
+
+
+def test_the_public_form_keeps_its_buttons() -> None:
+    """The root-level button and link rules keep the ceramics shade: the drop-off form,
+    the received page and the error page look as they did."""
+    rules = dict(re.findall(r"([^{}]+)\{([^{}]*)\}", REST[: REST.index(".console {")]))
+    for selector in ("button, .button", "a", ".button-quiet"):
+        body = next(body for sel, body in rules.items() if sel.strip() == selector)
+        assert "var(--accent-strong)" in body, selector
+        assert "var(--action" not in body, selector
+    assert "var(--action" not in REST[: REST.index(".console {")]
+
+
+def test_only_console_rules_use_the_action_colours() -> None:
+    """Every rule that paints with `--action` starts at `.console` or at a class only the
+    console uses. A bare `a { ... }` or `button:hover { ... }` anywhere in the file would
+    repaint the public form purple."""
+    public = _public_classes()
+    problems = []
+    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", REST):
+        if "var(--action" not in body:
+            continue
+        for selector in _top_level(selectors):
+            first = re.match(r"\.([a-z][a-z0-9-]*)", selector.strip())
+            if first is None or (first.group(1) != "console" and first.group(1) in public):
+                problems.append(selector.strip())
+    assert problems == []
+    assert "list" not in public  # the row-hover rules start at .list
+
+
+def test_classes_on_console_links_beat_the_link_rule_by_order() -> None:
+    """`.console :where(a)` is (0,1,0), the same as `.chip` or any one-class rule on a
+    link, so each of those must come after it or the link turns purple."""
+    link = REST.index(".console :where(a) {")
+    later = [
+        (match.start(), selector.strip())
+        for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", REST[REST.index(".console {") :])
+        for selector in _top_level(match.group(1))
+        if re.fullmatch(r"\.[a-z][a-z0-9-]*", selector.strip()) and "color:" in match.group(2)
+    ]
+    assert ".chip" in [selector for _, selector in later]
+    start = REST.index(".console {")
+    assert [selector for position, selector in later if start + position < link] == []

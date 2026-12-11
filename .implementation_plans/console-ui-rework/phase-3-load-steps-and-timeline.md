@@ -276,9 +276,12 @@ test's intent.
 - [ ] `uv run ruff check . && uv run ruff format --check .`
 - [ ] `uv run mypy`
 - [ ] `uv run pytest --cov`
-- [ ] Locally on the fakes (the `run` skill), phone and desktop screenshots of a load
-      loading, firing and fired, and of each `?edit=` view. Keyboard: Tab reaches the
-      next step's button, and Edit then Cancel returns focus to the page.
+- [ ] Phone and desktop screenshots of a load loading, firing and fired, and of each
+      `?edit=` view; keyboard: Tab reaches the next step's button, and Edit then Cancel
+      returns focus to the page. Not runnable locally as things stand
+      (`.claude/skills/` has no `run` skill, and `web/local.py` serves only the drop-off
+      form), so this is done on stage before the merge reaches prod, as a merge
+      condition, unless this phase adds a local way to serve the console.
 - [ ] After the merge, on stage, with a test load:
   - start it from step 2;
   - correct the firing time from the Timeline;

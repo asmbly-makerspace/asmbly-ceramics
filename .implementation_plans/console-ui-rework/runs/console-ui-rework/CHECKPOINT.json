@@ -35,7 +35,7 @@
    "depends_on": [],
    "status": "done",
    "base_sha": "2322bc0e46e2beed8cbb8c8d95d61f47588bbef0",
-   "squashed_sha": null,
+   "squashed_sha": "2519f483c3de52394216e30d9df60ba3b52f56fd",
    "review_rounds": 1,
    "cold_review": "fixed",
    "split_from": null,
@@ -58,17 +58,21 @@
     "web"
    ],
    "depends_on": [],
-   "status": "pending",
-   "base_sha": null,
+   "status": "done",
+   "base_sha": "2519f483c3de52394216e30d9df60ba3b52f56fd",
    "squashed_sha": null,
-   "review_rounds": 0,
-   "cold_review": null,
+   "review_rounds": 1,
+   "cold_review": "fixed",
    "split_from": null,
    "parked_branch": null,
    "closes": [],
-   "refs": [],
-   "admin_actions": [],
-   "notes": ""
+   "refs": [
+    69
+   ],
+   "admin_actions": [
+    "Maintainer, merge condition: on stage, before prod, check console buttons are purple, Sign out readable, tab underline pink, public form unchanged (no local console run)"
+   ],
+   "notes": "Pre-existing: README links a claude.ai artifact (design canvas); check it is meant to be public. Linked IDs turn purple as links; row chevron purple on hover only: confirm intent."
   },
   {
    "id": "phase-3-load-steps-and-timeline",
@@ -251,6 +255,38 @@
    "ts": "2026-12-11T20:21:23Z",
    "type": "phase_done",
    "phase": "phase-1-adding-to-a-firing-load"
+  },
+  {
+   "ts": "2026-12-11T20:21:30Z",
+   "type": "squash",
+   "unit": "phase-1-adding-to-a-firing-load",
+   "sha": "2519f48"
+  },
+  {
+   "ts": "2026-12-11T20:21:30Z",
+   "type": "phase_start",
+   "phase": "phase-2-colour-roles"
+  },
+  {
+   "ts": "2026-12-11T20:37:49Z",
+   "type": "cold_review",
+   "phase": "phase-2-colour-roles",
+   "review_lead": "APPROVED",
+   "privacy": "APPROVED",
+   "block": 0,
+   "warn": 2
+  },
+  {
+   "ts": "2026-12-11T20:37:49Z",
+   "type": "decision",
+   "topic": "stage check",
+   "choice": "rendered check on stage is a merge condition",
+   "reason": "local.py serves only the form; no run skill"
+  },
+  {
+   "ts": "2026-12-11T20:37:49Z",
+   "type": "phase_done",
+   "phase": "phase-2-colour-roles"
   }
  ]
 }

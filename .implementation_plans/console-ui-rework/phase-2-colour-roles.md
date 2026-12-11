@@ -1,6 +1,6 @@
 # Phase 2: Colour roles: purple acts, pink shows state
 
-> **Status:** [ ] Pending
+> **Status:** [x] Complete — 2026-12-11 on branch feat/console-ui-rework
 
 ## Required reading
 
@@ -63,10 +63,11 @@ still passes.
 
 ```css
 .console :is(button, .button) { color: var(--on-action); background: var(--action); }
-.console button:disabled { background: var(--action-hover); }
-.console a { color: var(--action); }
+.console :where(button):disabled { background: var(--action-hover); }
+.console :where(a) { color: var(--action); }
 .console .button { color: var(--on-action); }
 .console .button-quiet { color: var(--action); background: var(--surface); border-color: var(--control-edge); }
+.console .button-quiet:disabled { color: var(--muted); background: var(--surface); border-color: var(--control-edge); }
 .console .button-danger { color: var(--on-accent); background: var(--danger); }
 .console .button-danger-quiet { color: var(--danger); background: var(--surface); border-color: var(--danger); }
 @media (hover: hover) {
@@ -74,17 +75,34 @@ still passes.
   .console :is(button.button-quiet, .button.button-quiet):hover:not(:disabled) { color: var(--on-action); background: var(--action); }
   .console .button-danger:hover:not(:disabled) { background: var(--danger); }
   .console .button-danger-quiet:hover:not(:disabled) { color: var(--on-accent); background: var(--danger); }
-  .console .list tbody tr:has(.row-link):hover :is(.row-link, .row-go) { color: var(--action); }
 }
 ```
 
-- **Specificity is the trap here.** `.console :is(button, .button)` is (0,1,1) and
-  beats the bare `.button-danger` (0,1,0). That is why each danger rule is restated
+- **Specificity is the trap here.** `.console :is(button, .button)` is (0,2,0) (`:is()`
+  takes its most specific argument, `.button`). It beats the bare `.button-quiet`,
+  `.button-danger` and `.button-danger-quiet` (0,1,0), and ties with their `.console`
+  versions, so those must come **after** it in the file. That is why each is restated
   under `.console`, after the action rule. The existing `.console .button-quiet` rule
   merges into the one above.
+- **Disabled.** `.console :where(button):disabled` is (0,2,0) too, so the quiet and
+  danger rules after it keep their own backgrounds when disabled. (A plain
+  `.console button:disabled` would be (0,2,1) and paint a disabled quiet button purple
+  under purple text.) `.console .button-quiet:disabled` restates the public form's
+  readable disabled quiet button for the console.
+- **Links.** `.console :where(a)` is (0,1,0): it beats the root `a` (0,0,1), but every
+  link rule that already says otherwise keeps winning: `.error-summary a` (text), `.chip`
+  (text, later in the file), `.tabs a`, `.attention a`, `.page-head nav.actions a` and
+  `.list .row-link`. A plain `.console a` (0,1,1) would turn the unchosen chips and the
+  error summary's links purple.
+- **Rows that open something.** The existing hover rules
+  `.list tbody tr:has(.row-link):hover .row-link` and `... .row-go` change from
+  `var(--accent-strong)` to `var(--action)` in place (`.list` is the console's only), not
+  restated.
 - **The band** (pink, white text) keeps its "Sign out" readable. Add
-  `.console-band .button-quiet` for that: white text and edge on the band, turning
-  white with action text on hover. Band links stay `--on-accent`.
+  `.console .console-band .button-quiet` (0,3,0): white text and edge on the band's
+  colour, and, in the hover block after the quiet hover rule,
+  `.console .console-band :is(button.button-quiet, .button.button-quiet):hover:not(:disabled)`
+  (0,6,0), turning white with action text. The band has no links today.
 - **Links inside a row** (`.row-link`) keep `--text`. Only their hover colour moves to
   the action colour.
 - **These stay pink, as state:** `.steps li[aria-current="step"]`, `.tabs
@@ -109,21 +127,26 @@ In `tests/web/test_style.py`:
   - `("action", "canvas", 4.5)`: links on the canvas.
   - `("action", "row-hover", 4.5)`
 - `test_console_actions_are_purple_and_state_is_pink`: in the console's section,
-  - the bodies of `.console :is(button, .button)`, `.console a` and
+  - the bodies of `.console :is(button, .button)`, `.console :where(a)` and
     `.console .button-quiet` use `var(--action)`;
   - `.steps li[aria-current="step"]`, `.tabs a[aria-current="page"]` and
     `.segmented input:checked + label` use `var(--accent-strong)`;
   - no rule pairs `var(--action)` with `aria-current`.
-- `test_console_danger_is_restated_after_the_action_rule`: `.console .button-danger`
-  and `.console .button-danger-quiet` exist and come later in the file than
-  `.console :is(button, .button)`.
+- `test_console_danger_is_restated_after_the_action_rule`: `.console .button-quiet`,
+  `.console .button-danger` and `.console .button-danger-quiet` exist and come later in
+  the file than `.console :is(button, .button)`, and the band's quiet hover comes after
+  the console's quiet hover.
+- `test_a_disabled_quiet_button_is_readable` also checks `.console .button-quiet:disabled`
+  (muted text on the surface).
 - `test_the_public_form_keeps_its_buttons`: the bodies of the root-level
   `button, .button` and `a` rules still use `var(--accent-strong)`.
 
 ## Acceptance criteria
 
-1. On a console page, the "Add", "Start firing", "Save" and quiet buttons and every
-   link are Asmbly purple, and hover to `asmbly-purple-80`.
+1. On a console page, the "Add", "Start firing" and "Save" buttons and every link are
+   Asmbly purple; solid buttons hover to `asmbly-purple-80`, quiet buttons hover to
+   solid Asmbly purple with white text, and links have no hover colour of their own
+   (a hovered table row turns its link and chevron purple).
 2. "Delete L-n" is red, solid or outlined, as today.
 3. The current step, the current tab's underline, a chosen chip or segment, IDs and
    tags stay ceramics pink.
@@ -136,12 +159,14 @@ In `tests/web/test_style.py`:
 - [ ] `uv run ruff check . && uv run ruff format --check .`
 - [ ] `uv run mypy`
 - [ ] `uv run pytest --cov`
-- [ ] Locally, with the `run` skill on the fakes:
-  - screenshots of `/console/waiting`, a load, a drop-off and `/console/settings`
-    show purple actions, pink state, and red Delete;
-  - a screenshot of `/` matches today's.
-- [ ] After the merge, on stage: open the console. The Sign out button in the band is
-      readable, the buttons are purple, and the current tab's underline is pink.
+- [ ] Not runnable locally: `.claude/skills/` has no `run` skill, and
+      `src/asmbly_ceramics/web/local.py` serves only the drop-off form, not the console.
+      The tests read `app.css` as text and cannot compute a cascade, so the stage check
+      below is a **merge condition**, not a follow-up.
+- [ ] Before the pull request is merged, on stage (the branch deployed there, or
+      straight after the merge's stage deploy and before prod): open the console. The
+      Sign out button in the band is readable, the buttons and links are purple, Delete
+      is red, the current tab's underline is pink, and `/` looks as before.
 
 ## Rollout
 
@@ -154,7 +179,30 @@ None.
 
 ## Hand-off
 
-- [ ] `--action`, `--action-hover` and `--on-action` exist in `:root`.
-- [ ] Console buttons and links use the action tokens; the state tokens are unchanged.
-- [ ] `test_console_actions_are_purple_and_state_is_pink` is where later phases add
-      their selectors.
+- [x] `--action`, `--action-hover` and `--on-action` exist in `:root`
+      (`--asmbly-purple`, `--asmbly-purple-80`, `--asmbly-white`); `brand.py`'s
+      `DERIVED` has `asmbly-purple-80`.
+- [x] Console buttons and links use the action tokens; the state tokens are unchanged.
+      The rules sit right after `.console {` in `app.css`: `.console :is(button, .button)`,
+      `.console :where(button):disabled`, `.console :where(a)`, then the quiet, disabled
+      quiet and danger rules, then `.console .console-band .button-quiet` (Sign out on the
+      band; it is (0,3,0), so it doesn't depend on order), and their hover rules.
+      A new console control that wants its own colours needs a rule of at least (0,2,0)
+      after these, or a `:where()` link rule's (0,1,0), at rest only. Its hover must
+      beat `.console :is(button, .button):hover:not(:disabled)`, which is (0,4,0): give
+      it a hover rule of at least (0,4,0) after that one.
+- [x] `test_console_actions_are_purple_and_state_is_pink` (in `tests/web/test_style.py`)
+      is where later phases add their selectors.
+- `test_console_rules_do_not_reach_the_public_form` now splits a selector list only on
+  its top-level commas (`_top_level`), so `:is(a, b)` is one selector.
+- Not done here: the screenshots on the fakes. They cannot be taken as the plan wrote
+  them: `.claude/skills/` has no `run` skill, and `web/local.py` serves only the
+  drop-off form, not the console. A static page with the console's markup and
+  `app.css`, rendered in headless Chrome, showed purple actions, pink state, red delete
+  and the public form's buttons unchanged. The tests match strings and cannot compute
+  a cascade, so the stage check (Verification) is a merge condition: the person who
+  merges does it before prod.
+- `test_only_console_rules_use_the_action_colours` fails on any rule painting with
+  `--action` that doesn't start at `.console` or a console-only class;
+  `test_classes_on_console_links_beat_the_link_rule_by_order` keeps every one-class
+  colour rule (`.chip`) after `.console :where(a)`.
