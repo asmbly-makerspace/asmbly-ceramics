@@ -97,6 +97,7 @@ class LoadEdit(StrEnum):
     STEP_FIRING = "step-firing"
     STEP_FIRED = "step-fired"
 
+
 def _edit_param(raw: str | None, view: LoadView) -> LoadEdit | None:
     """The part of the page shown as its form. An unknown value, or one this load can't
     be edited by now (details once firing, a step not reached or that can't be corrected,

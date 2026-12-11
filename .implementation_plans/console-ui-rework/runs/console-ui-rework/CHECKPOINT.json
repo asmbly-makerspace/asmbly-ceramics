@@ -1,0 +1,256 @@
+{
+ "plan_name": "console-ui-rework",
+ "run": "console-ui-rework",
+ "issue": 69,
+ "feature_branch": "feat/console-ui-rework",
+ "worktree": null,
+ "status": "in-progress",
+ "stage": "phases",
+ "selected_phases": [
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6"
+ ],
+ "environment": {
+  "uv": "ready",
+  "jq": true,
+  "github": "gh",
+  "sam": false,
+  "aws_read": false
+ },
+ "plan_sha": null,
+ "phases": [
+  {
+   "id": "phase-1-adding-to-a-firing-load",
+   "number": "1",
+   "title": "Adding a drop-off to a firing load",
+   "domain": [
+    "app",
+    "web",
+    "docs"
+   ],
+   "depends_on": [],
+   "status": "done",
+   "base_sha": "2322bc0e46e2beed8cbb8c8d95d61f47588bbef0",
+   "squashed_sha": null,
+   "review_rounds": 1,
+   "cold_review": "fixed",
+   "split_from": null,
+   "parked_branch": null,
+   "closes": [],
+   "refs": [
+    4,
+    69
+   ],
+   "admin_actions": [
+    "Maintainer, when merged: reword #4's firing criterion; add a Decided line to epic #1"
+   ],
+   "notes": "privacy NOTE: ViewLoad reads waiting list for firing/fired loads; trim in phase 4 if fired view never shows it. Guardrail awk tests fail locally only (mawk)."
+  },
+  {
+   "id": "phase-2-colour-roles",
+   "number": "2",
+   "title": "Colour roles: purple acts, pink shows state",
+   "domain": [
+    "web"
+   ],
+   "depends_on": [],
+   "status": "pending",
+   "base_sha": null,
+   "squashed_sha": null,
+   "review_rounds": 0,
+   "cold_review": null,
+   "split_from": null,
+   "parked_branch": null,
+   "closes": [],
+   "refs": [],
+   "admin_actions": [],
+   "notes": ""
+  },
+  {
+   "id": "phase-3-load-steps-and-timeline",
+   "number": "3",
+   "title": "The load's status steps, timeline and edit-in-place",
+   "domain": [
+    "web"
+   ],
+   "depends_on": [
+    "2"
+   ],
+   "status": "pending",
+   "base_sha": null,
+   "squashed_sha": null,
+   "review_rounds": 0,
+   "cold_review": null,
+   "split_from": null,
+   "parked_branch": null,
+   "closes": [],
+   "refs": [
+    4,
+    42
+   ],
+   "admin_actions": [],
+   "notes": ""
+  },
+  {
+   "id": "phase-4-load-page-waiting-tray",
+   "number": "4",
+   "title": "The load page's waiting tray",
+   "domain": [
+    "web"
+   ],
+   "depends_on": [
+    "1",
+    "3"
+   ],
+   "status": "pending",
+   "base_sha": null,
+   "squashed_sha": null,
+   "review_rounds": 0,
+   "cold_review": null,
+   "split_from": null,
+   "parked_branch": null,
+   "closes": [],
+   "refs": [
+    4
+   ],
+   "admin_actions": [],
+   "notes": ""
+  },
+  {
+   "id": "phase-5-settings-sections",
+   "number": "5",
+   "title": "Settings: sections, lists, emails, history",
+   "domain": [
+    "web"
+   ],
+   "depends_on": [
+    "2"
+   ],
+   "status": "pending",
+   "base_sha": null,
+   "squashed_sha": null,
+   "review_rounds": 0,
+   "cold_review": null,
+   "split_from": null,
+   "parked_branch": null,
+   "closes": [],
+   "refs": [
+    6
+   ],
+   "admin_actions": [],
+   "notes": ""
+  },
+  {
+   "id": "phase-6-settings-kilns-and-firing-types",
+   "number": "6",
+   "title": "Settings: kilns and firing types, edit in place",
+   "domain": [
+    "web"
+   ],
+   "depends_on": [
+    "5"
+   ],
+   "status": "pending",
+   "base_sha": null,
+   "squashed_sha": null,
+   "review_rounds": 0,
+   "cold_review": null,
+   "split_from": null,
+   "parked_branch": null,
+   "closes": [
+    47,
+    69
+   ],
+   "refs": [
+    6
+   ],
+   "admin_actions": [],
+   "notes": ""
+  }
+ ],
+ "gate": {
+  "base_sha": null,
+  "result": null,
+  "squashed_sha": null,
+  "test_count": null,
+  "coverage": null,
+  "steps_skipped": []
+ },
+ "final_review": {
+  "base_sha": null,
+  "result": null,
+  "squashed_sha": null
+ },
+ "docs": {
+  "base_sha": null,
+  "squashed_sha": null
+ },
+ "qa": {
+  "base_sha": null,
+  "squashed_sha": null,
+  "closes": [],
+  "refs": []
+ },
+ "pr": {
+  "number": null,
+  "result": null,
+  "rounds": []
+ },
+ "events": [
+  {
+   "ts": "2026-12-11T19:56:50Z",
+   "type": "run_start"
+  },
+  {
+   "ts": "2026-12-11T19:56:50Z",
+   "type": "decision",
+   "topic": "run",
+   "choice": "plan already exists; all 6 phases; works in this checkout; branch renamed from claude/nifty-hopper-qgform to feat/console-ui-rework",
+   "reason": "offshore Step 0-2"
+  },
+  {
+   "ts": "2026-12-11T19:56:50Z",
+   "type": "decision",
+   "topic": "pull request",
+   "choice": "open via REST (gh api), since gh pr is refused (GraphQL)",
+   "reason": "environment"
+  },
+  {
+   "ts": "2026-12-11T19:56:54Z",
+   "type": "phase_start",
+   "phase": "phase-1-adding-to-a-firing-load"
+  },
+  {
+   "ts": "2026-12-11T20:12:57Z",
+   "type": "decision",
+   "topic": "late-add log",
+   "choice": "outcome=while_firing",
+   "reason": "log_event takes fixed fields"
+  },
+  {
+   "ts": "2026-12-11T20:21:23Z",
+   "type": "cold_review",
+   "phase": "phase-1-adding-to-a-firing-load",
+   "review_lead": "APPROVED",
+   "privacy": "APPROVED",
+   "block": 0,
+   "warn": 4
+  },
+  {
+   "ts": "2026-12-11T20:21:23Z",
+   "type": "decision",
+   "topic": "AddWhileFiring order",
+   "choice": "after LoadFull, before FiringTypeMismatch",
+   "reason": "cold review: refusals no confirm can cure come first"
+  },
+  {
+   "ts": "2026-12-11T20:21:23Z",
+   "type": "phase_done",
+   "phase": "phase-1-adding-to-a-firing-load"
+  }
+ ]
+}

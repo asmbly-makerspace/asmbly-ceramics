@@ -49,7 +49,11 @@ What is in the load and what is only waiting can't be mistaken for each other.
   - `load_page` reads `?waiting=open`;
   - `add_to_load` reads `while_firing` and turns `AddWhileFiring` into the confirm;
   - `_load_page` gains `waiting_open` and `confirm_late`;
-  - `loads_page` reads `kiln` and `firing_type` to prefill "Start a load".
+  - `loads_page` reads `kiln` and `firing_type` to prefill "Start a load";
+  - `DONE["firing"]`, the notice after "Start firing", still says "Firing started.
+    Nothing can be added or removed now." (deferred from phase 1): reword it now that
+    a firing load takes a confirmed late add, e.g. "Firing started. A missed drop-off
+    can still be added from the waiting list.", with its test.
 - `src/asmbly_ceramics/web/templates/console/loads.html`: `id="start"` on "Start a
   load".
 - `src/asmbly_ceramics/web/static/app.css`: `.load-columns`, `.load-card`,
@@ -130,6 +134,21 @@ heading.
 
 **`?waiting=open`:** parsed as exactly `open`, anything else is ignored. Only firing
 and fired loads use it; a loading load always shows the tray open.
+
+**Notes carried from phase 1's review** (settle them in this phase):
+
+- **One answer for a stale page's add to a firing load.** Today a stale loading page
+  that posts a name or a blank to a firing load gets `LoadNotLoading` with status 400
+  (`require_loading` in the route's name branch), while one that posts an ID gets
+  `AddWhileFiring` with status 409. Once the confirm exists, give both the same answer:
+  a name searches the waiting list as while loading, and an ID that could be added
+  gets the confirm (409). Test both.
+- **Don't read what the fired view never shows.** Phase 1 has `ViewLoad` read the
+  waiting list (names included) for every live load. A fired load shows only the folded
+  tray's count unless `?waiting=open`, and then no buttons. If the fired view shows no
+  row, read only the count (or nothing) for a fired load, so no contact details are read
+  for a page that never shows them (privacy note from phase 1's review). Test that the
+  fired page without `?waiting=open` holds no waiting drop-off's name.
 
 **"Start the next" prefill (`loads_page`).** Read `kiln` and `firing_type`. Each is
 kept only if it is the ID of an **active** item in that list (`_item` and

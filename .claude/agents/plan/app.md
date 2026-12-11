@@ -130,11 +130,13 @@ shapes, not code to paste:
 a `DomainError` whose message names the reason and the IDs, never a person:
 
 ```python
-def add_to_load(load: Load, drop_off: DropOff) -> tuple[Load, DropOff]:
-    if load.status is not LoadStatus.LOADING:
-        raise LoadNotLoading(load.id)  # "Load L-4 is firing: nothing can be added or removed."
+def add_to_load(load: Load, drop_off: DropOff, *, while_firing: bool) -> tuple[Load, DropOff]:
+    if load.status not in (LoadStatus.LOADING, LoadStatus.FIRING):
+        raise LoadNotLoading(load.id)  # "Load L-4 is fired: that can only be done while it is loading."
     if drop_off.state is not DropOffState.WAITING:
         raise NotWaiting(drop_off.id, drop_off.state)
+    if load.status is LoadStatus.FIRING and not while_firing:
+        raise AddWhileFiring(load.id, drop_off.id)  # the page asks before a late add
     ...
 ```
 

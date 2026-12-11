@@ -22,6 +22,7 @@ from starlette.responses import RedirectResponse, Response
 from asmbly_ceramics.domain.dropoff import DropOff, DropOffState
 from asmbly_ceramics.domain.email import EmailKind
 from asmbly_ceramics.domain.errors import (
+    AddWhileFiring,
     AlreadyFired,
     AlreadyInLoad,
     EmailNotRetryable,
@@ -732,7 +733,9 @@ async def add_to_load(request: Request) -> Response:
         return _refused(
             request, staff, id, add=AddState(text=text, error=refused.message), all_types=all_types
         )
-    except LoadNotLoading as refused:  # the add field is gone once firing: say it above
+    except AddWhileFiring as refused:  # a stale page: no page offers the late add's confirm yet
+        return _refused(request, staff, id, problem=refused.message, status=409, all_types=all_types)
+    except LoadNotLoading as refused:  # the add field is gone once fired: say it above
         return _refused(request, staff, id, problem=refused.message, all_types=all_types)
     except Conflict as conflict:
         return _conflicted(request, staff, id, conflict)

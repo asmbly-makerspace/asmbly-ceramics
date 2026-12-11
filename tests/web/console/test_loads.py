@@ -643,7 +643,7 @@ def test_remove_puts_it_back_in_the_waiting_list(staff: Console) -> None:
     assert load_of(staff).members == ()
 
 
-def test_nothing_can_be_added_or_removed_once_firing(staff: Console) -> None:
+def test_once_firing_the_page_offers_no_add_or_remove(staff: Console) -> None:
     staff.drop_off(1)
     staff.drop_off(2)
     start(staff)
@@ -654,10 +654,29 @@ def test_nothing_can_be_added_or_removed_once_firing(staff: Console) -> None:
     assert ">Remove<" not in page
     assert "Add by ID or name" not in page
 
-    assert "Load L-1 is firing: nothing can be added or removed." in text(add(staff, "AC-2"))
+    added = add(staff, "AC-2")
+    assert added.status_code == 409
+    assert "L-1 is already firing. Add AC-2 only if it went into the kiln." in text(added)
     removed = staff.post("/console/loads/L-1/remove", {"drop_off": "AC-1"})
-    assert "Load L-1 is firing: nothing can be added or removed." in text(removed)
+    assert "Load L-1 is firing: that can only be done while it is loading." in text(removed)
     assert load_of(staff).members == (DropOffId(1),)
+
+
+def test_adding_to_a_firing_load_from_a_stale_page_says_it_is_firing(staff: Console) -> None:
+    staff.drop_off(1)
+    staff.drop_off(2)
+    start(staff)
+    add(staff, "AC-1")
+    staff.post("/console/loads/L-1/start-firing", {"version": str(load_of(staff).version)})
+    before = load_of(staff)
+
+    answer = add(staff, "AC-2", confirm=True)
+
+    assert answer.status_code == 409
+    assert "L-1 is already firing. Add AC-2 only if it went into the kiln." in text(answer)
+    assert load_of(staff) == before
+    assert state(staff, DropOffId(2)) is DropOffState.WAITING
+    assert staff.world.records.load_events(LoadId(1))[-1].what == "Started firing"
 
 
 # --- firing --------------------------------------------------------------------------------
@@ -719,7 +738,7 @@ def test_a_fired_load_and_its_drop_offs_cannot_be_changed(staff: Console) -> Non
     fire(staff)
 
     edit = staff.post("/console/loads/L-1/edit", edit_fields(staff, "helios", "bisque", "2026-11-14"))
-    assert "Load L-1 is fired: nothing can be added or removed." in text(edit)
+    assert "Load L-1 is fired: that can only be done while it is loading." in text(edit)
     assert "Load L-1 is fired" in text(add(staff, "AC-2"))
     assert "Load L-1 is fired" in text(staff.post("/console/loads/L-1/remove", {"drop_off": "AC-1"}))
     reject = staff.post(
@@ -917,7 +936,7 @@ def test_a_stale_page_s_name_search_or_fire_says_why_nothing_happened(staff: Con
 
     answer = add(staff, "robin")
 
-    assert "Load L-1 is firing: nothing can be added or removed." in text(answer)
+    assert "Load L-1 is firing: that can only be done while it is loading." in text(answer)
     assert load_of(staff).members == (DropOffId(1),)
 
 
@@ -931,6 +950,7 @@ def test_the_load_pages_build_no_refusal_of_their_own() -> None:
     source = inspect.getsource(page)
     for error in (
         "LoadNotLoading(",
+        "AddWhileFiring(",
         "AlreadyFired(",
         "WrongLoadStatus(",
         "NotWaiting(",

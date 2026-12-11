@@ -1,6 +1,6 @@
 # Phase 1: Adding a drop-off to a firing load
 
-> **Status:** [ ] Pending
+> **Status:** [x] Complete — 2026-12-11 on branch feat/console-ui-rework
 
 ## Required reading
 
@@ -37,17 +37,41 @@ None.
   `add_to_load` to take `while_firing`; update the module docstring's rule.
 - `src/asmbly_ceramics/use_cases/loads.py`: `AddToLoad` takes the clock and
   `while_firing`, and writes the history line. `AddManyToLoad` calls `require_loading`
-  first. `ViewLoad` reads the waiting list for every live load.
+  first. `ViewLoad` reads the waiting list for every live load. Three texts go stale and
+  change with it: the module docstring ("adding or removing a drop-off writes none"
+  gains "except an add while firing"), `StartFiring`'s docstring ("nothing can be added
+  or removed after this" becomes "nothing can be removed after this, and an add needs a
+  confirm"), and `MarkFired`'s comment "no race changes a firing load's members" (a late
+  add now can; the versioned commit still makes the loser `Conflict`).
 - `src/asmbly_ceramics/composition.py`: `AddToLoad(records, clock)`.
 - `tests/use_cases/conftest.py`: the same.
 - `src/asmbly_ceramics/web/console/loads.py`: `add_to_load` (the route) catches
   `AddWhileFiring` beside `LoadNotLoading` and shows its message above the page (the
   `problem` banner, status 409). Without this, a stale page's add to a firing load would
-  be a 500. It never passes `while_firing`, so no page adds to a firing load until
+  be a 500. The comment on its `LoadNotLoading` branch ("the add field is gone once
+  firing") becomes "once fired". It never passes `while_firing`, so no page adds to a firing load until
   phase 4.
 - `tests/web/console/test_loads.py`: the test below, and the old message's text.
-- `tests/domain/test_load.py`, `tests/domain/test_errors.py`, `tests/use_cases/test_loads.py`:
-  the tests below, and the old message's text.
+  `test_nothing_can_be_added_or_removed_once_firing` (line 646) adds AC-2 *by ID* to a
+  firing load: it now gets `AddWhileFiring`'s message with status 409, not
+  `LoadNotLoading`'s; its removal still gets `LoadNotLoading`'s new text. Rename it to
+  say so. `test_the_load_pages_build_no_refusal_of_their_own` gains `"AddWhileFiring("`.
+- `tests/domain/test_load.py`: the tests below, and the old message's text.
+  `test_nothing_is_added_or_removed_once_firing` (line 301) is parametrized over
+  `FIRING` and `FIRED` and expects `LoadNotLoading` from `add_to_load`: with this rule
+  the `FIRING` case raises `AddWhileFiring`. Keep it for `FIRED` only (the new tests
+  cover firing). `test_the_predicates_agree_with_the_refusals` gains
+  `accepts_late_drop_offs`.
+- `tests/domain/test_errors.py`: `EXPECTED` gains an `AddWhileFiring` row (line 100
+  checks that every `DomainError` subclass has one), and `LoadNotLoading`'s row takes
+  the new text.
+- `tests/use_cases/test_loads.py`: the tests below.
+  `test_nothing_can_be_added_or_removed_once_firing` (line 366) expects `LoadNotLoading`
+  from `add_to_load(..., confirmed=True)` on a firing load: it now gets `AddWhileFiring`
+  and stores nothing; the removal still gets `LoadNotLoading`. Rename it to say so.
+- `tests/use_cases/test_no_personal_details_logged.py`: the log check, extended to a
+  late add (the phase's `test_nothing_logged_names_a_person` item lives here, not in
+  `test_loads.py`).
 - `docs/architecture.md`: the load bullet's rule ("drop-offs are added and removed only
   while it is loading") becomes "added and removed while it is loading; while firing, a
   missed drop-off can still be added, one at a time and after a confirm, with a history
@@ -63,9 +87,7 @@ None.
 ```python
 class AddWhileFiring(DomainError):
     def __init__(self, load_id: LoadId, drop_off_id: DropOffId) -> None:
-        super().__init__(
-            f"{load_id} is already firing. Add {drop_off_id} only if it went into the kiln."
-        )
+        super().__init__(f"{load_id} is already firing. Add {drop_off_id} only if it went into the kiln.")
         self.load_id = load_id
         self.drop_off_id = drop_off_id
 ```
@@ -98,11 +120,14 @@ def add_to_load(
 
 The order of checks:
 
-1. If `accepts_late_drop_offs(load)` and not `while_firing`, raise `AddWhileFiring`.
-2. Otherwise, if neither `accepts_drop_offs(load)` nor `accepts_late_drop_offs(load)`,
-   raise `LoadNotLoading` (fired, deleted).
-3. The existing checks follow unchanged, in their order: `AlreadyInLoad`, `NotWaiting`,
-   `LoadFull`, `FiringTypeMismatch`.
+1. If neither `accepts_drop_offs(load)` nor `accepts_late_drop_offs(load)`, raise
+   `LoadNotLoading` (fired, deleted).
+2. The existing checks, in their order: `AlreadyInLoad`, `NotWaiting`, `LoadFull`.
+3. If `accepts_late_drop_offs(load)` and not `while_firing`, raise `AddWhileFiring`.
+4. `FiringTypeMismatch`, unless `confirmed`.
+
+`AddWhileFiring` comes after every refusal no confirm can cure, so the page asks "Add
+it only if it went into the kiln" only about a drop-off it could add.
 
 `while_firing=True` on a loading load is harmless: it adds as usual.
 
@@ -116,8 +141,13 @@ class AddToLoad:
     def __init__(self, records: Records, clock: Clock) -> None: ...
 
     def __call__(
-        self, load_id: LoadId, drop_off_id: DropOffId, *, confirmed: bool,
-        staff: StaffMember, while_firing: bool = False,
+        self,
+        load_id: LoadId,
+        drop_off_id: DropOffId,
+        *,
+        confirmed: bool,
+        staff: StaffMember,
+        while_firing: bool = False,
     ) -> Load:
         """... `AddWhileFiring` (unless `while_firing`: the page asks "Add to L-21?") ..."""
 ```
@@ -125,7 +155,8 @@ class AddToLoad:
 - When the load was firing, commit `[Update(new_load), Update(added), _event(load,
   staff, now, f"Added {drop_off.id} while firing")]`, with `now = self._clock.now()`.
   Otherwise commit as today, with no event.
-- Log `added_to_load` as today, with `while_firing=True` added when it applies.
+- Log `added_to_load` as today, with `outcome="while_firing"` added when it applies
+  (`log_event` takes only its fixed fields, so not a `while_firing` field).
 - `AddManyToLoad.__call__`: call `require_loading(load)` before the loop, so a firing
   load is refused as `LoadNotLoading` and not as `AddWhileFiring` for its first
   drop-off.
@@ -146,10 +177,15 @@ class AddToLoad:
   changes.
 - `test_a_firing_load_takes_a_confirmed_drop_off`: the member is appended, the drop-off
   is `IN_LOAD` with the load's ID, and the status stays `FIRING`.
-- `test_a_fired_load_takes_nothing_even_confirmed`: `LoadNotLoading`.
+- `test_a_fired_or_deleted_load_takes_nothing_even_confirmed`: `LoadNotLoading`, for
+  `FIRED` and `DELETED`, with and without `while_firing`.
 - `test_a_firing_load_still_checks_capacity_waiting_and_firing_type`: `LoadFull`,
   `NotWaiting`, `AlreadyInLoad`, and `FiringTypeMismatch` without `confirmed`, each with
   `while_firing=True`.
+- `test_a_firing_load_refuses_what_no_confirm_can_cure_before_asking`: without
+  `while_firing`, `LoadFull`, `NotWaiting` (fired, rejected, closed) and `AlreadyInLoad`
+  come before `AddWhileFiring`; a glaze drop-off on a bisque load gets `AddWhileFiring`
+  first.
 - `test_removing_from_a_firing_load_is_still_refused`: `LoadNotLoading`.
 - `test_accepts_late_drop_offs_only_while_firing`: covers each status.
 - `test_load_not_loading_says_it_needs_loading`: the new text, for firing and for
@@ -163,10 +199,14 @@ class AddToLoad:
   while firing", by the staff username, at the clock's time.
 - `test_add_to_a_loading_load_writes_no_history`: as today.
 - `test_add_many_to_a_firing_load_is_refused_as_not_loading`
+- `test_a_late_add_that_loses_to_mark_fired_is_a_conflict`: a late add that read the
+  load while firing, after "Fired" landed, gets `Conflict`; the drop-off stays waiting,
+  with no history line and no `added_to_load` log.
 - `test_marking_fired_emails_a_drop_off_added_while_firing`: start, fire, add with
   confirm, mark fired. One ready email for each member, the late one included.
 - `test_view_of_a_firing_and_a_fired_load_carries_the_waiting_list`
-- `test_nothing_logged_names_a_person`: the existing log check, extended to the late add.
+- In `tests/use_cases/test_no_personal_details_logged.py`, the existing log check
+  (`test_nothing_logged_holds_personal_details`), extended to a late add.
 
 **`tests/web/console/test_loads.py`**
 
@@ -177,7 +217,8 @@ class AddToLoad:
 ## Acceptance criteria
 
 1. `add_to_load` on a firing load without `while_firing` raises `AddWhileFiring` naming
-   the load and the drop-off, and stores nothing.
+   the load and the drop-off, and stores nothing, for a drop-off it could otherwise add
+   (one already in a load, not waiting, or a full load gets that refusal instead).
 2. With `while_firing=True`, the drop-off joins the firing load, and one history line
    "Added AC-n while firing" is committed with it.
 3. A fired or deleted load refuses every add (`LoadNotLoading`). Removing stays
@@ -211,7 +252,23 @@ section (README, Admin actions).
 
 ## Hand-off
 
-- [ ] `add_to_load(..., while_firing=...)`, `accepts_late_drop_offs`, `AddWhileFiring`
-      (message, `load_id`, `drop_off_id`).
-- [ ] `AddToLoad(records, clock)(..., while_firing=...)` and its history line text.
-- [ ] `LoadView.waiting` for every live load.
+- [x] `domain/load.py`: `add_to_load(load, drop_off, *, confirmed, while_firing=False)`
+      and `accepts_late_drop_offs(load)` (firing only). `accepts_drop_offs` and
+      `require_loading` are unchanged and still mean "loading".
+- [x] `domain/errors.py`: `AddWhileFiring(load_id, drop_off_id)`, message "L-21 is
+      already firing. Add AC-264 only if it went into the kiln.", attributes `load_id`
+      and `drop_off_id`. `LoadNotLoading`'s message is now "Load L-21 is firing: that
+      can only be done while it is loading."
+- [x] `use_cases/loads.py`: `AddToLoad(records, clock)(load_id, drop_off_id, *,
+      confirmed, staff, while_firing=False)`. A late add commits the history line
+      "Added AC-264 while firing" and logs `added_to_load` with `outcome="while_firing"`
+      (`log_event` takes only its fixed fields, so not a `while_firing` field).
+      `AddManyToLoad` refuses a firing load with `LoadNotLoading`.
+- [x] `LoadView.waiting` is filled for every live load (loading, firing, fired); the
+      template still shows it only while loading.
+- [x] `web/console/loads.py`: `POST /console/loads/<id>/add` answers `AddWhileFiring`
+      with its message above the page, status 409. It never passes `while_firing`:
+      phase 4 adds the confirm (a `while_firing` form field) and offers it.
+- Deferred to phase 4: the notice after "Start firing" still says "Firing started.
+  Nothing can be added or removed now." (`web/console/loads.py`, `DONE`), true
+  while no page offers the late add.

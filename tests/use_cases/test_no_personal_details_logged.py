@@ -1,8 +1,9 @@
 """No log record from the use cases holds a person's details or a token (CLAUDE.md).
 
 Runs the form's submit (accepted and refused), the waiting list, a search by name, one
-drop-off's view, a rejection's preview, the rejection and its undo with made-up details,
-and checks every captured record's message and every attribute on it, extras included.
+drop-off's view, a rejection's preview, the rejection and its undo, and an add to a
+firing load and its firing, with made-up details, and checks every captured record's
+message and every attribute on it, extras included.
 """
 
 import logging
@@ -51,6 +52,11 @@ def test_nothing_logged_holds_personal_details(world: World, caplog: pytest.LogC
     world.preview(request, lambda ref: f"/console/drop-offs/{ref.drop_off_id}/photos/{ref.index}")
     world.reject(request)
     world.undo(UndoRequest(id, version=2, staff=staff))
+    load = world.start_load(ItemId("athena"), ItemId("bisque"), None, staff, test=True)
+    world.start_firing(load.id, load.version, staff)
+    late = world.add_to_load(load.id, id, confirmed=True, staff=staff, while_firing=True)
+    world.view_load(load.id)
+    world.mark_fired(load.id, late.version, staff)
 
     secrets = {
         TEST_NAME,
@@ -66,7 +72,14 @@ def test_nothing_logged_holds_personal_details(world: World, caplog: pytest.LogC
         "test pers",
     }
     events = [record.getMessage() for record in caplog.records]
-    assert {"drop_off_refused", "drop_off_submitted", "drop_off_rejected", "rejection_undone"} <= set(events)
+    assert {
+        "drop_off_refused",
+        "drop_off_submitted",
+        "drop_off_rejected",
+        "rejection_undone",
+        "added_to_load",
+        "load_fired",
+    } <= set(events)
     for record in caplog.records:
         logged = [record.getMessage(), *(repr(value) for value in vars(record).values())]
         for secret in secrets:
