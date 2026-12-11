@@ -5,7 +5,7 @@
  "feature_branch": "feat/console-ui-rework",
  "worktree": null,
  "status": "in-progress",
- "stage": "final-review",
+ "stage": "docs",
  "selected_phases": [
   "1",
   "2",
@@ -210,10 +210,10 @@
  "final_review": {
   "base_sha": "1c90ccfa6ba87bbd0943c0bfb719d93a752bc6ad",
   "result": "fixed",
-  "squashed_sha": null
+  "squashed_sha": "8ebbb68fbadb98ceb50ac4d9841b4aeec4ebc0c6"
  },
  "docs": {
-  "base_sha": null,
+  "base_sha": "8ebbb68fbadb98ceb50ac4d9841b4aeec4ebc0c6",
   "squashed_sha": null
  },
  "qa": {
@@ -524,6 +524,19 @@
    "topic": "settings Edit fragments",
    "choice": "point at the first field's id",
    "reason": "autofocus is skipped with a fragment"
+  },
+  {
+   "ts": "2026-12-11T23:31:01Z",
+   "type": "squash",
+   "unit": "final-review",
+   "sha": "8ebbb68"
+  },
+  {
+   "ts": "2026-12-11T23:33:01Z",
+   "type": "decision",
+   "topic": "docs",
+   "choice": "README, docs/README, architecture updated; no new decision record or runbook",
+   "reason": "rule change approved in the plan; nothing reaches AWS"
   }
  ]
 }

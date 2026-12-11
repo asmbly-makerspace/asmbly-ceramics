@@ -171,6 +171,19 @@ The domain and the use cases import no AWS library and no web framework. A later
 feature, such as the kiln schedule (#9) or a glaze log, is a new use case and page on
 the same model and ports.
 
+The console's pages follow two patterns. Colours say what a control is: Asmbly purple for
+an action, ceramics pink for where things stand, red only for delete. And "read, then
+Edit": a page shows facts as plain text, and one Edit per row or block swaps that part
+for its form on the server with `?edit=<what>` (a load's details, firing record, notes
+or a step's time and who: `LoadEdit` in `web/console/loads.py`; a kiln's or firing
+type's row: the `edit` query of `web/console/settings.py`). Cancel and Save swap it
+back. There is no JavaScript for it and no `<details>` in the console. Settings are one
+page per section at `/console/settings/<section>` (`kilns`, `firing-types`,
+`glaze-types`, `reasons`, `cones`, `clay-bodies`, `emails`, `history`; `Section` in
+`web/console/settings.py`), and a load's page shows the waiting list beside the load
+while it is loading, folded to one line while it is firing or fired. A new section or
+row reuses these patterns.
+
 ## What it needs from other repositories
 
 From epic #1's **Work in other repositories**:

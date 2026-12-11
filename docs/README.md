@@ -44,3 +44,6 @@ How each story is built is in `.implementation_plans/`
 [drop-off-and-firing](../.implementation_plans/drop-off-and-firing/README.md). The firing
 record, the firing log and firing notes (#42, #17) are in
 [firing-records-and-notes](../.implementation_plans/firing-records-and-notes/README.md).
+The console's rework (colour roles, a load's steps and timeline, the waiting tray,
+settings by section, a late add to a firing load) is in
+[console-ui-rework](../.implementation_plans/console-ui-rework/README.md).
