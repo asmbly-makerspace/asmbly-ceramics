@@ -1,15 +1,16 @@
 {# The load's status steps: where it stands, nothing more. The next step is itself the
    action ("2 Start firing ›", "3 Mark fired ›", which still asks before it emails),
-   except while "Delete load?" or "Mark fired?" asks: then it reads as text, so the
-   question is the only thing to answer. Who did each step and when is in the Timeline
-   (_timeline.html). #}
-{% set asking = confirm_delete or confirm_fire %}
+   except while a question asks ("Delete load?", "Mark fired?", "Add AC-n to L-n?" or a
+   late add's firing-type mismatch): then it reads as text, so the question is the only
+   thing to answer. Who did each step and when is in the Timeline (_timeline.html). A
+   row's state is compared with `step_states`, `StepState`'s values. #}
+{% set asking = confirm_delete or confirm_fire or confirm_late or late_mismatch %}
 <ol class="steps" aria-label="Status">
   {% for row in steps %}
   {% set step = row.view %}
-  {% if row.state == "next" and asking %}
+  {% if row.state == step_states.next and asking %}
   <li class="step-later"><span class="step-label">{{ loop.index }} {{ step.label }}</span></li>
-  {% elif row.state == "next" and loading %}
+  {% elif row.state == step_states.next and loading %}
   <li class="step-next">
     <form method="post" action="/console/loads/{{ load.id }}/start-firing">
       <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -17,7 +18,7 @@
       <button type="submit"{% if not view.can_start_firing %} disabled aria-describedby="start-hint"{% endif %}>{{ loop.index }} Start firing <span aria-hidden="true">›</span></button>
     </form>
   </li>
-  {% elif row.state == "next" and firing %}
+  {% elif row.state == step_states.next and firing %}
   <li class="step-next">
     <form method="post" action="/console/loads/{{ load.id }}/fire">
       <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -25,9 +26,9 @@
       <button type="submit"{% if view.total_drop_offs %} aria-describedby="fire-hint"{% endif %}>{{ loop.index }} Mark fired <span aria-hidden="true">›</span></button>
     </form>
   </li>
-  {% elif row.state == "current" %}
+  {% elif row.state == step_states.current %}
   <li aria-current="step"><span class="step-label">{{ loop.index }} {{ step.label }}</span></li>
-  {% elif row.state == "done" %}
+  {% elif row.state == step_states.done %}
   <li class="step-done"><span class="step-label">{{ loop.index }} {{ step.label }}</span><span class="visually-hidden">, done</span></li>
   {% else %}
   <li class="step-later"><span class="step-label">{{ loop.index }} {{ step.label }}</span></li>

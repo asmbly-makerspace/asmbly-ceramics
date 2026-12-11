@@ -1,7 +1,7 @@
 {% extends "console/settings/_layout.html" %}
 {% block section %}
 {% set slug = catalog.slug %}
-{% set active = view == "active" %}
+{% set active = view == views.active %}
 <section class="panel" id="{{ slug }}">
   <div class="section-head">
     <h3>{{ catalog.title }}</h3>

@@ -5,7 +5,7 @@
  "feature_branch": "feat/console-ui-rework",
  "worktree": null,
  "status": "in-progress",
- "stage": "phases",
+ "stage": "final-review",
  "selected_phases": [
   "1",
   "2",
@@ -172,7 +172,7 @@
    ],
    "status": "done",
    "base_sha": "d7e03ae533aa205b513bf19b5c3368ce81bcb4c0",
-   "squashed_sha": null,
+   "squashed_sha": "1c90ccfa6ba87bbd0943c0bfb719d93a752bc6ad",
    "review_rounds": 3,
    "cold_review": "fixed",
    "split_from": null,
@@ -191,16 +191,25 @@
   }
  ],
  "gate": {
-  "base_sha": null,
-  "result": null,
+  "base_sha": "1c90ccfa6ba87bbd0943c0bfb719d93a752bc6ad",
+  "result": "clean",
   "squashed_sha": null,
-  "test_count": null,
-  "coverage": null,
-  "steps_skipped": []
+  "test_count": 4231,
+  "coverage": "99.40%",
+  "steps_skipped": [
+   {
+    "step": "3 [awk] cases in tests/repo/test_offshore_guardrails.py",
+    "reason": "fail in this container (session PATH tooling); fail on origin/main too; CI decides"
+   },
+   {
+    "step": "sam validate",
+    "reason": "no infra/ change"
+   }
+  ]
  },
  "final_review": {
-  "base_sha": null,
-  "result": null,
+  "base_sha": "1c90ccfa6ba87bbd0943c0bfb719d93a752bc6ad",
+  "result": "fixed",
   "squashed_sha": null
  },
  "docs": {
@@ -479,6 +488,42 @@
    "ts": "2026-12-11T23:00:38Z",
    "type": "phase_done",
    "phase": "phase-6-settings-kilns-and-firing-types"
+  },
+  {
+   "ts": "2026-12-11T23:00:41Z",
+   "type": "squash",
+   "unit": "phase-6-settings-kilns-and-firing-types",
+   "sha": "1c90ccf"
+  },
+  {
+   "ts": "2026-12-11T23:05:55Z",
+   "type": "gate_result",
+   "result": "clean",
+   "tests": 4231,
+   "coverage": "99.40%"
+  },
+  {
+   "ts": "2026-12-11T23:30:58Z",
+   "type": "final_review",
+   "review_lead": "APPROVED",
+   "privacy": "APPROVED",
+   "block": 0,
+   "warn": 5,
+   "fixed": 9
+  },
+  {
+   "ts": "2026-12-11T23:30:58Z",
+   "type": "decision",
+   "topic": "LoadNotLoading wording",
+   "choice": "fired or deleted: its drop-offs and details can't change now",
+   "reason": "true for add, remove and details"
+  },
+  {
+   "ts": "2026-12-11T23:30:58Z",
+   "type": "decision",
+   "topic": "settings Edit fragments",
+   "choice": "point at the first field's id",
+   "reason": "autofocus is skipped with a fragment"
   }
  ]
 }

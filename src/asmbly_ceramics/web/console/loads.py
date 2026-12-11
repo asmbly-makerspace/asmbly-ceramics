@@ -82,7 +82,7 @@ from asmbly_ceramics.domain.search import QUERY_MAX, parse_query
 from asmbly_ceramics.domain.studio import CatalogItem, CatalogList, Studio
 from asmbly_ceramics.mail.compose import austin_day, austin_time
 from asmbly_ceramics.ports.records import CommitOutcomeUnknown, Conflict
-from asmbly_ceramics.use_cases.loads import RECENT_LOADS, LoadView, StepView
+from asmbly_ceramics.use_cases.loads import RECENT_LOADS, LoadView, StepState, StepView
 from asmbly_ceramics.use_cases.studio import active_items, item_name
 from asmbly_ceramics.use_cases.waiting import Found
 from asmbly_ceramics.web.console.auth import require_staff, require_staff_post
@@ -626,6 +626,7 @@ def _load_page(
     edit: LoadEdit | None = None,
     waiting_open: bool = False,
     confirm_late: DropOffId | None = None,
+    late_question: str | None = None,
     status: int = 200,
 ) -> Response:
     """The load's page. `edit` is the part shown as its form; a refused form (`record`,
@@ -634,7 +635,8 @@ def _load_page(
 
     The waiting tray is open while loading; on a firing or fired load it folds to a count
     unless `waiting_open` and the view read its rows (`waiting_listed`). `confirm_late` asks "Add
-    AC-264 to L-21?" for a firing load. An add refused on a load with no add field (firing)
+    AC-264 to L-21?" for a firing load, with `late_question` (`AddWhileFiring`'s
+    message). An add refused on a load with no add field (firing)
     says why above."""
     console = services(request)
     studio = console.studio()
@@ -681,6 +683,7 @@ def _load_page(
         "steps": _step_rows(view, step_form, edit),
         "edit": edit.value if edit else None,
         "edits": {part.name.lower(): part.value for part in LoadEdit},  # `edits.details`, ...
+        "step_states": {state.name.lower(): state.value for state in StepState},  # `step_states.next`, ...
         "details": _details_context(load, details_form),
         # The first field of a part opened by its Edit takes the focus; a refusal's own
         # message or field takes it otherwise, and the add field only when nothing does.
@@ -705,6 +708,7 @@ def _load_page(
         "tray_open": view.waiting_listed and (loading or waiting_open),
         "late": late,  # the tray's rows add after a confirm ("Add to L-21…")
         "confirm_late": confirm_late if late else None,
+        "late_question": late_question if late else None,  # `AddWhileFiring`'s own message
         "late_mismatch": mismatch is not None and late,
         "next_load": _next_load(studio, load),
         "ticked": ticked,  # a refused "Add selected" keeps its boxes ticked
@@ -1062,6 +1066,7 @@ async def add_to_load(request: Request) -> Response:
             all_types=all_types,
             waiting_open=True,
             confirm_late=asked.drop_off_id,
+            late_question=asked.message,
             status=409,
         )
     except LoadNotLoading as refused:  # the add field is gone once fired: say it above

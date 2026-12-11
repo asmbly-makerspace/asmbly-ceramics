@@ -143,6 +143,12 @@ EDIT_TABLES = {
     CatalogList.KILNS: "console/settings/_kilns_table.html",
     CatalogList.FIRING_TYPES: "console/settings/_firing_types_table.html",
 }
+# The id of the first field in each edit table's open row (`{item}` is the item's ID):
+# the kiln's first count, the firing type's cone ("—", the first of its choices).
+EDIT_FIRST_FIELDS = {
+    CatalogList.KILNS: "counts-{item}-since_elements",
+    CatalogList.FIRING_TYPES: "prog-{item}-cone",
+}
 CONFIRM_ELEMENTS = "elements"  # `?confirm=elements`: "New elements fitted…" asks first
 
 
@@ -310,6 +316,10 @@ def _list_context(
     for item in listed:
         used = view.used.get((which, item.id), False)
         anchor = f"#item-{item.id}"
+        # An Edit link's fragment is the first field of the row it opens, so the browser
+        # focuses it (autofocus is skipped when the address has a fragment).
+        first = EDIT_FIRST_FIELDS.get(which)
+        first_field = f"#{first.format(item=item.id)}" if first else anchor
         confirm = {"edit": item.id, "confirm": CONFIRM_ELEMENTS}
         rows.append(
             {
@@ -322,7 +332,7 @@ def _list_context(
                 "counts": _counts_row(item, counts_form) if which is CatalogList.KILNS else None,
                 "editing": item.id == editing,
                 "confirming": item.id == editing and confirm_elements and which is CatalogList.KILNS,
-                "edit_href": _section_href(section, **back, edit=item.id) + anchor,
+                "edit_href": _section_href(section, **back, edit=item.id) + first_field,
                 "confirm_href": _section_href(section, **back, **confirm) + anchor,
                 "cancel_href": _section_href(section, **back) + anchor,
             }
@@ -340,6 +350,7 @@ def _list_context(
             "flag": FLAGS.get(which),  # the add form's box: (its field, its label), or None
         },
         "view": shown.value,
+        "views": {each.name.lower(): each.value for each in View},  # `views.active`, ...
         "rows": rows,
         "edit_table": EDIT_TABLES.get(which),  # the table whose rows open for edit, or None
         # The row open for edit, which a problem's banner links to: a refused or
@@ -349,7 +360,8 @@ def _list_context(
         "retired_count": len(items) - active,
         "active_href": _section_href(section),
         "retired_href": _section_href(section, view=View.RETIRED.value),
-        "add_href": _section_href(section, add="1") + "#add",
+        # The Name field's own id, so the browser focuses it (see `first_field`).
+        "add_href": _section_href(section, add="1") + f"#add-{slug}",
         "add_open": shown is View.ACTIVE and (add_open or typed),
         "form": form,
     }

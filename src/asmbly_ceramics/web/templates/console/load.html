@@ -71,7 +71,7 @@
 {% if confirm_late %}
 <section class="panel" id="confirm-late" aria-labelledby="confirm-late-title">
   <h3 id="confirm-late-title">Add {{ confirm_late }} to {{ load.id }}?</h3>
-  <p>{{ load.id }} is already firing. Add it only if it went into the kiln.</p>
+  <p>{{ late_question }}</p>
   <p>{{ confirm_late }} gets the “Ready for pickup” email with the rest when {{ load.id }} is marked fired.</p>
   <div class="actions">
     <form method="post" action="/console/loads/{{ load.id }}/add#confirm-late" class="inline-form">

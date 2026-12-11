@@ -1,6 +1,6 @@
 # Phase 3: The load's status steps, timeline and edit-in-place
 
-> **Status:** [x] Built — 2026-12-11 on branch feat/console-ui-rework. Static headless
+> **Status:** [x] Complete — 2026-12-11 on branch feat/console-ui-rework. Static headless
 > render done (below); **merge condition:** the stage check under Verification, done by a
 > person on `https://ceramics-stage.asmbly.org` before the merge reaches prod.
 
@@ -277,9 +277,10 @@ test's intent.
 
 - [x] `uv run ruff check . && uv run ruff format --check .`: clean (2026-12-11).
 - [x] `uv run mypy`: no issues in 234 source files.
-- [x] `uv run pytest --cov`: 4100 passed, coverage 99.36% (floor 90%); 3 failed, the
-      `[awk]` variants in `tests/repo/test_offshore_guardrails.py`, which fail only on a
-      machine whose `awk` is mawk (known, unrelated to this phase).
+- [x] `uv run pytest --cov`: 4100 passed, coverage 99.36% (floor 90%); the 3 `[awk]`
+      cases of `tests/repo/test_offshore_guardrails.py` fail in this
+      container and on `origin/main` too; the cause is not established (suspected
+      session tooling) and this branch doesn't touch them. CI's PR check decides.
 - [x] Static headless render (2026-12-11): the load page rendered by the app on the
       in-memory fakes, saved as HTML with `app.css`, opened in headless Chromium at
       390 px. Seen: loading (empty: "2 Start firing" disabled with its hint; with a

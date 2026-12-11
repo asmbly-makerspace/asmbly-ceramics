@@ -100,7 +100,10 @@ no longer true of a firing load, which now takes a late add. Three things raise 
 stale-page checks. So it becomes one sentence that is true for all of them: "Load L-21
 is firing: that can only be done while it is loading." The tests that quote the old
 text (`tests/domain/test_errors.py`, `test_load.py` around line 304, and
-`tests/web/console/test_loads.py` around lines 657, 659, 722 and 920) change with it.
+`tests/web/console/test_loads.py` around lines 657, 659, 722 and 920) change with it. The
+whole-branch review later found that sentence untrue for a late add to a load marked
+fired meanwhile, so a fired or deleted load now says "Load L-21 is fired: its drop-offs
+and details can't change now."; a firing load keeps the sentence above.
 
 **`domain/load.py`**
 

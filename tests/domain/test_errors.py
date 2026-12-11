@@ -26,6 +26,14 @@ EXPECTED: list[tuple[errors.DomainError, str]] = [
         "Load L-4 is firing: that can only be done while it is loading.",
     ),
     (
+        errors.LoadNotLoading(L4, "fired"),
+        "Load L-4 is fired: its drop-offs and details can't change now.",
+    ),
+    (
+        errors.LoadNotLoading(L4, "deleted"),
+        "Load L-4 is deleted: its drop-offs and details can't change now.",
+    ),
+    (
         errors.AddWhileFiring(L4, AC12),
         "L-4 is already firing. Add AC-12 only if it went into the kiln.",
     ),

@@ -84,8 +84,16 @@ class NotInLoad(DomainError):
 
 
 class LoadNotLoading(DomainError):
+    """A change only a loading load takes. A firing load says so; a fired or deleted one
+    (which a late add to a firing load can also meet) says its drop-offs and details are
+    fixed now, which is true whichever change was asked for."""
+
     def __init__(self, load_id: LoadId, status: str) -> None:
-        super().__init__(f"Load {load_id} is {status}: that can only be done while it is loading.")
+        if status == "firing":
+            message = f"Load {load_id} is firing: that can only be done while it is loading."
+        else:
+            message = f"Load {load_id} is {status}: its drop-offs and details can't change now."
+        super().__init__(message)
         self.load_id = load_id
 
 

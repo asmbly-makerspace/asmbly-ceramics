@@ -339,14 +339,20 @@ def test_a_fired_or_deleted_load_takes_nothing_even_confirmed(status: LoadStatus
     for while_firing in (False, True):
         with pytest.raises(LoadNotLoading) as caught:
             add_to_load(load, a_drop_off(2), confirmed=True, while_firing=while_firing)
-        assert caught.value.message == f"Load L-1 is {status}: that can only be done while it is loading."
+        assert caught.value.message == f"Load L-1 is {status}: its drop-offs and details can't change now."
 
 
-@pytest.mark.parametrize("status", [LoadStatus.FIRING, LoadStatus.FIRED])
-def test_load_not_loading_says_it_needs_loading(status: LoadStatus) -> None:
+@pytest.mark.parametrize(
+    ("status", "why"),
+    [
+        (LoadStatus.FIRING, "that can only be done while it is loading."),
+        (LoadStatus.FIRED, "its drop-offs and details can't change now."),
+    ],
+)
+def test_load_not_loading_says_why(status: LoadStatus, why: str) -> None:
     with pytest.raises(LoadNotLoading) as caught:
         require_loading(a_load(status=status, members=[1]))
-    assert caught.value.message == f"Load L-1 is {status}: that can only be done while it is loading."
+    assert caught.value.message == f"Load L-1 is {status}: {why}"
 
 
 def test_a_firing_load_asks_before_adding() -> None:

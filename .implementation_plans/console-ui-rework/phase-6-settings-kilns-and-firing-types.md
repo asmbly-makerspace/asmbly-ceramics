@@ -226,8 +226,9 @@ In `tests/web/test_style.py`:
 - [x] `uv run ruff check . && uv run ruff format --check .`: clean.
 - [x] `uv run mypy`: no issues in 234 source files.
 - [x] `uv run pytest --cov`: 4224 passed, coverage 99.39%; the 3 `[awk]` cases of
-      `tests/repo/test_offshore_guardrails.py` fail on this machine (mawk), as on the
-      base.
+      `tests/repo/test_offshore_guardrails.py` fail in this container and on
+      `origin/main` too; the cause is not established (suspected session tooling) and
+      this branch doesn't touch them. CI's PR check decides.
 - [x] Locally on the fakes, with headless Chromium at 390, 768 and 1280px (no screenshot
       committed): both sections read, edit, the new-elements confirm and a refused save.
       No page is wider than the screen, and at 390px each table fits its card with Edit

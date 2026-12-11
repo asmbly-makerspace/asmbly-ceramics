@@ -607,6 +607,24 @@ def test_kilns_without_counts_say_not_set(staff: Console) -> None:
     assert "cell-note" not in page
 
 
+def test_an_open_kiln_shows_its_counts_above_the_blank_form(staff: Console) -> None:
+    """The counts form starts blank (each count is as of its own day), so the open row
+    shows the stored counts and their day, as the read row does, and in the confirm."""
+    counts_post(staff, since_elements="41", all_time="1208")
+    for query in ("", "&confirm=elements"):
+        opened = row_of(staff.get(f"{KILNS}?edit=helios{query}").text, "helios")
+        now = '<p>Now: 41 since new elements, 1,208 all time <span class="cell-note">Set Fri Nov 13, 2026'
+        assert now + "</span></p>" in opened
+        assert 'name="since_elements" value=""' in opened  # still blank
+        assert 'name="all_time" value=""' in opened
+
+
+def test_an_open_kiln_without_counts_says_not_set(staff: Console) -> None:
+    opened = row_of(staff.get(f"{KILNS}?edit=helios").text, "helios")
+    assert "<p>Now: not set</p>" in opened
+    assert "cell-note" not in opened
+
+
 def test_firing_types_table_shows_the_program_or_none(staff: Console) -> None:
     program_post(staff, cone="item-5", speed="slow", preheat_hours="2", hold_minutes="15")
     page = staff.get(FIRING_TYPES).text
@@ -617,11 +635,17 @@ def test_firing_types_table_shows_the_program_or_none(staff: Console) -> None:
 
 
 @pytest.mark.parametrize(
-    ("slug", "item", "form"), [("kilns", "helios", "counts"), ("firing-types", "glaze", "program")]
+    ("slug", "item", "form", "first"),
+    [
+        ("kilns", "helios", "counts", "counts-helios-since_elements"),
+        ("firing-types", "glaze", "program", "prog-glaze-cone"),
+    ],
 )
-def test_edit_opens_one_row(staff: Console, slug: str, item: str, form: str) -> None:
+def test_edit_opens_one_row(staff: Console, slug: str, item: str, form: str, first: str) -> None:
     closed = staff.get(f"{SETTINGS}/{slug}").text
-    edit = f'<a class="button button-quiet" href="/console/settings/{slug}?edit={item}#item-{item}">Edit'
+    # The fragment is the open row's first field: the browser focuses it (autofocus is
+    # skipped when the address has a fragment).
+    edit = f'<a class="button button-quiet" href="/console/settings/{slug}?edit={item}#{first}">Edit'
     assert edit in closed
     assert closed.count(">Edit<span") == len(re.findall(r'<tr id="item-', closed))  # one per row
     assert 'class="edit-row"' not in closed
@@ -637,6 +661,9 @@ def test_edit_opens_one_row(staff: Console, slug: str, item: str, form: str) -> 
     assert edit not in opened  # the open row is swapped, not repeated
     assert opened.count(">Edit<span") == closed.count(">Edit<span") - 1
     assert f'<tr class="edit-row" id="item-{item}">' in opened
+    first_field = re.search(r'<input [^>]*id="([^"]+)"', row.split('name="version"')[1])
+    assert first_field is not None
+    assert first_field.group(1) == first  # the Edit link's fragment is the row's first field
 
 
 def test_cancel_returns_to_read(staff: Console) -> None:
@@ -874,7 +901,7 @@ def test_new_elements_asks_first(staff: Console) -> None:
     assert "Firing # for Helios restarts at 1 from its next firing. The all-time count carries on." in confirm
     assert '<input type="hidden" name="confirm" value="1">' in confirm
     assert "Yes, new elements</button>" in confirm
-    assert f'<a class="cancel" href="{KILNS}?edit=helios#item-helios">Cancel</a>' in confirm
+    assert f'<a class="cancel" href="{KILNS}?edit=helios#counts-helios-since_elements">Cancel</a>' in confirm
     assert "New elements fitted…" not in confirm
 
     before = staff.world.studio()
@@ -1186,13 +1213,18 @@ def test_unknown_view_is_active(staff: Console, view: str) -> None:
 
 def test_add_opens_in_place_and_cancel_closes_it(staff: Console) -> None:
     closed = staff.get(f"{SETTINGS}/firing-types").text
-    assert '<a class="button" href="/console/settings/firing-types?add=1#add">Add firing type</a>' in closed
+    # The fragment is the Name field's id, so the browser focuses it (it skips autofocus
+    # when the address has a fragment).
+    assert (
+        '<a class="button" href="/console/settings/firing-types?add=1#add-firing-types">Add firing type</a>'
+    ) in closed
     assert 'id="add"' not in closed
 
     opened = staff.get(f"{SETTINGS}/firing-types?add=1").text
     panel = opened.split('<section class="edit-panel" id="add"')[1].split("</section>")[0]
     assert 'action="/console/settings/firing-types/add"' in panel
     assert "autofocus" in panel
+    assert '<input type="text" id="add-firing-types" name="name"' in panel  # the Add link's fragment
     assert 'name="needs_glaze_type" value="1">' in panel
     assert "Add firing type</button>" in panel
     assert '<a class="cancel" href="/console/settings/firing-types">Cancel</a>' in panel

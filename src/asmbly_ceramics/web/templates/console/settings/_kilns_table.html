@@ -26,6 +26,8 @@
           <form method="post" action="/console/settings/kilns/{{ item.id }}/counts">
             <input type="hidden" name="csrf" value="{{ csrf }}">
             <input type="hidden" name="version" value="{{ studio.version }}">
+            {# The fields start blank (settings.py, `_counts_row`): the counts stored, with their day, are shown above them. #}
+            <p>{% if counts.shown %}Now: {{ counts.shown.since_elements }} since new elements, {{ counts.shown.all_time }} all time <span class="cell-note">Set {{ counts.shown.as_of }}</span>{% else %}Now: not set{% endif %}</p>
             <p class="hint">{{ item.name }}'s counts today. Each fired load's suggested firing numbers count on from them.</p>
             {% if counts.error and counts.error_field not in ("since_elements", "all_time") %}<p class="field-error">{{ counts.error }}</p>{% endif %}
             <div class="form-row">

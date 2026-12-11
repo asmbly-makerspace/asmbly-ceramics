@@ -119,6 +119,11 @@ program on the firing record's controls), so the pull request that lands phase 6
 | 5 | [Settings: sections, lists, emails, history](phase-5-settings-sections.md) | web | L | [x] Complete |
 | 6 | [Settings: kilns and firing types, edit in place](phase-6-settings-kilns-and-firing-types.md) | web | L | [x] Complete |
 
+Complete means built, checked and reviewed on the branch: nothing here reaches AWS
+beyond the merge's ordinary deploy. Each phase doc says the same in its status line.
+The stage checks of phases 2 and 3 (their Verification) are merge conditions: a person
+does them on stage before the merge reaches prod.
+
 ## Dependencies
 
 - Phase 1 and phase 2 depend on nothing.

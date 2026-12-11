@@ -1,6 +1,8 @@
 # Phase 2: Colour roles: purple acts, pink shows state
 
-> **Status:** [x] Complete — 2026-12-11 on branch feat/console-ui-rework
+> **Status:** [x] Complete — 2026-12-11 on branch feat/console-ui-rework. **Merge
+> condition:** the stage check under Verification, done by a person on
+> `https://ceramics-stage.asmbly.org` before the merge reaches prod.
 
 ## Required reading
 
@@ -156,15 +158,20 @@ In `tests/web/test_style.py`:
 
 ## Verification
 
-- [ ] `uv run ruff check . && uv run ruff format --check .`
-- [ ] `uv run mypy`
-- [ ] `uv run pytest --cov`
-- [ ] Not runnable locally: `.claude/skills/` has no `run` skill, and
-      `src/asmbly_ceramics/web/local.py` serves only the drop-off form, not the console.
-      The tests read `app.css` as text and cannot compute a cascade, so the stage check
-      below is a **merge condition**, not a follow-up.
-- [ ] Before the pull request is merged, on stage (the branch deployed there, or
-      straight after the merge's stage deploy and before prod): open the console. The
+- [x] `uv run ruff check . && uv run ruff format --check .`: clean (2026-12-11, run
+      again at the branch's head after the whole-branch review's fixes).
+- [x] `uv run mypy`: no issues in 234 source files (same run).
+- [x] `uv run pytest --cov`: 4237 passed, coverage 99.40% (floor 90%), same run; the 3
+      `[awk]` cases of `tests/repo/test_offshore_guardrails.py` fail in this
+      container and on `origin/main` too; the cause is not established (suspected
+      session tooling) and this branch doesn't touch them. CI's PR check decides.
+- Not runnable locally: `.claude/skills/` has no `run` skill, and
+  `src/asmbly_ceramics/web/local.py` serves only the drop-off form, not the console.
+  The tests read `app.css` as text and cannot compute a cascade, so the stage check
+  below is a **merge condition**, not a follow-up.
+- [ ] **Merge condition, on stage:** before the pull request is merged, on stage (the
+      branch deployed there, or straight after the merge's stage deploy and before
+      prod): open the console. The
       Sign out button in the band is readable, the buttons and links are purple, Delete
       is red, the current tab's underline is pink, and `/` looks as before.
 

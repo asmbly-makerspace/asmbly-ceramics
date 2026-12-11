@@ -127,7 +127,9 @@ heading.
   open, status 409. This replaces phase 1's `problem` banner.
 - The panel (`<section class="panel" id="confirm-late">`, above the load card):
   - `<h3>Add AC-264 to L-21?</h3>`
-  - "L-21 is already firing. Add it only if it went into the kiln."
+  - `AddWhileFiring`'s own message, passed from the route as `late_question`: "L-21 is
+    already firing. Add AC-264 only if it went into the kiln." (The whole-branch review
+    moved it out of the template, which had restated it.)
   - "AC-264 gets the “Ready for pickup” email with the rest when L-21 is marked
     fired."
   - A form, POST `.../add`, with `drop_off`, `while_firing=1` and `waiting=open`, and
@@ -270,9 +272,10 @@ In `tests/web/test_style.py`:
 
 - [x] `uv run ruff check . && uv run ruff format --check .`: clean (2026-12-11).
 - [x] `uv run mypy`: no issues in 234 source files.
-- [x] `uv run pytest --cov`: 4123 passed, coverage 99.37% (floor 90%); 3 failed, the
-      `[awk]` variants in `tests/repo/test_offshore_guardrails.py`, which fail only on a
-      machine whose `awk` is mawk (known, unrelated to this phase).
+- [x] `uv run pytest --cov`: 4123 passed, coverage 99.37% (floor 90%); the 3 `[awk]`
+      cases of `tests/repo/test_offshore_guardrails.py` fail in this
+      container and on `origin/main` too; the cause is not established (suspected
+      session tooling) and this branch doesn't touch them. CI's PR check decides.
 - [x] Static headless render (2026-12-11): the load page rendered by the app on the
       in-memory fakes, saved as HTML with `app.css`, opened in headless Chromium at
       390px and 1280px. Seen: loading, the load card (pink top edge) and the dashed,

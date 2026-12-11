@@ -236,9 +236,10 @@ needs no change: the smoke test still asks for `/console/settings`.
 - [x] `uv run ruff check . && uv run ruff format --check .`: all checks passed, 353
       files already formatted.
 - [x] `uv run mypy`: no issues in 234 source files.
-- [x] `uv run pytest --cov`: 4203 passed, 3 failed, coverage 99.39% (floor 90%). The 3
-      are `tests/repo/test_offshore_guardrails.py`'s `[awk]` variants, which fail on a
-      machine whose `awk` is mawk; known, not this phase's.
+- [x] `uv run pytest --cov`: 4203 passed, coverage 99.39% (floor 90%); the 3 `[awk]`
+      cases of `tests/repo/test_offshore_guardrails.py` fail in this
+      container and on `origin/main` too; the cause is not established (suspected
+      session tooling) and this branch doesn't touch them. CI's PR check decides.
 - [x] `uv run python scripts/smoke.py` is not run locally (it needs a site). Instead,
       `test_settings_without_a_session_goes_to_sign_in_with_next` pins what it checks.
 - [x] Locally on the fakes: each section (the six lists, a retired view, an open add

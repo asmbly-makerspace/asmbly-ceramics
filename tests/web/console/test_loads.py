@@ -685,7 +685,7 @@ def test_adding_to_a_firing_load_from_a_stale_page_asks_first(staff: Console) ->
 
     assert answer.status_code == 409
     assert "Add AC-2 to L-1?" in text(answer)
-    assert "L-1 is already firing. Add it only if it went into the kiln." in text(answer)
+    assert "L-1 is already firing. Add AC-2 only if it went into the kiln." in text(answer)
     assert load_of(staff) == before
     assert state(staff, DropOffId(2)) is DropOffState.WAITING
     assert staff.world.records.load_events(LoadId(1))[-1].what == "Started firing"
@@ -750,7 +750,7 @@ def test_a_fired_load_and_its_drop_offs_cannot_be_changed(staff: Console) -> Non
     fire(staff)
 
     edit = staff.post("/console/loads/L-1/edit", edit_fields(staff, "helios", "bisque", "2026-11-14"))
-    assert "Load L-1 is fired: that can only be done while it is loading." in text(edit)
+    assert "Load L-1 is fired: its drop-offs and details can't change now." in text(edit)
     assert "Load L-1 is fired" in text(add(staff, "AC-2"))
     assert "Load L-1 is fired" in text(staff.post("/console/loads/L-1/remove", {"drop_off": "AC-1"}))
     reject = staff.post(
@@ -951,7 +951,7 @@ def test_a_stale_page_s_name_search_or_fire_says_why_nothing_happened(staff: Con
     answer = add(staff, "robin")
 
     assert answer.status_code == 400
-    assert "Load L-1 is fired: that can only be done while it is loading." in text(answer)
+    assert "Load L-1 is fired: its drop-offs and details can't change now." in text(answer)
     assert "Robin Sample" not in text(answer)
     assert load_of(staff).members == (DropOffId(1),)
 
@@ -2611,7 +2611,8 @@ def test_a_late_add_asks_first(staff: Console) -> None:
     page = text(answer)
     asked = section(page, "confirm-late")
     assert "Add AC-2 to L-1?" in asked
-    assert "L-1 is already firing. Add it only if it went into the kiln." in asked
+    # The domain's own question (`AddWhileFiring`'s message), not a copy in the template.
+    assert "L-1 is already firing. Add AC-2 only if it went into the kiln." in asked
     assert "AC-2 gets the “Ready for pickup” email with the rest when L-1 is marked fired." in asked
     assert '<input type="hidden" name="while_firing" value="1">' in asked
     assert asked.index("Yes, add AC-2") < asked.index("Don't add")  # the keyboard meets "Yes" first
@@ -2636,6 +2637,27 @@ def test_a_confirmed_late_add_joins_the_firing_load(staff: Console, caplog: pyte
     assert f"{STAFF} · Added AC-2 while firing" in page
     assert "2 Bisque drop-offs are still waiting." in page
     assert WAITING_NAME not in caplog.text
+
+
+@pytest.mark.parametrize("question", ["late add", "mismatch"])
+def test_while_a_late_add_asks_mark_fired_reads_as_text(staff: Console, question: str) -> None:
+    """ "Add AC-n to L-n?" and its firing-type mismatch are questions too: "3 Mark fired"
+    reads as text above them, so the question is the only thing to answer."""
+    firing_with_three_waiting(staff)
+    if question == "late add":
+        asked = late_add(staff, "AC-2")
+    else:
+        staff.drop_off(5, firing_type="glaze", glaze_type="house-dip-glaze")
+        asked = late_add(staff, "AC-5", while_firing="1")
+
+    assert asked.status_code == 409
+    assert 'id="confirm-late"' in asked.text
+    steps = steps_of(asked.text)
+    assert "<form" not in steps
+    assert "step-next" not in steps
+    assert '<li class="step-later"><span class="step-label">3 Fired</span></li>' in steps
+    assert 'id="fire-hint"' not in asked.text
+    assert 'action="/console/loads/L-1/fire"' not in asked.text
 
 
 def test_a_late_add_of_another_firing_type_asks_twice(staff: Console) -> None:
@@ -2669,7 +2691,7 @@ def test_a_late_add_after_the_load_was_fired_is_refused(staff: Console) -> None:
     answer = late_add(staff, "AC-2", while_firing="1")
 
     assert answer.status_code == 400
-    assert "Load L-1 is fired: that can only be done while it is loading." in text(answer)
+    assert "Load L-1 is fired: its drop-offs and details can't change now." in text(answer)
     assert load_of(staff) == before
     assert state(staff, DropOffId(2)) is DropOffState.WAITING
 
@@ -3008,7 +3030,7 @@ def fired_after_the_add(staff: Console) -> None:
 
 FIRED_ABOVE = (
     '<div class="notice notice-error" role="alert"><h2>Load L-1 is fired: '
-    "that can only be done while it is loading.</h2>"
+    "its drop-offs and details can&#39;t change now.</h2>"
 )
 
 
