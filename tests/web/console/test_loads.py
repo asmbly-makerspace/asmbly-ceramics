@@ -52,6 +52,7 @@ from tests.domain.builders import (
 )
 from tests.use_cases.flows import ATHENA, HELIOS, STAFF_MEMBER, fired, loaded, send_all
 from tests.web.console.conftest import OUTSIDER, Console, events
+from tests.web.test_logging import holds
 
 L_1 = LoadId(1)
 
@@ -1853,7 +1854,7 @@ def test_each_reached_step_offers_change_who_from_a_list(staff: Console) -> None
     assert 'action="/console/loads/L-1/steps/started/by"' in page
     assert who_options(page, "started") == ["Bea", STAFF]  # sorted, the viewer included
     assert f'<option value="{STAFF}" selected>' in page
-    assert "Staff who moved a load in the last 8 weeks, and you." in page
+    assert "Staff on the open loads and the loads of the last 8 weeks, and you." in page
     assert '<input type="text" id="step-started-by"' not in page  # nothing to type a name into
 
     edited = staff.post(
@@ -1887,6 +1888,18 @@ def test_who_started_firing_changed(staff: Console) -> None:
     assert "Saved who did that step." in page
     assert "by sam.k</span>" in page
     assert f"Changed who started firing: {STAFF} → sam.k" in page  # the history keeps the old name
+
+
+def test_every_name_offered_is_accepted(staff: Console) -> None:
+    """The page and the server use one list: each name the page offers saves."""
+    start(staff)
+    for name in ("Bea", "sam.k"):
+        moved_a_load(staff, name)
+    offered = who_options(text(staff.get("/console/loads/L-1")), "started")
+    assert offered == ["Bea", STAFF, "sam.k"]
+    for name in offered:
+        assert change_who(staff, "started", name).status_code == 303
+        assert load_of(staff).started_by == name
 
 
 def test_an_old_loads_unrecorded_step_can_be_filled_in(staff: Console) -> None:
@@ -1924,7 +1937,8 @@ def test_change_who_refuses_anyone_not_on_the_list(
     assert '<option value="" disabled selected>Pick who did it</option>' in page
     if sent:
         assert sent not in answer.text  # never shown back
-        assert sent not in caplog.text  # never logged
+        for record in caplog.records:  # never logged, in a message or a field
+            assert not holds(record, sent), record.getMessage()
     assert "<script>" not in answer.text
     assert load_of(staff) == before
 

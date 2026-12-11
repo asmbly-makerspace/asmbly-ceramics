@@ -31,7 +31,7 @@
         <input type="hidden" name="version" value="{{ load.version }}">
         <div class="field{% if row.who_error %} field-invalid{% endif %}">
           <label for="{{ by_id }}">{{ row.who_prompt }}</label>
-          <p class="hint" id="{{ by_id }}-hint">Staff who moved a load in the last {{ recent_weeks }} weeks, and you. The time stays as it is.</p>
+          <p class="hint" id="{{ by_id }}-hint">Staff on the open loads and the loads of the last {{ recent_weeks }} weeks, and you. The time stays as it is.</p>
           {% if row.who_error %}<p class="field-error" id="{{ by_id }}-error">{{ row.who_error }}</p>{% endif %}
           <select id="{{ by_id }}" name="by" required aria-describedby="{{ by_id }}-hint{% if row.who_error %} {{ by_id }}-error{% endif %}"{% if row.who_error %} autofocus{% endif %}>
             {% if row.who_value not in staff_choices %}<option value="" disabled selected>Pick who did it</option>{% endif %}

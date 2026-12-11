@@ -484,7 +484,8 @@ class ChangeStepBy:
         Only a username that came from a sign-in can be named, so a step's "who" never
         holds a typed name: this repository can't read the staff group to check one."""
         load = _load(self._records, load_id)
-        if by not in staff_choices(self._records, self._clock.now(), load, staff):
+        history = self._records.load_events(load.id)
+        if by not in staff_choices(self._records, self._clock.now(), load, history, staff):
             raise StaffNotListed(load_id)
         changed = change_step_by(load, step, by)
         _check_version(load, version)
@@ -528,39 +529,37 @@ def _steps_by(load: Load) -> list[str | None]:
     return [load.started_by, load.firing_started_by, load.fired_by]
 
 
-def recent_staff(
-    records: Records, now: datetime, load: Load, history: Sequence[LoadEvent]
+def staff_choices(
+    records: Records, now: datetime, load: Load, history: Sequence[LoadEvent], staff: StaffMember
 ) -> tuple[str, ...]:
-    """The staff who moved a load lately: the usernames on the loading and firing loads,
-    on the loads fired that are dated in the last `RECENT_LOADS`, and on `load`'s steps
-    and `history` (its history), case-insensitively sorted. Each came from a sign-in, or from a "Change
-    who" that could only pick one of them. An index read bounded by dates, as the loads
-    list's."""
+    """Whom "Change who" may name, case-insensitively sorted: the page offers exactly
+    these and `ChangeStepBy` accepts exactly these. The usernames on the loading and
+    firing loads, on the fired loads dated in the last `RECENT_LOADS`, on `load`'s steps
+    and `history`, and `staff`'s own. Each came from a sign-in, or from a "Change who"
+    that could only pick one of them, so none is a typed name.
+
+    Three index reads: the two open statuses, and the fired loads by date, from
+    `RECENT_LOADS` back to `NUMBERS_READ_AHEAD` ahead (a load can be planned ahead and
+    fired before its date, as the firing numbers allow for)."""
     day = now.astimezone(STUDIO_TZ).date()
     recent = [
         *records.loads_in({LoadStatus.LOADING, LoadStatus.FIRING}),
         *records.loads_dated_between({LoadStatus.FIRED}, day - RECENT_LOADS, day + NUMBERS_READ_AHEAD),
     ]
-    names = [*_steps_by(load), *(e.by for e in history)]
+    names = [*_steps_by(load), *(e.by for e in history), staff.username]
     names += [name for other in recent for name in _steps_by(other)]
     return tuple(sorted({name for name in names if name}, key=lambda name: (name.lower(), name)))
 
 
-class RecentStaff:
+class StaffChoices:
     def __init__(self, records: Records, clock: Clock) -> None:
         self._records = records
         self._clock = clock
 
-    def __call__(self, load: Load, history: Sequence[LoadEvent]) -> tuple[str, ...]:
-        """`recent_staff` for the load page's "Change who" (with `ViewLoad`'s load and
+    def __call__(self, load: Load, history: Sequence[LoadEvent], staff: StaffMember) -> tuple[str, ...]:
+        """`staff_choices` for the load page's "Change who" (with `ViewLoad`'s load and
         history, so neither is read twice). A read: logs nothing."""
-        return recent_staff(self._records, self._clock.now(), load, history)
-
-
-def staff_choices(records: Records, now: datetime, load: Load, staff: StaffMember) -> frozenset[str]:
-    """Whom "Change who" may name: `recent_staff`, and the staff member changing it."""
-    history = records.load_events(load.id)
-    return frozenset((*recent_staff(records, now, load, history), staff.username))
+        return staff_choices(self._records, self._clock.now(), load, history, staff)
 
 
 def _kiln_counts(studio: Studio, kiln: ItemId) -> KilnCounts | None:

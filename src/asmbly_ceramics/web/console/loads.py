@@ -119,7 +119,7 @@ _STEP_WHO_PROMPTS = {
     Step.FIRING: "Who started firing",
     Step.FIRED: "Who marked it fired",
 }
-STEP_BY_TYPED_MAX = 64  # what a refused "Save who" keeps of the text typed
+STEP_BY_KEPT_MAX = 64  # what a refused "Save who" keeps of the pick, to select it again
 _CURRENT_STEP = {
     LoadStatus.LOADING: Step.STARTED,
     LoadStatus.FIRING: Step.FIRING,
@@ -539,10 +539,7 @@ def _load_page(
         "fired": load.status is LoadStatus.FIRED,
         "steps": _step_rows(view, step_form),
         "recent_weeks": RECENT_LOADS.days // 7,
-        "staff_choices": sorted(
-            {*console.recent_staff(load, view.history), staff.member.username},
-            key=lambda name: (name.lower(), name),
-        ),
+        "staff_choices": console.staff_choices(load, view.history, staff.member),
         "record": _record_context(view, record, studio),
         "history": [(austin_time(e.at), e.by, e.what) for e in view.history],
         "members": [_member_row(d) for d in view.members],
@@ -1041,7 +1038,7 @@ async def change_step_by(request: Request) -> Response:
     step = _step(request)
     version = form_version(form)
     posted = form.get("by", "")  # checked whole against the list; only what is kept is cut
-    typed = posted[:STEP_BY_TYPED_MAX]
+    typed = posted[:STEP_BY_KEPT_MAX]
 
     def refused(error: str, status: int) -> Response:
         view = _view(request, id)

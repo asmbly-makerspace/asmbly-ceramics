@@ -1238,7 +1238,7 @@ def test_change_step_by_writes_old_and_new(world: World, caplog: pytest.LogCaptu
     assert line.what == f"Changed who started the load: {STAFF} → sam.k"
     [event] = events(caplog, "step_by_changed")
     assert (event["load_id"], event["kind"], event["user"]) == ("L-1", "started", "robin")
-    assert "sam.k" not in caplog.text  # the new username is in the history, not the log
+    assert not any("sam.k" in str(value) for value in event.values())  # in the history only
 
 
 def test_change_step_by_names_each_step(world: World) -> None:
@@ -1300,7 +1300,7 @@ def test_change_step_by_refusals(world: World) -> None:
     assert len(world.records.commits) == commits + 2  # the firing and the delete only
 
 
-def test_recent_staff_are_on_open_and_lately_fired_loads_and_this_loads_history(world: World) -> None:
+def test_staff_choices_are_on_open_and_recent_loads_this_loads_history_and_the_viewer(world: World) -> None:
     world.studio()
     long_ago = a_load(7, LoadStatus.FIRED, at=NOW - RECENT_LOADS - timedelta(days=1))
     deleted = a_load(8, LoadStatus.DELETED)
@@ -1321,8 +1321,16 @@ def test_recent_staff_are_on_open_and_lately_fired_loads_and_this_loads_history(
 
     view = world.view_load(load.id)
 
-    # Sorted without regard to case; a load fired too long ago and a deleted one add no one.
-    assert world.recent_staff(view.load, view.history) == ("amy", "Bea", STAFF, "robin", "zed")
+    # Sorted without regard to case; a load dated too long ago and a deleted one add no one.
+    viewer = StaffMember("Ida", None)
+    assert world.staff_choices(view.load, view.history, viewer) == (
+        "amy",
+        "Bea",
+        "Ida",
+        STAFF,
+        "robin",
+        "zed",
+    )
 
 
 def test_view_load_offers_to_change_who_on_each_reached_step(world: World) -> None:

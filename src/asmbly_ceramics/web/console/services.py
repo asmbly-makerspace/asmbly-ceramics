@@ -19,9 +19,9 @@ from asmbly_ceramics.use_cases.loads import (
     DeleteLoad,
     ListLoads,
     MarkFired,
-    RecentStaff,
     RemoveFromLoad,
     SaveFiringRecord,
+    StaffChoices,
     StartFiring,
     StartLoad,
     ViewLoad,
@@ -87,7 +87,7 @@ class ConsoleServices:
     save_firing_record: SaveFiringRecord
     correct_step_time: CorrectStepTime
     change_step_by: ChangeStepBy
-    recent_staff: RecentStaff
+    staff_choices: StaffChoices
     firing_log: FiringLog
     # Firing notes (#17): on the load page, the notes search, and the firing log's counts
     write_note: WriteNote
