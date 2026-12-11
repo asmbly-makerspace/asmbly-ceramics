@@ -106,7 +106,7 @@ delivered and changes one rule of #4. The pull requests say `Refs #4`, `Refs #6`
 
 | Phase | Title | Domain | Size | Status |
 | --- | --- | --- | --- | --- |
-| 1 | [Adding a drop-off to a firing load](phase-1-adding-to-a-firing-load.md) | app, docs | M | [ ] Pending |
+| 1 | [Adding a drop-off to a firing load](phase-1-adding-to-a-firing-load.md) | app, web, docs | M | [ ] Pending |
 | 2 | [Colour roles: purple acts, pink shows state](phase-2-colour-roles.md) | web | S | [ ] Pending |
 | 3 | [The load's status steps, timeline and edit-in-place](phase-3-load-steps-and-timeline.md) | web | L | [ ] Pending |
 | 4 | [The load page's waiting tray](phase-4-load-page-waiting-tray.md) | web, docs | M | [ ] Pending |
@@ -128,15 +128,15 @@ delivered and changes one rule of #4. The pull requests say `Refs #4`, `Refs #6`
 
 | Pair | Verdict | Why |
 | --- | --- | --- |
-| 1, 2 | parallel-safe | 1 is `domain/`, `use_cases/`, `composition.py`, their tests and `docs/architecture.md`; 2 is `app.css`, `brand.py`, `test_style.py` |
-| 1, 3 | parallel-safe | 3 changes templates, `web/console/loads.py`, `app.css` and `tests/web/console/`; 1 touches none of them |
+| 1, 2 | parallel-safe | 1 is `domain/`, `use_cases/`, `composition.py`, the add route in `web/console/loads.py`, their tests and `docs/architecture.md`; 2 is `app.css`, `brand.py`, `test_style.py` |
+| 1, 3 | sequential-only | both modify `web/console/loads.py` and `tests/web/console/test_loads.py` (1 only catches `AddWhileFiring` in the add route) |
 | 1, 5 | parallel-safe | no shared file |
 | 3, 5 | sequential-only | both modify `web/static/app.css` |
 | 4, 5 / 4, 6 | sequential-only | `web/static/app.css` |
 | 3, 6 | sequential-only | `web/static/app.css` |
 | 2, anything else | 2 first | every web phase uses its tokens |
 
-Suggested order: 1 and 2 together, then 3, 4, 5 and 6 one after another. 5 can go
+Suggested order: 1 and 2 together, then 3 (after 1 has merged), 4, 5 and 6 one after another. 5 can go
 before 3 if settings matter more.
 
 ## Admin actions

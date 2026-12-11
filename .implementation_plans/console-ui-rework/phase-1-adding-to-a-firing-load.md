@@ -39,8 +39,12 @@ None.
   first. `ViewLoad` reads the waiting list for every live load.
 - `src/asmbly_ceramics/composition.py`: `AddToLoad(records, clock)`.
 - `tests/use_cases/conftest.py`: the same.
-- `src/asmbly_ceramics/web/console/loads.py`: the existing add route passes
-  `while_firing=False`, so a firing load is still refused there until phase 4.
+- `src/asmbly_ceramics/web/console/loads.py`: `add_to_load` (the route) catches
+  `AddWhileFiring` beside `LoadNotLoading` and shows its message above the page (the
+  `problem` banner, status 409). Without this, a stale page's add to a firing load would
+  be a 500. It never passes `while_firing`, so no page adds to a firing load until
+  phase 4.
+- `tests/web/console/test_loads.py`: the test below.
 - `tests/domain/test_load.py`, `tests/use_cases/test_loads.py`: the tests below.
 - `docs/architecture.md`: the load bullet's rule ("drop-offs are added and removed only
   while it is loading") becomes "added and removed while it is loading; while firing, a
@@ -151,6 +155,12 @@ class AddToLoad:
   confirm, mark fired. One ready email for each member, the late one included.
 - `test_view_of_a_firing_and_a_fired_load_carries_the_waiting_list`
 - `test_nothing_logged_names_a_person`: the existing log check, extended to the late add.
+
+**`tests/web/console/test_loads.py`**
+
+- `test_adding_to_a_firing_load_from_a_stale_page_says_it_is_firing`: a POST to
+  `/console/loads/L-n/add` with an ID, on a firing load, answers 409 with "L-n is already
+  firing. Add AC-n only if it went into the kiln." and the load is unchanged.
 
 ## Acceptance criteria
 
