@@ -31,7 +31,8 @@ None.
 
 ## Files to modify
 
-- `src/asmbly_ceramics/domain/errors.py`: add `AddWhileFiring`.
+- `src/asmbly_ceramics/domain/errors.py`: add `AddWhileFiring`, and reword
+  `LoadNotLoading`'s message.
 - `src/asmbly_ceramics/domain/load.py`: add `accepts_late_drop_offs`, and change
   `add_to_load` to take `while_firing`; update the module docstring's rule.
 - `src/asmbly_ceramics/use_cases/loads.py`: `AddToLoad` takes the clock and
@@ -44,8 +45,9 @@ None.
   `problem` banner, status 409). Without this, a stale page's add to a firing load would
   be a 500. It never passes `while_firing`, so no page adds to a firing load until
   phase 4.
-- `tests/web/console/test_loads.py`: the test below.
-- `tests/domain/test_load.py`, `tests/use_cases/test_loads.py`: the tests below.
+- `tests/web/console/test_loads.py`: the test below, and the old message's text.
+- `tests/domain/test_load.py`, `tests/domain/test_errors.py`, `tests/use_cases/test_loads.py`:
+  the tests below, and the old message's text.
 - `docs/architecture.md`: the load bullet's rule ("drop-offs are added and removed only
   while it is loading") becomes "added and removed while it is loading; while firing, a
   missed drop-off can still be added, one at a time and after a confirm, with a history
@@ -69,6 +71,14 @@ class AddWhileFiring(DomainError):
 ```
 
 The message names IDs only.
+
+`LoadNotLoading`'s message ("Load L-21 is firing: nothing can be added or removed.") is
+no longer true of a firing load, which now takes a late add. Three things raise it:
+`change_load`, `remove_from_load` and `add_to_load` in the domain, plus the routes'
+stale-page checks. So it becomes one sentence that is true for all of them: "Load L-21
+is firing: that can only be done while it is loading." The tests that quote the old
+text (`tests/domain/test_errors.py`, `test_load.py` around line 304, and
+`tests/web/console/test_loads.py` around lines 657, 659, 722 and 920) change with it.
 
 **`domain/load.py`**
 
@@ -142,6 +152,8 @@ class AddToLoad:
   `while_firing=True`.
 - `test_removing_from_a_firing_load_is_still_refused`: `LoadNotLoading`.
 - `test_accepts_late_drop_offs_only_while_firing`: covers each status.
+- `test_load_not_loading_says_it_needs_loading`: the new text, for firing and for
+  fired.
 - `test_a_firing_load_still_cannot_start_firing`: `can_start_firing` is False.
 
 **`tests/use_cases/test_loads.py`**

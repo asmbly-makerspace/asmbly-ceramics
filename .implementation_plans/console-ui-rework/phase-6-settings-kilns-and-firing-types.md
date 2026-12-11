@@ -1,0 +1,181 @@
+# Phase 6: Settings: kilns and firing types, edit in place
+
+> **Status:** [ ] Pending
+
+## Required reading
+
+- [README](README.md), "Overview" (settings A).
+- [Phase 5](phase-5-settings-sections.md), its hand-off: `Section`, `_section_page`,
+  `list.html`, and the `?add=1` and `.edit-panel` pattern.
+- The design canvas's "Main" (Kilns A) and "Settings-A (chosen)" artboards
+  (https://claude.ai/artifact/Jo23jYGs7qHJ4dQZj11YiJ): the kilns table with counts
+  columns, the edit row, and "New elements fitted…".
+- `src/asmbly_ceramics/web/console/settings.py`: `ProgramForm`, `CountsForm`,
+  `_program_row`, `_counts_row`, `program_values`, `set_default_program`,
+  `set_kiln_counts`, `record_new_elements`.
+- `src/asmbly_ceramics/domain/`: `describe_program`, `nameable_cones`, `KilnCounts`
+  (`since_elements`, `all_time`, `as_of`).
+- `tests/web/console/test_settings.py`: the program, counts and new-elements tests.
+
+## Goal
+
+The kilns and firing types sections show their facts in columns, with one Edit per row.
+Edit swaps that row for its forms, server-side; Cancel and a successful Save swap it
+back.
+
+- **Kilns:** the columns are "Since new elements" and "All time", with the date the
+  counts were set. The edit row holds:
+  - the counts form;
+  - "New elements fitted…", which asks before it restarts the firing number;
+  - Retire.
+- **Firing types:** a "Default program" column (cone · speed · preheat · hold, or
+  "None"). The edit row holds the program form and Retire.
+
+After this phase, no `<details>` is left anywhere in the console.
+
+## Files to create
+
+- `src/asmbly_ceramics/web/templates/console/settings/_kilns_table.html`
+- `src/asmbly_ceramics/web/templates/console/settings/_firing_types_table.html`
+
+## Files to modify
+
+- `src/asmbly_ceramics/web/templates/console/settings/list.html`: include the kilns or
+  firing types table for those sections, the plain table otherwise. Drop the extra
+  `<details>` rows.
+- `src/asmbly_ceramics/web/console/settings.py`:
+  - `section_page` reads `?edit=<item>` and `?confirm=elements`;
+  - `_counts_row` and `_program_row` gain `editing` and the column values;
+  - `record_new_elements` requires `confirm=1`.
+- `src/asmbly_ceramics/web/static/app.css`:
+  - `.edit-row`, and number columns right-aligned with `font-variant-numeric:
+    tabular-nums`;
+  - remove `summary`, `details.panel > summary` and the other rules left only for
+    `<details>`.
+- `tests/web/console/test_settings.py`, `tests/web/test_style.py`: below.
+
+## Implementation details
+
+### web
+
+**Who may reach it:** as phase 5. GET needs `require_staff`; every POST needs
+`require_staff_post` (session, CSRF). No route is added.
+
+**`?edit=<item>`** on `/console/settings/kilns` and `/console/settings/firing-types`:
+
+- It is kept only if it is the ID of an item in that list (active or retired view).
+  Otherwise it is ignored and never echoed.
+- One row is in edit at a time. Edit is a link `?edit=<id>#item-<id>`, with visually
+  hidden text "Edit Athena".
+- A refused program or counts save opens its item's row (`ProgramForm.item`,
+  `CountsForm.item`), as `open` does today.
+- The edit row is `<tr class="edit-row" id="item-<id>"><td colspan="…">`, holding an
+  `.edit-panel`. Cancel links back to the section, `#item-<id>`.
+- In the retired view rows have no Edit, only Bring back and Delete (phase 5).
+
+**Kilns table (`_kilns_table.html`).**
+
+| Kiln | Since new elements | All time | In use | |
+| --- | --- | --- | --- | --- |
+| Athena | 41 | 1,208 | In use | Edit |
+
+- Counts come from `item.counts`, formatted with `,`, with "Set May 3" (`as_of`) as a
+  muted line under the numbers. "Not set" when there are none.
+- **The edit row**, in this order:
+  1. **Firing counts** form (POST `/console/settings/kilns/{id}/counts`): the two number
+     fields, starting blank as today (`_counts_row`'s docstring says why), the hint
+     "Athena's counts today. Each fired load's suggested firing numbers count on from
+     them.", and "Save counts".
+  2. **"New elements fitted…"**, a quiet button-styled link to
+     `?edit=<id>&confirm=elements#item-<id>`. With `confirm=elements` it becomes the
+     confirm:
+     - "Firing # for Athena restarts at 1 from its next firing. The all-time count
+       carries on.";
+     - a POST to `/new-elements` with `confirm=1`, "Yes, new elements";
+     - Cancel.
+  3. **Retire** (the existing POST), at the panel's foot.
+  4. **Cancel.**
+- `record_new_elements` without `confirm=1` changes nothing and shows that confirm, so a
+  stale or crafted POST can't restart the count in one tap. This is a behaviour change:
+  today one click in an opened `<details>` posts it.
+
+**Firing types table (`_firing_types_table.html`).**
+
+| Firing type | Default program | Tags | In use | |
+| --- | --- | --- | --- | --- |
+| Glaze | Cone 6 · Slow · 2 h preheat · 10 min hold | Needs a glaze type | In use | Edit |
+
+- The program summary is `describe_program` (as the `<summary>` shows today), or
+  "None".
+- **The edit row:**
+  1. **Default program** form (POST `/console/settings/firing-types/{id}/program`): cone,
+     speed, preheat hours and hold minutes, with the hint, and "Save program".
+  2. **Retire.**
+  3. **Cancel.**
+
+**Phone.** The tables keep their `.table-box` horizontal scroll. The edit row's panel
+spans every column, and its forms stack.
+
+**Redirects.** Unchanged from phase 5: success lands on the section without `edit`, so
+the row is back in read mode with the notice.
+
+## Tests
+
+In `tests/web/console/test_settings.py`:
+
+- `test_kilns_table_shows_counts_and_their_date`, `test_kilns_without_counts_say_not_set`
+- `test_firing_types_table_shows_the_program_or_none`
+- `test_edit_opens_one_row[kilns|firing-types]`, `test_cancel_returns_to_read`
+- `test_unknown_edit_is_ignored_and_not_echoed`: `?edit=<script>` and an ID from
+  another list.
+- `test_a_refused_counts_save_reopens_its_row_with_the_error`
+- `test_a_refused_program_save_reopens_its_row_with_the_error`
+- `test_new_elements_asks_first`: GET with `confirm=elements` shows the confirm;
+  `POST /new-elements` without `confirm` changes nothing and shows it; with
+  `confirm=1` it records, and the next suggested firing number is 1.
+- `test_retire_from_the_edit_row`
+- `test_no_details_anywhere_in_the_console`: no file under `templates/console/`
+  contains `<details`.
+
+In `tests/web/test_style.py`:
+
+- `test_summaries_and_action_links_are_at_least_44px`: renamed
+  `test_action_links_are_at_least_44px`, with `summary` dropped since the rule is gone.
+
+## Acceptance criteria
+
+1. Kilns show "Since new elements" and "All time" as columns, with when they were set,
+   or "Not set".
+2. Firing types show their default program as a column, or "None".
+3. One Edit per row opens that row's forms in place. Cancel and a successful Save
+   return to read mode, and a refused save reopens its row with the error.
+4. "New elements fitted…" always asks before restarting the firing number.
+5. No `<details>` remains in the console's templates.
+
+## Verification
+
+- [ ] `uv run ruff check . && uv run ruff format --check .`
+- [ ] `uv run mypy`
+- [ ] `uv run pytest --cov`
+- [ ] Locally on the fakes: screenshots of both sections, read and edit, at 390px and
+      1280px.
+- [ ] After the merge, on stage:
+  - set a test kiln's counts;
+  - see them in the columns;
+  - record new elements through the confirm;
+  - set and clear a firing type's default program.
+
+## Rollout
+
+Nothing reaches AWS beyond the merge's deploy. Undo: a revert pull request.
+
+## Admin actions
+
+None beyond the README's note to staff after phases 3 and 5.
+
+## Hand-off
+
+- [ ] The console has no `<details>`, and `test_no_details_anywhere_in_the_console`
+      keeps it that way.
+- [ ] A new section (the kiln schedule, #9; a glaze log) adds a `Section` value, a nav
+      link and a template, and reuses `?edit=` and `.edit-panel`.
