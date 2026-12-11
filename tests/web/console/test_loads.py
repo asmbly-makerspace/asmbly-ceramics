@@ -36,6 +36,7 @@ from asmbly_ceramics.domain.load import Load, LoadStatus
 from asmbly_ceramics.domain.studio import STARTING_CONES, CatalogList
 from asmbly_ceramics.mail.compose import austin_time
 from asmbly_ceramics.ports.records import CommitOutcomeUnknown, Conflict, Put, Update
+from asmbly_ceramics.ports.staff import StaffMember
 from asmbly_ceramics.use_cases.loads import NOTES_MOVED_MAX
 from asmbly_ceramics.use_cases.reject import RejectRequest
 from tests.domain.builders import (
@@ -1834,13 +1835,26 @@ def change_who(console: Console, step: str, by: str, *, version: str = "") -> ht
     return console.post(f"/console/loads/L-1/steps/{step}/by", {"version": v, "by": by})
 
 
-def test_each_reached_step_offers_change_who(staff: Console) -> None:
+def moved_a_load(console: Console, username: str) -> None:
+    """`username` starts a load (the next ID), so it is on the "Change who" list."""
+    console.world.start_load(ATHENA, ItemId("bisque"), None, StaffMember(username, None), test=True)
+
+
+def who_options(page: str, step: str) -> list[str]:
+    select = page.split(f'<select id="step-{step}-by"')[1].split("</select>")[0]
+    return re.findall(r'<option value="([^"]*)"', select)
+
+
+def test_each_reached_step_offers_change_who_from_a_list(staff: Console) -> None:
     start(staff)
+    moved_a_load(staff, "Bea")
     page = text(staff.get("/console/loads/L-1"))
     assert page.count("<summary>Change who</summary>") == 1  # only the step reached
     assert 'action="/console/loads/L-1/steps/started/by"' in page
-    assert f'id="step-started-by" name="by" value="{STAFF}"' in page
-    assert f'<option value="{STAFF}">' in page.split('<datalist id="staff-seen">')[1]
+    assert who_options(page, "started") == ["Bea", STAFF]  # sorted, the viewer included
+    assert f'<option value="{STAFF}" selected>' in page
+    assert "Staff who moved a load in the last 8 weeks, and you." in page
+    assert '<input type="text" id="step-started-by"' not in page  # nothing to type a name into
 
     edited = staff.post(
         "/console/loads/L-1/edit", edit_fields(staff, "athena", "bisque", "2026-11-13") | {"test": "1"}
@@ -1855,14 +1869,15 @@ def test_who_started_firing_changed(staff: Console) -> None:
     start(staff)
     add(staff, "AC-1")
     staff.post("/console/loads/L-1/start-firing", {"version": str(load_of(staff).version)})
+    moved_a_load(staff, "sam.k")
     before = load_of(staff)
 
-    answer = change_who(staff, "firing", " sam.k ")
+    answer = change_who(staff, "firing", "sam.k")
 
     assert answer.status_code == 303
     assert answer.headers["location"] == "/console/loads/L-1?done=by"
     after = load_of(staff)
-    assert after.firing_started_by == "sam.k"  # trimmed
+    assert after.firing_started_by == "sam.k"
     assert (after.started_by, after.firing_started_at, after.status) == (
         before.started_by,
         before.firing_started_at,
@@ -1872,7 +1887,6 @@ def test_who_started_firing_changed(staff: Console) -> None:
     assert "Saved who did that step." in page
     assert "by sam.k</span>" in page
     assert f"Changed who started firing: {STAFF} → sam.k" in page  # the history keeps the old name
-    assert '<option value="sam.k">' in page
 
 
 def test_an_old_loads_unrecorded_step_can_be_filled_in(staff: Console) -> None:
@@ -1884,43 +1898,41 @@ def test_an_old_loads_unrecorded_step_can_be_filled_in(staff: Console) -> None:
     staff.world.records.commit([Update(old)])  # a load made before #42
     page = text(staff.get("/console/loads/L-1"))
     assert 'action="/console/loads/L-1/steps/firing/by"' in page
-    assert 'id="step-firing-by" name="by" value=""' in page
+    select = page.split('<select id="step-firing-by"')[1].split("</select>")[0]
+    assert '<option value="" disabled selected>Pick who did it</option>' in select
 
-    assert change_who(staff, "firing", "sam").status_code == 303
-    assert load_of(staff).firing_started_by == "sam"
+    assert change_who(staff, "firing", STAFF).status_code == 303
+    assert load_of(staff).firing_started_by == STAFF
     assert load_of(staff).firing_started_at is None
 
 
-@pytest.mark.parametrize("typed", ["", "sam smith", an_address("sam"), TEST_PHONE, "x" * 41])
-def test_change_who_refuses_what_isnt_a_username_and_keeps_it(
-    staff: Console, typed: str, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize(
+    "sent", ["", "sam", "sam smith", an_address("sam"), TEST_PHONE, '"><script>x()</script>', "x" * 200]
+)
+def test_change_who_refuses_anyone_not_on_the_list(
+    staff: Console, sent: str, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
     start(staff)
     before = load_of(staff)
-    answer = change_who(staff, "started", typed)
-    assert not typed or typed not in caplog.text  # what was typed is never logged
+    answer = change_who(staff, "started", sent)
     assert answer.status_code == 422
     page = text(answer)
-    assert "Enter a staff username" in page
+    assert "Pick who did it from the list." in page
     assert 'aria-describedby="step-started-by-hint step-started-by-error"' in page
     assert re.search(r'<details class="step-correct" open>\s*<summary>Change who</summary>', page)
-    assert f'name="by" value="{typed}"' in page  # kept for the staff member to fix
-    assert load_of(staff) == before
-
-
-def test_change_who_typed_markup_is_escaped(staff: Console) -> None:
-    start(staff)
-    answer = change_who(staff, "started", '"><script>x()</script>')
-    assert answer.status_code == 422
+    assert '<option value="" disabled selected>Pick who did it</option>' in page
+    if sent:
+        assert sent not in answer.text  # never shown back
+        assert sent not in caplog.text  # never logged
     assert "<script>" not in answer.text
-    assert 'name="by" value="&#34;&gt;&lt;script&gt;' in answer.text
+    assert load_of(staff) == before
 
 
 def test_change_who_for_a_step_not_reached_says_why_above(staff: Console) -> None:
     start(staff)
     before = load_of(staff)
-    answer = change_who(staff, "fired", "sam")
+    answer = change_who(staff, "fired", STAFF)
     assert answer.status_code == 422
     page = text(answer)
     assert "Load L-1 hasn't reached fired. Reload it to see where it is." in page
@@ -1931,42 +1943,35 @@ def test_change_who_for_a_step_not_reached_says_why_above(staff: Console) -> Non
 
 def test_change_who_conflict(staff: Console) -> None:
     start(staff)
-    answer = change_who(staff, "started", "sam", version="99")
+    answer = change_who(staff, "started", STAFF, version="99")
     assert answer.status_code == 409
     assert "Someone else changed this load. Check it and save again." in text(answer)
-    assert 'name="by" value="sam"' in answer.text
 
 
 def test_change_who_when_the_outcome_is_unknown_says_check_the_load(staff: Console) -> None:
     start(staff)
+    moved_a_load(staff, "sam")
     staff.world.records.fail_next_commit_with = CommitOutcomeUnknown("RequestTimeout")
     answer = change_who(staff, "started", "sam")
     assert answer.status_code == 503
     assert "may or may not have been saved" in text(answer)
 
 
-def test_change_who_checks_the_whole_text_not_just_what_is_shown_back(staff: Console) -> None:
-    start(staff)
-    before = load_of(staff)
-    answer = change_who(staff, "started", "sam" + " " * 70 + "smith")
-    assert answer.status_code == 422
-    assert load_of(staff) == before
-
-
 def test_change_who_unknown_step_and_deleted_load_404(staff: Console) -> None:
     start(staff)
-    assert change_who(staff, "loading", "sam").status_code == 404
-    staff.post(
+    assert change_who(staff, "loading", STAFF).status_code == 404
+    deleted = staff.post(
         "/console/loads/L-1/delete",
         {"version": str(load_of(staff).version), "confirm": "1", "typed_id": "L-1"},
     )
-    assert change_who(staff, "started", "sam", version="1").status_code == 404
+    assert deleted.status_code == 303
+    assert change_who(staff, "started", STAFF, version="1").status_code == 404
 
 
 def test_change_who_needs_csrf(staff: Console) -> None:
     start(staff)
     before = load_of(staff)
-    fields = {"version": str(before.version), "by": "sam"}
+    fields = {"version": str(before.version), "by": STAFF}
     assert staff.post("/console/loads/L-1/steps/started/by", fields, csrf=False).status_code == 403
     assert load_of(staff) == before
 

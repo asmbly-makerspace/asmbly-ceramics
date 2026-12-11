@@ -478,7 +478,7 @@ a { color: var(--accent-strong); }
 .console .form-row .field { margin: var(--none); }
 .form-row > button { justify-self: start; }
 .console .field { margin-bottom: var(--space-5); }
-.panel select, .panel textarea {
+.panel select, .panel textarea, .step-correct select {
   display: block;
   width: var(--full);
   min-height: var(--tap-target);

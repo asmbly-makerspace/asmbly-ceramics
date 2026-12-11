@@ -104,8 +104,10 @@ What the domain code settles, beyond the stories:
   load reaches (started, firing, fired) keeps who reached it, by staff username, and
   when. Staff can correct a step's time, keeping started ≤ firing ≤ fired and nothing in
   the future, and change who reached a step to who really did it (one person may start
-  the paperwork while another fills the kiln): a username's shape is checked on the
-  server, but not that it belongs to the staff group, which this repository can't read.
+  the paperwork while another fills the kiln). They pick from a list, which the server
+  checks too: the usernames on the open loads and on fired loads dated in the last 8
+  weeks, on that load's steps and history, and their own. Each came from a sign-in, so no
+  typed name is ever stored (this repository can't read the staff group to check one).
 - Each live load has an optional **firing record** (#42), every field optional and
   checked on the server: % full, the firing number since the kiln's elements and all
   time (suggested from the kiln's last numbered firing, or its counts, plus every load

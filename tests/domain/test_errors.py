@@ -43,11 +43,7 @@ EXPECTED: list[tuple[errors.DomainError, str]] = [
         errors.StepNotReached(L4, "fired", timed=False),
         "Load L-4 hasn't reached fired. Reload it to see where it is.",
     ),
-    (
-        errors.NotAStaffUsername(L4, 40),
-        "Enter a staff username: up to 40 letters, numbers, dots, dashes or underscores, "
-        "with at least one letter.",
-    ),
+    (errors.StaffNotListed(L4), "Pick who did it from the list."),
     (
         errors.StepTimeOutOfOrder(L4, "firing"),
         "Load L-4 can't have started firing before it was started, "

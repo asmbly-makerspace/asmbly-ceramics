@@ -22,8 +22,8 @@ from asmbly_ceramics.domain.email import Email, EmailKind, EmailStatus, needs_ac
 from asmbly_ceramics.domain.errors import (
     AlreadyFired,
     FiredLoadNotDeletable,
-    NotAStaffUsername,
     NotFound,
+    StaffNotListed,
     TooManyNotesToMove,
 )
 from asmbly_ceramics.domain.firing import (
@@ -35,7 +35,7 @@ from asmbly_ceramics.domain.firing import (
 )
 from asmbly_ceramics.domain.history import LoadEvent, event
 from asmbly_ceramics.domain.ids import DropOffId, ItemId, LoadId
-from asmbly_ceramics.domain.limits import STUDIO_TZ
+from asmbly_ceramics.domain.limits import NUMBERS_READ_AHEAD, STUDIO_TZ
 from asmbly_ceramics.domain.load import (
     Load,
     LoadStatus,
@@ -73,7 +73,7 @@ from asmbly_ceramics.domain.studio import (
 from asmbly_ceramics.ports.clock import Clock
 from asmbly_ceramics.ports.ids import IdNumbers
 from asmbly_ceramics.ports.records import MAX_CHANGES, Change, Conflict, Put, Records, Update
-from asmbly_ceramics.ports.staff import STAFF_USERNAME_MAX, StaffMember, is_staff_username
+from asmbly_ceramics.ports.staff import StaffMember
 from asmbly_ceramics.use_cases.log import log_event
 from asmbly_ceramics.use_cases.studio import CurrentStudio, item_name
 from asmbly_ceramics.use_cases.waiting import WaitingList, WaitingRow
@@ -478,16 +478,14 @@ class ChangeStepBy:
         """Who reached a step, changed to who really did it: one person may start a load's
         paperwork while another fills the kiln. The old and new usernames go in the
         history line, under the username of whoever changed it; the step's time stays.
-        The same username: no commit. `NotAStaffUsername` for text not shaped like one
-        (an email address or a phone number never is), `NotFound`, `StepNotReached`,
-        `Conflict`.
+        The same username: no commit. `StaffNotListed` for anyone but `staff_choices`
+        offers, `NotFound`, `StepNotReached`, `Conflict`.
 
-        No one checks that the username belongs to a member of the staff group: this
-        repository has no rights over the staff sign-in. A typo is corrected the same
-        way."""
-        if not is_staff_username(by):
-            raise NotAStaffUsername(load_id, STAFF_USERNAME_MAX)
+        Only a username that came from a sign-in can be named, so a step's "who" never
+        holds a typed name: this repository can't read the staff group to check one."""
         load = _load(self._records, load_id)
+        if by not in staff_choices(self._records, self._clock.now(), load, staff):
+            raise StaffNotListed(load_id)
         changed = change_step_by(load, step, by)
         _check_version(load, version)
         old = step_by(load, step)
@@ -526,11 +524,43 @@ def _steps(load: Load) -> tuple[StepView, ...]:
     )
 
 
-def _staff_seen(load: Load, history: Sequence[LoadEvent]) -> tuple[str, ...]:
-    """The staff usernames this load already names (its steps, then its history), each
-    once, in that order: the "who" field's suggestions."""
-    names = [load.started_by, load.firing_started_by, load.fired_by, *(e.by for e in history)]
-    return tuple(dict.fromkeys(name for name in names if name))
+def _steps_by(load: Load) -> list[str | None]:
+    return [load.started_by, load.firing_started_by, load.fired_by]
+
+
+def recent_staff(
+    records: Records, now: datetime, load: Load, history: Sequence[LoadEvent]
+) -> tuple[str, ...]:
+    """The staff who moved a load lately: the usernames on the loading and firing loads,
+    on the loads fired that are dated in the last `RECENT_LOADS`, and on `load`'s steps
+    and `history` (its history), case-insensitively sorted. Each came from a sign-in, or from a "Change
+    who" that could only pick one of them. An index read bounded by dates, as the loads
+    list's."""
+    day = now.astimezone(STUDIO_TZ).date()
+    recent = [
+        *records.loads_in({LoadStatus.LOADING, LoadStatus.FIRING}),
+        *records.loads_dated_between({LoadStatus.FIRED}, day - RECENT_LOADS, day + NUMBERS_READ_AHEAD),
+    ]
+    names = [*_steps_by(load), *(e.by for e in history)]
+    names += [name for other in recent for name in _steps_by(other)]
+    return tuple(sorted({name for name in names if name}, key=lambda name: (name.lower(), name)))
+
+
+class RecentStaff:
+    def __init__(self, records: Records, clock: Clock) -> None:
+        self._records = records
+        self._clock = clock
+
+    def __call__(self, load: Load, history: Sequence[LoadEvent]) -> tuple[str, ...]:
+        """`recent_staff` for the load page's "Change who" (with `ViewLoad`'s load and
+        history, so neither is read twice). A read: logs nothing."""
+        return recent_staff(self._records, self._clock.now(), load, history)
+
+
+def staff_choices(records: Records, now: datetime, load: Load, staff: StaffMember) -> frozenset[str]:
+    """Whom "Change who" may name: `recent_staff`, and the staff member changing it."""
+    history = records.load_events(load.id)
+    return frozenset((*recent_staff(records, now, load, history), staff.username))
 
 
 def _kiln_counts(studio: Studio, kiln: ItemId) -> KilnCounts | None:
@@ -554,7 +584,6 @@ class LoadView:
     firing_type_locked: bool  # the domain's `firing_type_locked`
     steps: tuple[StepView, ...]  # STARTED, FIRING, FIRED in order
     history: tuple[LoadEvent, ...]  # oldest first
-    staff_seen: tuple[str, ...]  # the usernames the load names, for the "who" field's suggestions
     suggested: tuple[int | None, int | None]  # (firing #, all time #) for the record form
     cones: tuple[CatalogItem, ...]  # the cones the record form offers (`record_cones`)
     record_fields: Mapping[str, str]  # the record as the form shows it ("11:38", "8.19", "none")
@@ -606,7 +635,6 @@ class ViewLoad:
             firing_type_locked=firing_type_locked(load),
             steps=_steps(load),
             history=history,
-            staff_seen=_staff_seen(load, history),
             suggested=self._suggested(load, studio, now),
             cones=record_cones(studio, load.record),
             record_fields=MappingProxyType(record_values(load.record)),

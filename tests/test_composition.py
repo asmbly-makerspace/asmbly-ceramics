@@ -27,7 +27,7 @@ from asmbly_ceramics.ports.errors import SecretsUnavailable
 from asmbly_ceramics.settings import Settings
 from asmbly_ceramics.use_cases.emails import SendPendingEmail
 from asmbly_ceramics.use_cases.firing_log import FiringLog
-from asmbly_ceramics.use_cases.loads import ChangeStepBy, CorrectStepTime, SaveFiringRecord
+from asmbly_ceramics.use_cases.loads import ChangeStepBy, CorrectStepTime, RecentStaff, SaveFiringRecord
 from asmbly_ceramics.use_cases.notes import (
     EditNote,
     LoadNotes,
@@ -233,6 +233,7 @@ def test_console_services_build_on_stubbed_clients_reading_only_the_session_key(
     assert isinstance(services.save_firing_record, SaveFiringRecord)
     assert isinstance(services.correct_step_time, CorrectStepTime)
     assert isinstance(services.change_step_by, ChangeStepBy)
+    assert isinstance(services.recent_staff, RecentStaff)
     assert isinstance(services.firing_log, FiringLog)
     note_use_cases = (WriteNote, EditNote, RemoveNote, LoadNotes, SearchNotes, NoteCounts)
     note_services = (

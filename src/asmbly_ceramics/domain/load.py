@@ -386,8 +386,8 @@ def change_step_by(load: Load, step: Step, by: str) -> Load:
     """Who reached a step changed to the staff member who really did it: someone may start
     a load's paperwork while another fills the kiln. Its time stays as it was, and so does
     everything else on the load. `StepNotReached` for a step the load hasn't reached,
-    `NotFound` on a deleted load. The username's shape is the caller's to check (the port's
-    `is_staff_username`), as for a signed-in member's."""
+    `NotFound` on a deleted load. Which usernames may be named is the caller's to check:
+    the use case allows only those that came from a sign-in."""
     if not by:
         raise ValueError("a step needs the staff username")
     if load.status is LoadStatus.DELETED:

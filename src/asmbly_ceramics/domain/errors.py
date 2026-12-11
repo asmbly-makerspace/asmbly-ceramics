@@ -181,15 +181,13 @@ class StepNotReached(DomainError):
         self.load_id = load_id
 
 
-class NotAStaffUsername(DomainError):
-    """A step's "who" that isn't shaped like a staff username (`ports.staff`): the message
-    never repeats what was typed."""
+class StaffNotListed(DomainError):
+    """A step's "who" that isn't one of the staff the page offers (who signed in and moved
+    a load lately, or the staff member changing it): the message never repeats what was
+    sent."""
 
-    def __init__(self, load_id: LoadId, most: int) -> None:
-        super().__init__(
-            f"Enter a staff username: up to {most} letters, numbers, dots, dashes or "
-            "underscores, with at least one letter."
-        )
+    def __init__(self, load_id: LoadId) -> None:
+        super().__init__("Pick who did it from the list.")
         self.load_id = load_id
 
 

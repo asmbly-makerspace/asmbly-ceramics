@@ -77,7 +77,8 @@ check maps back to an issue (#42, #17).
     the Firing step's → refused with a message, nothing changed.
 11. Enter a time after the Firing step and before now → "Time corrected."; the step shows
     the new time, with the same username. (Since 11 December 2026 the username can be
-    changed too, under **Change who**, with a line in the history: #42's rule changed.)
+    changed too, under **Change who**, picked from a list of staff who moved a load lately,
+    with a line in the history: #42's rule changed.)
 12. Enter a time in the future → refused, nothing changed.
 
 ### The history (stage)

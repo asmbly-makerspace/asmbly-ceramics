@@ -33,10 +33,10 @@ from asmbly_ceramics.domain.errors import (
     ItemRetired,
     LoadFull,
     LoadNotLoading,
-    NotAStaffUsername,
     NotFound,
     NotInLoad,
     NotWaiting,
+    StaffNotListed,
     StepNotReached,
     StepTimeInFuture,
     StepTimeOutOfOrder,
@@ -79,7 +79,6 @@ from asmbly_ceramics.domain.search import QUERY_MAX, parse_query
 from asmbly_ceramics.domain.studio import CatalogItem, CatalogList, Studio
 from asmbly_ceramics.mail.compose import austin_day, austin_time
 from asmbly_ceramics.ports.records import CommitOutcomeUnknown, Conflict
-from asmbly_ceramics.ports.staff import STAFF_USERNAME_MAX
 from asmbly_ceramics.use_cases.loads import RECENT_LOADS, LoadView
 from asmbly_ceramics.use_cases.studio import active_items, item_name
 from asmbly_ceramics.use_cases.waiting import Found
@@ -539,8 +538,11 @@ def _load_page(
         "firing": load.status is LoadStatus.FIRING,
         "fired": load.status is LoadStatus.FIRED,
         "steps": _step_rows(view, step_form),
-        "staff_seen": tuple(dict.fromkeys((*view.staff_seen, staff.member.username))),
-        "username_max": STAFF_USERNAME_MAX,
+        "recent_weeks": RECENT_LOADS.days // 7,
+        "staff_choices": sorted(
+            {*console.recent_staff(load, view.history), staff.member.username},
+            key=lambda name: (name.lower(), name),
+        ),
         "record": _record_context(view, record, studio),
         "history": [(austin_time(e.at), e.by, e.what) for e in view.history],
         "members": [_member_row(d) for d in view.members],
@@ -1031,13 +1033,14 @@ async def correct_step_time(request: Request) -> Response:
 
 
 async def change_step_by(request: Request) -> Response:
-    """Who did a reached step, typed as a staff username: someone may start a load's
-    paperwork while another fills the kiln. The step's time stays."""
+    """Who did a reached step, picked from the staff who moved a load lately (or the
+    viewer): someone may start a load's paperwork while another fills the kiln. The
+    step's time stays."""
     staff, form = await require_staff_post(request)
     id = load_id(request)
     step = _step(request)
     version = form_version(form)
-    posted = form.get("by", "")  # checked whole; only what is echoed back is cut
+    posted = form.get("by", "")  # checked whole against the list; only what is kept is cut
     typed = posted[:STEP_BY_TYPED_MAX]
 
     def refused(error: str, status: int) -> Response:
@@ -1048,10 +1051,10 @@ async def change_step_by(request: Request) -> Response:
         return _load_page(request, staff, view, step_form=StepForm(step, typed, error, "by"), status=status)
 
     try:
-        services(request).change_step_by(id, step, posted.strip(), version, staff.member)
+        services(request).change_step_by(id, step, posted, version, staff.member)
     except NotFound:
         raise _load_not_found(id) from None
-    except NotAStaffUsername as wrong:
+    except StaffNotListed as wrong:
         return refused(wrong.message, 422)
     except StepNotReached as wrong:
         return refused(wrong.message, 422)
