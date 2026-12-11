@@ -137,6 +137,7 @@ def test_summaries_and_action_links_are_at_least_44px() -> None:
         ("action", "notice-bg", 4.5),  # a link in a notice, or an edit panel's Cancel
         ("accent-strong", "surface", 4.5),  # a done status step's tick and label
         ("muted", "notice-bg", 4.5),  # a hint in an edit panel
+        ("control-edge", "notice-bg", 3.0),  # the waiting tray's dashed edge
     ],
 )
 def test_text_colour_pairs_meet_wcag_aa(foreground: str, background: str, minimum: float) -> None:
@@ -273,8 +274,15 @@ def test_console_actions_are_purple_and_state_is_pink() -> None:
         '.tabs a[aria-current="page"]',
         '.chip[aria-current="true"]',
         ".segmented input:checked + label",
+        ".load-card",  # the load's top edge: this is the load
     ):
         assert "var(--accent-strong)" in _body(rules, selector), selector
+    # What is only waiting is a tinted, dashed box, never the load's pink edge.
+    for selector in (".waiting-tray", ".waiting-folded"):
+        body = _body(rules, selector)
+        assert "var(--notice-bg)" in body, selector
+        assert "dashed var(--control-edge)" in body, selector
+        assert "accent" not in body, selector
     for selector in (
         ".list tbody tr:has(.row-link):hover .row-link",
         ".list tbody tr:has(.row-link):hover .row-go",
@@ -379,3 +387,36 @@ def test_classes_on_console_links_beat_the_link_rule_by_order() -> None:
     assert ".chip" in [selector for _, selector in later]
     start = REST.index(".console {")
     assert [selector for position, selector in later if start + position < link] == []
+
+
+def test_a_table_box_holds_its_hidden_labels() -> None:
+    """`.table-box` is the containing block of its `.visually-hidden` labels (absolute), so
+    a label far down a long table can't widen a phone's page past the box that scrolls."""
+    rules = _console_rules() + list(re.findall(r"([^{}]+)\{([^{}]*)\}", REST))
+    body = next(body for sel, body in rules if sel.strip() == ".table-box")
+    assert "position: relative" in body
+    assert "overflow-x: auto" in body
+
+
+def test_the_waiting_tray_s_rows_fit_the_tray() -> None:
+    """The tray is narrow beside the load (and on a phone): each row is a grid that stacks
+    its ID, name, pieces and firing type, so no Add is past the tray's edge; the load and
+    the tray sit side by side only from 64rem, where the load's Remove fits its column."""
+    rules = [(sel.strip(), body) for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", REST)]
+    row = _body(rules, ".tray-list tbody tr")
+    assert "display: grid" in row
+    assert "minmax(var(--none), 1fr)" in row
+    assert "white-space: nowrap" not in _body(rules, ".tray-list td")
+    assert "overflow-wrap: anywhere" in _body(rules, ".tray-list td")
+    for area in ("select", "photo", "id", "name", "pieces", "firing", "add"):
+        assert f"grid-area: {area}" in _body(rules, f".tray-list .tray-{area}"), area
+    assert "clip-path: inset(50%)" in _body(rules, ".tray-list thead")  # kept for a screen reader
+    wide = REST[REST.index("@media (min-width: 64rem)") :]
+    assert wide.index(".load-columns") < wide.index("}")
+    assert (
+        ".load-columns {"
+        not in REST[REST.index("@media (min-width: 48rem)") : REST.index("@media (min-width: 64rem)")]
+    )
+    tray = (WEB / "templates" / "console" / "_waiting_tray.html").read_text()
+    assert '<table class="list tray-list" role="table">' in tray
+    assert tray.count('role="cell"') == 7

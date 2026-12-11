@@ -86,7 +86,7 @@
    ],
    "status": "done",
    "base_sha": "ad02bb9533fd6eb963a0344e4db4fec969f27e53",
-   "squashed_sha": null,
+   "squashed_sha": "3768cd24219ba943f5e6b7ca7636a3aed8698f3e",
    "review_rounds": 1,
    "cold_review": "fixed",
    "split_from": null,
@@ -115,19 +115,22 @@
     "1",
     "3"
    ],
-   "status": "pending",
-   "base_sha": null,
+   "status": "done",
+   "base_sha": "3768cd24219ba943f5e6b7ca7636a3aed8698f3e",
    "squashed_sha": null,
-   "review_rounds": 0,
-   "cold_review": null,
+   "review_rounds": 3,
+   "cold_review": "fixed",
    "split_from": null,
    "parked_branch": null,
    "closes": [],
    "refs": [
     4
    ],
-   "admin_actions": [],
-   "notes": ""
+   "admin_actions": [
+    "Maintainer, after phases 3 and 5 reach prod: tell staff a missed drop-off can be added to a firing load from Show waiting list",
+    "Maintainer, merge condition: stage check of the tray at phone and desktop widths before prod"
+   ],
+   "notes": "Cold review: 2 BLOCK (tab count; no way to a late add of another type) fixed, re-review clean; 2nd round of WARNs fixed. Follow-up #70: count waiting drop-offs on the Records port so the folded tray reads no contact details."
   },
   {
    "id": "phase-5-settings-sections",
@@ -331,6 +334,67 @@
    "ts": "2026-12-11T21:07:28Z",
    "type": "phase_done",
    "phase": "phase-3-load-steps-and-timeline"
+  },
+  {
+   "ts": "2026-12-11T21:07:31Z",
+   "type": "squash",
+   "unit": "phase-3-load-steps-and-timeline",
+   "sha": "3768cd2"
+  },
+  {
+   "ts": "2026-12-11T21:07:31Z",
+   "type": "phase_start",
+   "phase": "phase-4-load-page-waiting-tray"
+  },
+  {
+   "ts": "2026-12-11T21:57:51Z",
+   "type": "cold_review",
+   "phase": "phase-4-load-page-waiting-tray",
+   "review_lead": "CHANGES REQUESTED",
+   "privacy": "APPROVED",
+   "block": 2,
+   "warn": 6
+  },
+  {
+   "ts": "2026-12-11T21:57:51Z",
+   "type": "cold_review",
+   "phase": "phase-4-load-page-waiting-tray",
+   "review_lead": "APPROVED (re-review)",
+   "block": 0,
+   "warn": 4
+  },
+  {
+   "ts": "2026-12-11T21:57:51Z",
+   "type": "decision",
+   "topic": "tray width",
+   "choice": "rows stack; side by side from 64rem",
+   "reason": "no sideways scroll at 390/768/1024/1280"
+  },
+  {
+   "ts": "2026-12-11T21:57:51Z",
+   "type": "decision",
+   "topic": "load page tab",
+   "choice": "no count on load pages",
+   "reason": "as before phase 4"
+  },
+  {
+   "ts": "2026-12-11T21:57:51Z",
+   "type": "decision",
+   "topic": "LoadNotLoading on add",
+   "choice": "400 everywhere",
+   "reason": "matches _refused"
+  },
+  {
+   "ts": "2026-12-11T21:57:51Z",
+   "type": "decision",
+   "topic": "follow-up",
+   "choice": "opened issue #70",
+   "reason": "CLAUDE.md Tracking"
+  },
+  {
+   "ts": "2026-12-11T21:57:51Z",
+   "type": "phase_done",
+   "phase": "phase-4-load-page-waiting-tray"
   }
  ]
 }

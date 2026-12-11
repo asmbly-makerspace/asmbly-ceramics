@@ -6,12 +6,12 @@ import logging
 import re
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx2
 import pytest
 
-from asmbly_ceramics.domain.dropoff import DropOffState
+from asmbly_ceramics.domain.dropoff import DropOff, DropOffState
 from asmbly_ceramics.domain.email import EmailKind, EmailStatus
 from asmbly_ceramics.domain.firing import (
     CONE_READING_RANGE,
@@ -51,7 +51,7 @@ from tests.domain.builders import (
     a_note,
     an_address,
 )
-from tests.use_cases.flows import ATHENA, HELIOS, STAFF_MEMBER, fired, loaded, send_all
+from tests.use_cases.flows import ATHENA, HELIOS, STAFF_MEMBER, fired, loaded, send_all, version
 from tests.web.console.conftest import OUTSIDER, Console, events
 from tests.web.test_logging import holds
 
@@ -91,6 +91,12 @@ def edit_fields(
 ) -> dict[str, str]:
     version = str(load_of(console, load).version)
     return {"kiln": kiln, "firing_type": firing_type, "date": day, "version": version}
+
+
+def drop_off_of(console: Console, id: DropOffId) -> DropOff:
+    drop_off = console.world.records.drop_off(id)
+    assert drop_off is not None
+    return drop_off
 
 
 def state(console: Console, id: DropOffId) -> DropOffState:
@@ -239,7 +245,8 @@ def test_add_from_the_waiting_list_filtered_to_the_loads_firing_type(staff: Cons
 
     page = text(staff.get("/console/loads/L-1"))
 
-    waiting = page.split("Waiting · Bisque")[1]
+    waiting = page.split("Waiting · not in a load yet")[1]
+    assert "Bisque · 1" in waiting
     assert "AC-1" in waiting
     assert "AC-2" not in waiting
     assert add(staff, "AC-1").status_code == 303
@@ -251,7 +258,8 @@ def test_show_all_firing_types_lifts_the_filter(staff: Console) -> None:
     staff.drop_off(2, firing_type="glaze", glaze_type="house-dip-glaze")
     start(staff)
     page = text(staff.get("/console/loads/L-1?all=1"))
-    waiting = page.split("Waiting · all firing types")[1]
+    waiting = page.split("Waiting · not in a load yet")[1]
+    assert "All firing types · 2" in waiting
     assert "AC-1" in waiting
     assert "AC-2" in waiting
 
@@ -270,7 +278,7 @@ def test_adding_from_all_firing_types_comes_back_to_all_firing_types(staff: Cons
     assert added.status_code == 303
     assert added.headers["location"] == "/console/loads/L-1?done=added&id=AC-2&all=1"
     asked = text(staff.post("/console/loads/L-1/add", {"drop_off": "AC-3", "all": "1"}))
-    assert "Waiting · all firing types" in asked
+    assert "All firing types · " in asked
     plain = add(staff, "AC-1")
     assert plain.headers["location"] == "/console/loads/L-1?done=added&id=AC-1"
     assert '<input type="hidden" name="all"' not in staff.get("/console/loads/L-1").text
@@ -368,7 +376,7 @@ def test_add_selected_that_clashes_keeps_the_ticks_and_adds_none(staff: Console)
 
     assert answer.status_code == 409
     assert re.search(r'value="AC-1" form="add-many" checked', answer.text)
-    assert "Waiting · all firing types" in text(answer)
+    assert "All firing types · " in text(answer)
     assert load_of(staff).members == ()
 
 
@@ -657,13 +665,15 @@ def test_once_firing_the_page_offers_no_add_or_remove(staff: Console) -> None:
 
     added = add(staff, "AC-2")
     assert added.status_code == 409
-    assert "L-1 is already firing. Add AC-2 only if it went into the kiln." in text(added)
+    assert "Add AC-2 to L-1?" in text(added)
     removed = staff.post("/console/loads/L-1/remove", {"drop_off": "AC-1"})
     assert "Load L-1 is firing: that can only be done while it is loading." in text(removed)
     assert load_of(staff).members == (DropOffId(1),)
 
 
-def test_adding_to_a_firing_load_from_a_stale_page_says_it_is_firing(staff: Console) -> None:
+def test_adding_to_a_firing_load_from_a_stale_page_asks_first(staff: Console) -> None:
+    """An "Add anyway" (`confirm=1`) from a page loaded before firing started is not the
+    late add's yes: it asks "Add AC-2 to L-1?" and adds nothing."""
     staff.drop_off(1)
     staff.drop_off(2)
     start(staff)
@@ -674,7 +684,8 @@ def test_adding_to_a_firing_load_from_a_stale_page_says_it_is_firing(staff: Cons
     answer = add(staff, "AC-2", confirm=True)
 
     assert answer.status_code == 409
-    assert "L-1 is already firing. Add AC-2 only if it went into the kiln." in text(answer)
+    assert "Add AC-2 to L-1?" in text(answer)
+    assert "L-1 is already firing. Add it only if it went into the kiln." in text(answer)
     assert load_of(staff) == before
     assert state(staff, DropOffId(2)) is DropOffState.WAITING
     assert staff.world.records.load_events(LoadId(1))[-1].what == "Started firing"
@@ -935,9 +946,13 @@ def test_a_stale_page_s_name_search_or_fire_says_why_nothing_happened(staff: Con
     add(staff, "AC-1")
     staff.post("/console/loads/L-1/start-firing", {"version": str(load_of(staff).version)})
 
+    staff.post("/console/loads/L-1/fire", {"version": str(load_of(staff).version), "confirm": "1"})
+
     answer = add(staff, "robin")
 
-    assert "Load L-1 is firing: that can only be done while it is loading." in text(answer)
+    assert answer.status_code == 400
+    assert "Load L-1 is fired: that can only be done while it is loading." in text(answer)
+    assert "Robin Sample" not in text(answer)
     assert load_of(staff).members == (DropOffId(1),)
 
 
@@ -2400,7 +2415,7 @@ def test_edit_and_cancel_links_keep_show_all_firing_types(staff: Console) -> Non
     for edit, section in (("details", "details"), ("step-started", "timeline"), ("note", "notes")):
         opened = text(staff.get(f"/console/loads/L-1?edit={edit}&all=1"))
         assert f'<a class="cancel" href="/console/loads/L-1?all=1#{section}">Cancel</a>' in opened, edit
-        assert "Waiting · all firing types" in opened, edit
+        assert "All firing types · " in opened, edit
     plain = text(staff.get("/console/loads/L-1"))
     assert "all=1#" not in "".join(edit_links(plain))
 
@@ -2457,3 +2472,595 @@ def test_a_refused_details_change_on_a_firing_load_shows_no_form(staff: Console)
         assert "?edit=details" not in page, day
         assert 'class="notice notice-error" role="alert"><h2>' in page, day
     assert load_of(staff).date == date(2026, 11, 13)
+
+
+# --- the waiting tray: open beside a loading load, folded once firing or fired -------------
+
+WAITING_NAME = "Robin Waiting"  # made up: the waiting drop-offs' name, never the members'
+
+
+def start_firing(console: Console, load: LoadId = L_1) -> None:
+    v = str(load_of(console, load).version)
+    assert console.post(f"/console/loads/{load}/start-firing", {"version": v}).status_code == 303
+
+
+def mark_fired(console: Console, load: LoadId = L_1) -> None:
+    v = str(load_of(console, load).version)
+    assert console.post(f"/console/loads/{load}/fire", {"version": v, "confirm": "1"}).status_code == 303
+
+
+def tray(page: str) -> str:
+    """The waiting tray's markup, open or folded."""
+    start = page.index('id="waiting"')
+    return page[start : page.index("</section>", start)]
+
+
+def section(page: str, id: str) -> str:
+    start = page.index(f'id="{id}"')
+    return page[start : page.index("</section>", start)]
+
+
+def firing_with_three_waiting(staff: Console) -> Load:
+    """L-1 firing with AC-1 in it; AC-2 to AC-4 (Bisque) waiting."""
+    staff.drop_off(1)
+    for number in (2, 3, 4):
+        staff.drop_off(number, name=WAITING_NAME)
+    start(staff)
+    add(staff, "AC-1")
+    start_firing(staff)
+    return load_of(staff)
+
+
+def late_add(console: Console, typed: str, **fields: str) -> httpx2.Response:
+    return console.post("/console/loads/L-1/add", {"drop_off": typed, "waiting": "open"} | fields)
+
+
+def test_loading_shows_the_load_and_an_open_tray_side_by_side(staff: Console) -> None:
+    staff.drop_off(1)
+    staff.drop_off(2, name=WAITING_NAME)
+    start(staff)
+    add(staff, "AC-1")
+
+    page = text(staff.get("/console/loads/L-1"))
+
+    columns = page.split('<div class="load-columns">')[1]
+    assert columns.index('<section class="load-card" id="load"') < columns.index('id="waiting"')
+    assert "In L-1 · 1 drop-off · " in section(page, "load")
+    shown = tray(page)
+    assert shown.startswith('id="waiting" aria-labelledby="waiting-title"')
+    assert "Waiting · not in a load yet" in shown
+    assert "Bisque · 1" in shown
+    assert WAITING_NAME in shown
+    assert '<input type="hidden" name="drop_off" value="AC-2">' in shown
+    assert '<button type="submit">Add</button>' in shown
+    assert 'form="add-many"' in shown
+    assert "Hide waiting list" not in shown
+
+
+def test_firing_folds_the_tray_with_a_count(staff: Console) -> None:
+    firing_with_three_waiting(staff)
+
+    page = text(staff.get("/console/loads/L-1"))
+
+    folded = tray(page)
+    assert '<section class="waiting-folded" id="waiting"' in page
+    assert "3 Bisque drop-offs are still waiting." in folded
+    assert (
+        '<a class="tray-toggle" href="/console/loads/L-1?waiting=open#waiting">Show waiting list</a>'
+        in folded
+    )
+    assert WAITING_NAME not in page
+    assert "AC-2" not in page
+    assert "load-columns" not in page
+    assert "Start the next" not in page
+
+
+def test_firing_tray_opens_with_add_to_load_buttons(staff: Console) -> None:
+    firing_with_three_waiting(staff)
+
+    page = text(staff.get("/console/loads/L-1?waiting=open"))
+
+    shown = tray(page)
+    assert '<section class="waiting-tray" id="waiting"' in page
+    assert WAITING_NAME in shown
+    assert shown.count("Add to L-1…") == 3
+    assert shown.count('<input type="hidden" name="waiting" value="open">') == 3
+    # The confirm comes back above the load: the browser goes to it, not to the page's top.
+    assert shown.count('action="/console/loads/L-1/add#confirm-late"') == 3
+    assert 'href="/console/loads/L-1#waiting">Hide waiting list</a>' in shown
+    assert 'href="/console/loads/L-1?all=1&waiting=open#waiting"' in shown
+    assert 'type="checkbox"' not in shown
+    assert "Add selected" not in page
+    assert "add-many" not in page
+
+
+def test_a_late_add_asks_first(staff: Console) -> None:
+    before = firing_with_three_waiting(staff)
+
+    answer = late_add(staff, "AC-2")
+
+    assert answer.status_code == 409
+    page = text(answer)
+    asked = section(page, "confirm-late")
+    assert "Add AC-2 to L-1?" in asked
+    assert "L-1 is already firing. Add it only if it went into the kiln." in asked
+    assert "AC-2 gets the “Ready for pickup” email with the rest when L-1 is marked fired." in asked
+    assert '<input type="hidden" name="while_firing" value="1">' in asked
+    assert asked.index("Yes, add AC-2") < asked.index("Don't add")  # the keyboard meets "Yes" first
+    assert 'href="/console/loads/L-1?waiting=open#waiting">Don\'t add</a>' in asked
+    assert page.index('id="confirm-late"') < page.index('id="load"')
+    assert '<section class="waiting-tray" id="waiting"' in page
+    assert load_of(staff) == before
+    assert state(staff, DropOffId(2)) is DropOffState.WAITING
+
+
+def test_a_confirmed_late_add_joins_the_firing_load(staff: Console, caplog: pytest.LogCaptureFixture) -> None:
+    firing_with_three_waiting(staff)
+
+    with caplog.at_level(logging.INFO):
+        answer = late_add(staff, "AC-2", while_firing="1")
+
+    assert answer.status_code == 303
+    assert answer.headers["location"] == "/console/loads/L-1?done=added&id=AC-2#load"
+    assert load_of(staff).members == (DropOffId(1), DropOffId(2))
+    page = text(staff.get(answer.headers["location"]))
+    assert "AC-2 added." in page
+    assert f"{STAFF} · Added AC-2 while firing" in page
+    assert "2 Bisque drop-offs are still waiting." in page
+    assert WAITING_NAME not in caplog.text
+
+
+def test_a_late_add_of_another_firing_type_asks_twice(staff: Console) -> None:
+    firing_with_three_waiting(staff)
+    staff.drop_off(5, firing_type="glaze", glaze_type="house-dip-glaze")
+
+    asked = late_add(staff, "AC-5", while_firing="1")
+
+    assert asked.status_code == 409
+    notice = text(asked).split('id="confirm-late"')[1].split("</div>\n</div>")[0]
+    assert "AC-5 is Glaze. This load is Bisque." in notice
+    for hidden in (
+        'name="while_firing" value="1"',
+        'name="confirm" value="1"',
+        'name="waiting" value="open"',
+    ):
+        assert hidden in notice, hidden
+    assert load_of(staff).members == (DropOffId(1),)
+
+    added = late_add(staff, "AC-5", while_firing="1", confirm="1")
+
+    assert added.status_code == 303
+    assert load_of(staff).members == (DropOffId(1), DropOffId(5))
+
+
+def test_a_late_add_after_the_load_was_fired_is_refused(staff: Console) -> None:
+    firing_with_three_waiting(staff)
+    mark_fired(staff)
+    before = load_of(staff)
+
+    answer = late_add(staff, "AC-2", while_firing="1")
+
+    assert answer.status_code == 400
+    assert "Load L-1 is fired: that can only be done while it is loading." in text(answer)
+    assert load_of(staff) == before
+    assert state(staff, DropOffId(2)) is DropOffState.WAITING
+
+
+def test_a_late_add_needs_csrf(staff: Console) -> None:
+    before = firing_with_three_waiting(staff)
+    fields = {"drop_off": "AC-2", "while_firing": "1", "waiting": "open"}
+
+    answer = staff.post("/console/loads/L-1/add", fields, csrf=False)
+
+    assert answer.status_code == 403
+    assert load_of(staff) == before
+
+
+def test_a_late_add_not_in_group_not_allowed(staff: Console) -> None:
+    before = firing_with_three_waiting(staff)
+    staff.sign_in(groups=("front-desk",), username=OUTSIDER)
+
+    answer = late_add(staff, "AC-2", while_firing="1")
+
+    assert answer.status_code == 403
+    assert "You don't have access to the ceramics console." in text(answer)
+    assert load_of(staff) == before
+    assert state(staff, DropOffId(2)) is DropOffState.WAITING
+
+
+def test_while_firing_other_than_1_is_not_a_yes(staff: Console) -> None:
+    before = firing_with_three_waiting(staff)
+
+    for value in ("true", "yes", "11", " 1"):
+        answer = late_add(staff, "AC-2", while_firing=value)
+        assert answer.status_code == 409, value
+        assert "Add AC-2 to L-1?" in text(answer)
+    assert load_of(staff) == before
+
+
+def test_a_stale_name_on_a_firing_load_searches_the_waiting_list(staff: Console) -> None:
+    firing_with_three_waiting(staff)
+
+    found = add(staff, "robin")
+
+    assert found.status_code == 200
+    shown = tray(text(found))
+    assert "Waiting drop-offs matching “robin”" in shown
+    assert shown.count("Add to L-1…") == 3
+    # The matches are of any firing type: no "Bisque · 3" and no chip current above them.
+    assert "Bisque · " not in shown
+    assert "aria-current" not in shown
+    blank = add(staff, "  ")
+    assert blank.status_code == 400
+    assert "Scan a slip, or type an ID or name." in text(blank)
+    assert '<section class="waiting-tray" id="waiting"' in blank.text
+    nothing = add(staff, "nobody")
+    assert nothing.status_code == 400
+    assert "No waiting drop-off matches that." in text(nothing)
+    by_id = add(staff, "AC-3")
+    assert by_id.status_code == 409
+    assert "Add AC-3 to L-1?" in text(by_id)
+    assert load_of(staff).members == (DropOffId(1),)
+
+
+def test_a_late_add_of_a_missing_drop_off_says_so_above(staff: Console) -> None:
+    firing_with_three_waiting(staff)
+
+    answer = late_add(staff, "AC-99", while_firing="1")
+
+    assert answer.status_code == 400
+    assert (
+        '<div class="notice notice-error" role="alert"><h2>No waiting drop-off matches that.' in answer.text
+    )
+    assert '<section class="waiting-tray" id="waiting"' in answer.text
+
+
+def test_a_late_add_of_a_fired_drop_off_says_where_it_was_fired_above(staff: Console) -> None:
+    before = firing_with_three_waiting(staff)
+    staff.drop_off(5)
+    other = fired(staff.world, DropOffId(5))
+    day = austin_time(load_of(staff, other).fired_at or datetime.now(UTC))
+
+    answer = late_add(staff, "AC-5", while_firing="1")
+
+    assert answer.status_code == 400
+    alert = answer.text.split('<div class="notice notice-error" role="alert"><h2>')[1].split("</h2>")[0]
+    assert alert.startswith("AC-5 isn&#39;t waiting: it is fired. Fired in Athena on ")
+    assert day.split(" ")[1] in alert  # the month, from the records, never from the error
+    assert '<section class="waiting-tray" id="waiting"' in answer.text
+    assert load_of(staff) == before
+
+
+def test_the_firing_notice_says_a_missed_drop_off_can_still_be_added(staff: Console) -> None:
+    staff.drop_off(1)
+    start(staff)
+    add(staff, "AC-1")
+    v = str(load_of(staff).version)
+
+    answer = staff.post("/console/loads/L-1/start-firing", {"version": v})
+
+    page = text(staff.get(answer.headers["location"]))
+    assert "Firing started. A missed drop-off can still be added from the waiting list." in page
+    assert "Nothing can be added" not in page
+
+
+def test_fired_page_without_waiting_open_holds_no_waiting_name(staff: Console) -> None:
+    firing_with_three_waiting(staff)
+    mark_fired(staff)
+
+    page = text(staff.get("/console/loads/L-1"))
+
+    assert "3 Bisque drop-offs are still waiting." in tray(page)
+    assert WAITING_NAME not in page
+    opened = text(staff.get("/console/loads/L-1?waiting=open"))
+    assert WAITING_NAME in tray(opened)
+
+
+def test_fired_tray_is_view_only_and_offers_the_next_load(staff: Console) -> None:
+    firing_with_three_waiting(staff)
+    mark_fired(staff)
+
+    page = text(staff.get("/console/loads/L-1"))
+    opened = tray(text(staff.get("/console/loads/L-1?waiting=open")))
+
+    assert (
+        '<a class="tray-toggle" href="/console/loads?kiln=athena&firing_type=bisque#start">'
+        "Start the next Bisque load</a>"
+    ) in tray(page)
+    assert "<form" not in opened
+    assert "Add to L-1" not in opened
+    assert 'type="checkbox"' not in opened
+    assert opened.count(WAITING_NAME) == 3
+
+
+def test_fired_tray_offers_a_plain_start_once_the_kiln_is_retired(staff: Console) -> None:
+    firing_with_three_waiting(staff)
+    mark_fired(staff)
+    staff.world.retire_item(CatalogList.KILNS, ATHENA, staff.world.studio().version, STAFF_MEMBER)
+
+    page = text(staff.get("/console/loads/L-1"))
+
+    assert "Start the next" not in page
+    assert '<a class="tray-toggle" href="/console/loads#start">Start a load</a>' in tray(page)
+
+
+def test_start_the_next_load_prefills_only_active_items(staff: Console) -> None:
+    chosen = staff.get("/console/loads?kiln=helios&firing_type=glaze#start").text
+    assert '<section class="panel" id="start"' in chosen
+    assert '<option value="helios" selected>' in chosen
+    assert '<option value="glaze" selected>' in chosen
+    assert 'type="checkbox" id="test" name="test" value="1" aria-describedby' in chosen  # not ticked
+
+    staff.world.retire_item(CatalogList.KILNS, HELIOS, staff.world.studio().version, STAFF_MEMBER)
+    for query in (
+        "kiln=helios&firing_type=nope",  # retired, unknown
+        "kiln=%3Cb%3Ex&firing_type=%22onmouseover",  # malformed
+        "kiln=" + "a" * 200,
+    ):
+        page = staff.get(f"/console/loads?{query}").text
+        assert " selected>" not in page, query
+        for raw in ("helios", "nope", "<b>x", "&lt;b&gt;x", "onmouseover", "a" * 200):
+            assert f'value="{raw}"' not in page, (query, raw)
+    assert "nope" not in staff.get("/console/loads?firing_type=nope").text
+
+
+def test_waiting_param_other_than_open_is_ignored(staff: Console) -> None:
+    firing_with_three_waiting(staff)
+
+    for value in ("1", "OPEN", "open ", "<script>", "opened"):
+        page = staff.get(f"/console/loads/L-1?waiting={quote(value)}").text
+        assert '<section class="waiting-folded" id="waiting"' in page, value
+        assert WAITING_NAME not in page, value
+        assert "<script>" not in page.split("<main")[1], value
+
+
+def test_a_late_add_that_clashes_adds_nothing_and_keeps_the_tray_open(staff: Console) -> None:
+    before = firing_with_three_waiting(staff)
+    staff.world.records.fail_next_commit_with = Conflict(["L-1"])
+
+    answer = late_add(staff, "AC-2", while_firing="1")
+
+    assert answer.status_code == 409
+    assert "L-1 changed while you were working." in text(answer)
+    assert '<section class="waiting-tray" id="waiting"' in answer.text
+    assert load_of(staff) == before
+    assert state(staff, DropOffId(2)) is DropOffState.WAITING
+    assert all("while firing" not in e.what for e in staff.world.records.load_events(L_1))
+
+
+def test_a_late_add_that_clashes_keeps_all_firing_types(staff: Console) -> None:
+    firing_with_three_waiting(staff)
+    staff.world.records.fail_next_commit_with = Conflict(["L-1"])
+
+    answer = late_add(staff, "AC-2", while_firing="1", all="1")
+
+    assert answer.status_code == 409
+    shown = tray(text(answer))
+    assert "All firing types · 3" in shown
+    assert shown.count('<input type="hidden" name="all" value="1">') == 3
+
+
+def test_a_repeated_late_add_adds_once(staff: Console) -> None:
+    """A double tap on "Yes, add AC-2": the second is refused above, with nothing added twice."""
+    firing_with_three_waiting(staff)
+    assert late_add(staff, "AC-2", while_firing="1").status_code == 303
+
+    again = late_add(staff, "AC-2", while_firing="1")
+
+    assert again.status_code == 400
+    assert "AC-2 is already in load L-1" in text(again)
+    assert load_of(staff).members == (DropOffId(1), DropOffId(2))
+    lines = [e.what for e in staff.world.records.load_events(L_1)]
+    assert lines.count("Added AC-2 while firing") == 1
+
+
+def test_a_folded_tray_with_nothing_waiting_or_all_firing_types(staff: Console) -> None:
+    staff.drop_off(1)
+    staff.drop_off(2, firing_type="glaze", glaze_type="house-dip-glaze")
+    start(staff)
+    add(staff, "AC-1")
+    start_firing(staff)
+
+    nothing = tray(text(staff.get("/console/loads/L-1")))
+    every_type = tray(text(staff.get("/console/loads/L-1?all=1")))
+
+    assert "Nothing of this firing type is waiting." in nothing
+    # The open tray is the way to "All firing types", so the late add of another type.
+    assert 'href="/console/loads/L-1?waiting=open#waiting">Show waiting list</a>' in nothing
+    opened = tray(text(staff.get("/console/loads/L-1?waiting=open")))
+    assert "Nothing of this firing type is waiting." in opened
+    assert 'href="/console/loads/L-1?all=1&waiting=open#waiting"' in opened
+    assert "1 drop-off of any firing type is still waiting." in every_type
+    assert 'href="/console/loads/L-1?waiting=open&all=1#waiting">Show waiting list</a>' in every_type
+
+
+def test_a_folded_tray_with_nothing_waiting_at_all_offers_no_list(staff: Console) -> None:
+    staff.drop_off(1)
+    start(staff)
+    add(staff, "AC-1")
+    start_firing(staff)
+
+    every_type = tray(text(staff.get("/console/loads/L-1?all=1")))
+    opened = tray(text(staff.get("/console/loads/L-1?all=1&waiting=open")))
+
+    assert "<p>Nothing is waiting.</p>" in every_type
+    assert "Show waiting list" not in every_type
+    assert "Nothing is waiting." in opened
+    assert "Nothing of this firing type" not in opened
+
+
+def test_an_open_tray_with_nothing_waiting_says_which(staff: Console) -> None:
+    start(staff)
+
+    empty = tray(text(staff.get("/console/loads/L-1?all=1")))
+    staff.drop_off(1, firing_type="glaze", glaze_type="house-dip-glaze")
+    own_type = tray(text(staff.get("/console/loads/L-1")))
+
+    assert '<p class="notice" role="status">Nothing is waiting.</p>' in empty
+    assert '<p class="notice" role="status">Nothing of this firing type is waiting.</p>' in own_type
+
+
+def tab(page: str) -> str:
+    """The console's Waiting tab."""
+    start = page.index('<a href="/console"')
+    return page[start : page.index("</a>", start) + 4]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/console/loads/L-1",
+        "/console/loads/L-1?all=1",
+        "/console/loads/L-1?waiting=open",
+    ],
+)
+def test_a_load_page_s_waiting_tab_never_shows_the_tray_s_count(staff: Console, path: str) -> None:
+    """The tab counts every waiting drop-off on the waiting page; a load page's tray counts
+    its own (by default, of the load's firing type), and the two never mix."""
+    staff.drop_off(1)
+    for number in (2, 3):
+        staff.drop_off(number, firing_type="glaze", glaze_type="house-dip-glaze")
+    start(staff)
+
+    assert tab(text(staff.get("/console"))) == '<a href="/console" aria-current="page">Waiting (3)</a>'
+    loading = text(staff.get(path))
+    add(staff, "AC-1")
+    start_firing(staff)
+    firing = text(staff.get(path))
+
+    for page in (loading, firing):
+        assert tab(page) == '<a href="/console">Waiting</a>'
+
+
+def test_the_tray_s_add_buttons_follow_whether_the_load_takes_a_late_add(
+    staff: Console, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from asmbly_ceramics.web.console import loads as page
+
+    firing_with_three_waiting(staff)
+    monkeypatch.setattr(page, "accepts_late_drop_offs", lambda load: False)
+
+    shown = tray(text(staff.get("/console/loads/L-1?waiting=open")))
+
+    assert shown.count(WAITING_NAME) == 3
+    assert "Add to L-1" not in shown
+    assert "<form" not in shown
+    assert "Ready for pickup" not in shown  # the late add's hint goes with its buttons
+
+
+def fired_after_the_add(staff: Console) -> None:
+    """Every add on `staff` is followed by another tab marking L-1 fired, before the page
+    reads the load again."""
+    from asmbly_ceramics.use_cases.loads import AddToLoad
+    from asmbly_ceramics.web.console.services import ConsoleServices
+
+    world = staff.world
+
+    class AddThenFired(AddToLoad):
+        def __call__(
+            self,
+            load_id: LoadId,
+            drop_off_id: DropOffId,
+            *,
+            confirmed: bool,
+            staff: StaffMember,
+            while_firing: bool = False,
+        ) -> Load:
+            try:
+                return super().__call__(
+                    load_id, drop_off_id, confirmed=confirmed, staff=staff, while_firing=while_firing
+                )
+            finally:
+                world.mark_fired(L_1, version(world, L_1), STAFF_MEMBER)
+
+    app_state = staff.client.app.state  # type: ignore[attr-defined]
+    console: ConsoleServices = app_state.console
+    app_state.console = replace(console, add_to_load=AddThenFired(world.records, world.clock))
+
+
+FIRED_ABOVE = (
+    '<div class="notice notice-error" role="alert"><h2>Load L-1 is fired: '
+    "that can only be done while it is loading.</h2>"
+)
+
+
+def test_a_late_add_to_a_load_marked_fired_meanwhile_says_so_above(staff: Console) -> None:
+    """The load is marked fired between the late add's "is it firing?" and the page's own
+    read: the page says why above, with no confirm to answer, as a late add to a load
+    already fired does (400, `test_a_late_add_after_the_load_was_fired_is_refused`)."""
+    firing_with_three_waiting(staff)
+    fired_after_the_add(staff)
+
+    answer = late_add(staff, "AC-2")
+
+    assert answer.status_code == 400
+    assert FIRED_ABOVE in answer.text
+    assert 'id="confirm-late"' not in text(answer)
+    assert state(staff, DropOffId(2)) is DropOffState.WAITING
+
+
+def test_a_late_mismatch_on_a_load_marked_fired_meanwhile_says_so_above(staff: Console) -> None:
+    """A confirmed late add of another firing type, with the load marked fired before the
+    page reads it again: no "Add anyway" to answer, the reason above, and the same 400."""
+    firing_with_three_waiting(staff)
+    staff.drop_off(5, firing_type="glaze", glaze_type="house-dip-glaze")
+    fired_after_the_add(staff)
+
+    answer = late_add(staff, "AC-5", while_firing="1")
+
+    assert answer.status_code == 400
+    assert FIRED_ABOVE in answer.text
+    page = text(answer)
+    assert 'id="confirm-late"' not in page
+    assert "AC-5 is Glaze" not in page
+    assert load_of(staff).members == (DropOffId(1),)
+    assert state(staff, DropOffId(5)) is DropOffState.WAITING
+
+
+def test_a_tray_opens_only_on_rows_the_view_read(staff: Console, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`?waiting=open` on a firing load whose view only counted its waiting list (no rows)
+    folds the tray to its count instead of opening it empty."""
+    from asmbly_ceramics.web.console import loads as page
+
+    firing_with_three_waiting(staff)
+    read = page._view
+    monkeypatch.setattr(
+        page,
+        "_view",
+        lambda request, id, *, all_types=False, waiting_open=False: read(request, id, all_types=all_types),
+    )
+
+    shown = text(staff.get("/console/loads/L-1?waiting=open"))
+
+    assert '<section class="waiting-folded" id="waiting"' in shown
+    assert "3 Bisque drop-offs are still waiting." in shown
+    assert '<section class="waiting-tray"' not in shown
+
+
+def test_no_names_on_a_load_page_for_a_closed_drop_off(staff: Console) -> None:
+    """A closed member reads "Closed" in the load, and a row with no contact reads "Closed"
+    in the tray (never a name, never a photo), whichever way the page is opened."""
+    world = staff.world
+    staff.drop_off(1)
+    staff.drop_off(2, name=WAITING_NAME)
+    start(staff)
+    add(staff, "AC-1")
+    fire(staff)
+    send_all(world)
+    world.clock.advance(timedelta(days=40))
+    assert DropOffId(1) in world.close().closed
+    waiting = drop_off_of(staff, DropOffId(2))
+    world.records.commit([Update(replace(waiting, contact=None, photos=()))])  # no name left to show
+
+    for path in (
+        "/console/loads/L-1",
+        "/console/loads/L-1?waiting=open",
+        "/console/loads/L-1?waiting=open&all=1",
+    ):
+        page = text(staff.get(path))
+        assert "Closed" in section(page, "load"), path
+        assert TEST_NAME not in page, path
+        assert WAITING_NAME not in page, path
+        assert "/photos/1/thumb" not in page, path
+    opened = tray(text(staff.get("/console/loads/L-1?waiting=open")))
+    assert '<td role="cell" class="tray-name">Closed</td>' in opened

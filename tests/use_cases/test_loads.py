@@ -677,6 +677,27 @@ def test_view_of_a_firing_and_a_fired_load_carries_the_waiting_list(world: World
     assert [row.drop_off.id for row in world.view_load(firing_id).waiting] == [AC_2]
 
 
+def test_view_load_counts_waiting_without_rows_when_not_asked(world: World) -> None:
+    dropped_off(world, 1)
+    dropped_off(world, 2)
+    dropped_off(world, 3)
+    dropped_off(world, 4, firing_type="glaze", glaze_type="house-dip-glaze")
+    loading_id = loaded(world)
+    loading_view = world.view_load(loading_id, waiting_rows=False)
+    assert [row.drop_off.id for row in loading_view.waiting] == [AC_1, AC_2, AC_3]
+    assert loading_view.waiting_listed
+    firing_id = firing(world, AC_1)
+
+    folded = world.view_load(firing_id, waiting_rows=False)
+    assert (folded.waiting, folded.waiting_count, folded.waiting_listed) == ((), 2, False)
+    assert world.view_load(firing_id).waiting_listed
+    assert world.view_load(firing_id, all_firing_types=True, waiting_rows=False).waiting_count == 3
+    assert world.view_load(firing_id).waiting_count == 2
+    world.mark_fired(firing_id, version(world, firing_id), STAFF_MEMBER)
+    fired_view = world.view_load(firing_id, waiting_rows=False)
+    assert (fired_view.waiting, fired_view.waiting_count, fired_view.waiting_listed) == ((), 2, False)
+
+
 def test_view_load_waiting_list_defaults_to_the_load_firing_type(world: World) -> None:
     dropped_off(world, 1)
     dropped_off(world, 2, firing_type="glaze", glaze_type="house-dip-glaze")

@@ -70,6 +70,7 @@ from asmbly_ceramics.domain.load import (
     LoadStatus,
     Step,
     accepts_drop_offs,
+    accepts_late_drop_offs,
     can_change_step_by,
     require_correctable,
     require_deletable,
@@ -130,7 +131,7 @@ DONE = {
     "added-many": "{count} added.",
     "removed": "{id} is back in the waiting list.",
     "changed": "Load changed.",
-    "firing": "Firing started. Nothing can be added or removed now.",
+    "firing": "Firing started. A missed drop-off can still be added from the waiting list.",
     "fired": "Marked fired. The “Ready for pickup” emails are on their way.",
     "retried": "The email to {id} will be sent again.",
     "record": "Firing record saved.",
@@ -233,12 +234,18 @@ class StartForm:
 
 
 def _loads_page(
-    request: Request, staff: Staff, *, add: DropOffId | None, form: StartForm | None, status: int = 200
+    request: Request,
+    staff: Staff,
+    *,
+    add: DropOffId | None,
+    form: StartForm,
+    status: int = 200,
+    studio: Studio | None = None,
 ) -> Response:
+    """The loads, with "Start a load" as `form` says; `studio` when the caller has read it."""
     console = services(request)
-    studio = console.studio()
+    studio = studio or console.studio()
     open_loads, fired = console.list_loads()
-    today = console.clock.now().astimezone(STUDIO_TZ).date()
 
     def row(load: Load) -> dict[str, Any]:
         return {
@@ -254,7 +261,7 @@ def _loads_page(
         "fired_loads": [row(load) for load in fired],
         "kilns": active_items(studio.kilns),
         "firing_types": active_items(studio.firing_types),
-        "form": form or StartForm(date=today.isoformat()),
+        "form": form,
         "add": add,
         "recent_weeks": RECENT_LOADS.days // 7,
         "notice": _deleted_notice(request),
@@ -272,9 +279,29 @@ def _deleted_notice(request: Request) -> str | None:
         return None
 
 
+def _active_param(studio: Studio, which: CatalogList, raw: str | None) -> str:
+    """A `kiln` or `firing_type` query value, kept only when it is the ID of an active item
+    in that list; anything else is dropped, never echoed."""
+    item = _item(raw or "")
+    if item is None or all(active.id != item for active in active_items(studio.items(which))):
+        return ""
+    return item
+
+
 async def loads_page(request: Request) -> Response:
+    """The loads; "Start the next <type> load" on a fired load opens it with
+    `?kiln=<id>&firing_type=<id>`, which "Start a load" takes as its choices."""
     staff = require_staff(request)
-    return _loads_page(request, staff, add=_drop_off_param(request.query_params.get("add")), form=None)
+    console = services(request)
+    studio = console.studio()
+    today = console.clock.now().astimezone(STUDIO_TZ).date()
+    form = StartForm(
+        kiln=_active_param(studio, CatalogList.KILNS, request.query_params.get("kiln")),
+        firing_type=_active_param(studio, CatalogList.FIRING_TYPES, request.query_params.get("firing_type")),
+        date=today.isoformat(),
+    )
+    add = _drop_off_param(request.query_params.get("add"))
+    return _loads_page(request, staff, add=add, form=form, studio=studio)
 
 
 async def start_load(request: Request) -> Response:
@@ -597,14 +624,25 @@ def _load_page(
     note_notice: str | None = None,
     ticked: frozenset[DropOffId] = frozenset(),
     edit: LoadEdit | None = None,
+    waiting_open: bool = False,
+    confirm_late: DropOffId | None = None,
     status: int = 200,
 ) -> Response:
     """The load's page. `edit` is the part shown as its form; a refused form (`record`,
     `step_form`, `note_form`, `details_form`) opens its own part instead. A refused details
-    change on a load whose details can no longer change says why above instead."""
+    change on a load whose details can no longer change says why above instead.
+
+    The waiting tray is open while loading; on a firing or fired load it folds to a count
+    unless `waiting_open` and the view read its rows (`waiting_listed`). `confirm_late` asks "Add
+    AC-264 to L-21?" for a firing load. An add refused on a load with no add field (firing)
+    says why above."""
     console = services(request)
     studio = console.studio()
     load = view.load
+    loading = load.status is LoadStatus.LOADING
+    if add is not None and add.error is not None and not loading:
+        problem = add.error if add.detail is None else f"{add.error} {add.detail}"
+        add = replace(add, error=None, detail=None)
     if details_form is not None:
         edit = LoadEdit.DETAILS
         if not view.can_change_details:
@@ -627,6 +665,7 @@ def _load_page(
             }
         )
     mismatch = add.mismatch if add else None
+    late = accepts_late_drop_offs(load)
     context: dict[str, Any] = {
         "tab": "loads",
         "view": view,
@@ -636,7 +675,7 @@ def _load_page(
         "started": austin_time(load.started_at),
         "load_day": austin_day(load.date),
         "fired_on": austin_time(load.fired_at) if load.fired_at else "",
-        "loading": load.status is LoadStatus.LOADING,
+        "loading": loading,
         "firing": load.status is LoadStatus.FIRING,
         "fired": load.status is LoadStatus.FIRED,
         "steps": _step_rows(view, step_form, edit),
@@ -660,6 +699,14 @@ def _load_page(
         "kilns": _choices(studio, CatalogList.KILNS, load.kiln),
         "firing_types": _choices(studio, CatalogList.FIRING_TYPES, load.firing_type),
         "waiting": view.waiting,
+        # Not `waiting_count`: the layout's Waiting tab reads that one, for every waiting drop-off.
+        "tray_count": view.waiting_count,
+        # Open only on rows the view read: a firing or fired load's are read only when asked.
+        "tray_open": view.waiting_listed and (loading or waiting_open),
+        "late": late,  # the tray's rows add after a confirm ("Add to L-21…")
+        "confirm_late": confirm_late if late else None,
+        "late_mismatch": mismatch is not None and late,
+        "next_load": _next_load(studio, load),
         "ticked": ticked,  # a refused "Add selected" keeps its boxes ticked
         "all_types": all_types,
         "emails": emails,
@@ -681,6 +728,18 @@ def _load_page(
         ),
     }
     return render(request, "console/load.html", context, staff, status=status)
+
+
+def _next_load(studio: Studio, load: Load) -> dict[str, str] | None:
+    """A fired load's "Start the next Bisque load": its kiln and firing type, while both are
+    active; None otherwise (the page offers plain "Start a load")."""
+    if load.status is not LoadStatus.FIRED:
+        return None
+    kiln = _active_param(studio, CatalogList.KILNS, load.kiln)
+    firing_type = _active_param(studio, CatalogList.FIRING_TYPES, load.firing_type)
+    if not kiln or not firing_type:
+        return None
+    return {"kiln": kiln, "firing_type": firing_type}
 
 
 def _details_context(load: Load, refused: DetailsForm | None) -> dict[str, Any]:
@@ -729,9 +788,12 @@ def load_page_for(
     )
 
 
-def _view(request: Request, id: LoadId, *, all_types: bool = False) -> LoadView:
+def _view(request: Request, id: LoadId, *, all_types: bool = False, waiting_open: bool = False) -> LoadView:
+    """The load. A firing or fired load's waiting list is read row by row only when the
+    page opens it (`waiting_open`); otherwise only counted, so no name is passed to the
+    page (the store still reads each waiting drop-off whole to count it)."""
     try:
-        return services(request).view_load(id, all_firing_types=all_types)
+        return services(request).view_load(id, all_firing_types=all_types, waiting_rows=waiting_open)
     except NotFound:
         raise _load_not_found(id) from None
 
@@ -740,7 +802,8 @@ async def load_page(request: Request) -> Response:
     staff = require_staff(request)
     id = load_id(request)
     all_types = request.query_params.get("all") == "1"
-    view = _view(request, id, all_types=all_types)
+    waiting_open = request.query_params.get("waiting") == "open"  # anything else is ignored
+    view = _view(request, id, all_types=all_types, waiting_open=waiting_open)
     done = request.query_params.get("done", "")
     notice = None
     if done in DONE:
@@ -766,6 +829,7 @@ async def load_page(request: Request) -> Response:
         prefill=prefill,
         note_notice=NOTE_DONE.get(done),
         edit=_edit_param(request.query_params.get("edit"), view),
+        waiting_open=waiting_open,
     )
 
 
@@ -776,6 +840,7 @@ def _done(
     *,
     all_types: bool = False,
     count: int | None = None,
+    fragment: str = "",
 ) -> Response:
     target = f"/console/loads/{id}?done={word}"
     if count is not None:
@@ -783,7 +848,9 @@ def _done(
     if drop_off is not None:
         target += f"&id={drop_off}"
     if all_types:
-        target += "&all=1"  # no fragment: the add field keeps its focus and the notice shows
+        target += "&all=1"  # no fragment by default: the add field keeps its focus and the notice shows
+    if fragment:
+        target += f"#{fragment}"
     return RedirectResponse(target, status_code=303)
 
 
@@ -798,10 +865,12 @@ def _refused(
     all_types: bool = False,
     ticked: frozenset[DropOffId] = frozenset(),
     edit: LoadEdit | None = None,
+    waiting_open: bool = False,
 ) -> Response:
     """The load as it is now, with the refusal; nothing was stored. `edit` reopens the
-    refused part's form, if the load can still be edited that way."""
-    view = _view(request, id, all_types=all_types)
+    refused part's form, if the load can still be edited that way; `waiting_open` keeps a
+    firing or fired load's waiting tray open."""
+    view = _view(request, id, all_types=all_types, waiting_open=waiting_open)
     return _load_page(
         request,
         staff,
@@ -811,14 +880,32 @@ def _refused(
         add=add,
         ticked=ticked,
         edit=edit,
+        waiting_open=waiting_open,
         status=status,
     )
 
 
 def _conflicted(
-    request: Request, staff: Staff, id: LoadId, conflict: Conflict, *, edit: LoadEdit | None = None
+    request: Request,
+    staff: Staff,
+    id: LoadId,
+    conflict: Conflict,
+    *,
+    edit: LoadEdit | None = None,
+    all_types: bool = False,
+    waiting_open: bool = False,
 ) -> Response:
-    return _refused(request, staff, id, problem=_conflict_text(conflict, id), status=409, edit=edit)
+    problem = _conflict_text(conflict, id)
+    return _refused(
+        request,
+        staff,
+        id,
+        problem=problem,
+        status=409,
+        edit=edit,
+        all_types=all_types,
+        waiting_open=waiting_open,
+    )
 
 
 # --- POST .../add and .../remove -----------------------------------------------------------
@@ -840,58 +927,152 @@ def _not_waiting_detail(request: Request, drop_off_id: DropOffId) -> str | None:
     return f"Fired in {kiln} on {austin_day(day).split(' ', 1)[1]}."
 
 
+def _add_by_name(
+    request: Request, staff: Staff, id: LoadId, text: str, *, all_types: bool, waiting_open: bool
+) -> Response:
+    """A name (or a blank) in the add field: the waiting drop-offs it matches, each with its
+    own Add. A firing load answers the same way, from a stale page, in its opened tray, so a
+    name and an ID both lead to the late add's confirm; a fired one refuses it above."""
+    console = services(request)
+    current = _view(request, id, all_types=all_types, waiting_open=waiting_open)
+    if accepts_late_drop_offs(current.load) and not waiting_open:
+        waiting_open = True
+        current = _view(request, id, all_types=all_types, waiting_open=True)
+    if not accepts_late_drop_offs(current.load):
+        try:
+            require_loading(current.load)  # a stale page: the add field is gone
+        except LoadNotLoading as refused:
+            return _load_page(
+                request,
+                staff,
+                current,
+                problem=refused.message,
+                status=400,
+                all_types=all_types,
+                waiting_open=waiting_open,
+            )
+    if not text.strip():
+        return _load_page(
+            request,
+            staff,
+            current,
+            add=AddState(error=TYPE_SOMETHING),
+            status=400,
+            all_types=all_types,
+            waiting_open=waiting_open,
+        )
+    found = console.find_drop_offs(text, waiting_only=True)
+    if not found.rows:
+        state = AddState(text=text, error=NO_MATCH)
+        return _load_page(
+            request, staff, current, add=state, status=400, all_types=all_types, waiting_open=waiting_open
+        )
+    return _load_page(
+        request,
+        staff,
+        current,
+        add=AddState(text=text, found=found),
+        all_types=all_types,
+        waiting_open=waiting_open,
+    )
+
+
 async def add_to_load(request: Request) -> Response:
+    """Add one drop-off, by ID or name. A firing load takes it only after "Add AC-264 to
+    L-21?" (`while_firing=1`, sent by that confirm's "Yes"); `confirm=1` is "Add anyway"
+    for another firing type. Both are parsed whole: anything else is not a yes."""
     staff, form = await require_staff_post(request)
     id = load_id(request)
     console = services(request)
     text = form.get("drop_off", "")[:QUERY_MAX]
     confirmed = form.get("confirm") == "1"
+    while_firing = form.get("while_firing") == "1"
     all_types = form.get("all") == "1"  # the waiting list stays as it was shown
+    waiting_open = form.get("waiting") == "open"  # ... and a firing or fired load's tray stays open
     query = parse_query(text)
     if query.id is None:
-        current = _view(request, id, all_types=all_types)
-        try:
-            require_loading(current.load)  # a stale page: the add field is gone
-        except LoadNotLoading as refused:
-            return _load_page(
-                request, staff, current, all_types=all_types, problem=refused.message, status=400
-            )
-        if not text.strip():
-            state = AddState(error=TYPE_SOMETHING)
-            return _load_page(request, staff, current, all_types=all_types, add=state, status=400)
-        found = console.find_drop_offs(text, waiting_only=True)
-        if not found.rows:
-            state = AddState(text=text, error=NO_MATCH)
-            return _load_page(request, staff, current, all_types=all_types, add=state, status=400)
-        return _load_page(request, staff, current, all_types=all_types, add=AddState(text=text, found=found))
+        return _add_by_name(request, staff, id, text, all_types=all_types, waiting_open=waiting_open)
     drop_off_id = query.id
     try:
-        console.add_to_load(id, drop_off_id, confirmed=confirmed, staff=staff.member)
+        console.add_to_load(
+            id, drop_off_id, confirmed=confirmed, staff=staff.member, while_firing=while_firing
+        )
     except NotFound as missing:
         if isinstance(missing.id, LoadId):
             raise _load_not_found(id) from None
-        return _refused(request, staff, id, add=AddState(text=text, error=NO_MATCH), all_types=all_types)
+        return _refused(
+            request,
+            staff,
+            id,
+            add=AddState(text=text, error=NO_MATCH),
+            all_types=all_types,
+            waiting_open=waiting_open,
+        )
     except FiringTypeMismatch as mismatch:
         state = AddState(text=text, mismatch=mismatch, mismatch_id=drop_off_id)
-        view = _view(request, id, all_types=all_types)
-        return _load_page(request, staff, view, all_types=all_types, add=state, status=409)
+        view = _view(request, id, all_types=all_types, waiting_open=waiting_open)
+        if not accepts_late_drop_offs(view.load):  # marked fired since: nothing to confirm
+            try:
+                require_loading(view.load)
+            except LoadNotLoading as refused:
+                return _load_page(
+                    request,
+                    staff,
+                    view,
+                    all_types=all_types,
+                    waiting_open=waiting_open,
+                    problem=refused.message,
+                    status=400,
+                )
+        return _load_page(
+            request, staff, view, add=state, status=409, all_types=all_types, waiting_open=waiting_open
+        )
     except NotWaiting as refused:
         detail = _not_waiting_detail(request, drop_off_id)
         state = AddState(text=text, error=refused.message, detail=detail)
-        return _refused(request, staff, id, add=state, all_types=all_types)
+        return _refused(request, staff, id, add=state, all_types=all_types, waiting_open=waiting_open)
     except (AlreadyInLoad, LoadFull) as refused:
         return _refused(
-            request, staff, id, add=AddState(text=text, error=refused.message), all_types=all_types
+            request,
+            staff,
+            id,
+            add=AddState(text=text, error=refused.message),
+            all_types=all_types,
+            waiting_open=waiting_open,
         )
-    except AddWhileFiring as refused:  # a stale page: no page offers the late add's confirm yet
-        return _refused(request, staff, id, problem=refused.message, status=409, all_types=all_types)
+    except AddWhileFiring as asked:  # "Add AC-264 to L-21?", with the tray open behind it
+        view = _view(request, id, all_types=all_types, waiting_open=True)
+        if not accepts_late_drop_offs(view.load):  # marked fired since: nothing to confirm
+            try:
+                require_loading(view.load)
+            except LoadNotLoading as refused:
+                return _load_page(
+                    request,
+                    staff,
+                    view,
+                    all_types=all_types,
+                    waiting_open=True,
+                    problem=refused.message,
+                    status=400,  # as every other `LoadNotLoading` here (`_refused`)
+                )
+        return _load_page(
+            request,
+            staff,
+            view,
+            all_types=all_types,
+            waiting_open=True,
+            confirm_late=asked.drop_off_id,
+            status=409,
+        )
     except LoadNotLoading as refused:  # the add field is gone once fired: say it above
-        return _refused(request, staff, id, problem=refused.message, all_types=all_types)
+        return _refused(
+            request, staff, id, problem=refused.message, all_types=all_types, waiting_open=waiting_open
+        )
     except Conflict as conflict:
-        return _conflicted(request, staff, id, conflict)
+        return _conflicted(request, staff, id, conflict, all_types=all_types, waiting_open=waiting_open)
     except CommitOutcomeUnknown:
         raise PageError(503, MAYBE_SAVED) from None
-    return _done(id, "added", drop_off_id, all_types=all_types)
+    return _done(id, "added", drop_off_id, all_types=all_types, fragment="load" if while_firing else "")
 
 
 async def add_many_to_load(request: Request) -> Response:

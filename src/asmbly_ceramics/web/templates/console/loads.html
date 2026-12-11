@@ -9,8 +9,8 @@
 <div class="notice" role="status"><p>Pick a loading load for {{ add }}, or start a new one.</p></div>
 {% endif %}
 
-<section class="panel">
-  <h3>Start a load</h3>
+<section class="panel" id="start" aria-labelledby="start-title">
+  <h3 id="start-title">Start a load</h3>
   {% if form.error %}<div class="notice notice-error" role="alert"><h2>{{ form.error }}</h2></div>{% endif %}
   <form method="post" action="/console/loads">
     <input type="hidden" name="csrf" value="{{ csrf }}">

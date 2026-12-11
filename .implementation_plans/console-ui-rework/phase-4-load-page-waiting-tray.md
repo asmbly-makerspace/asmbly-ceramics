@@ -1,6 +1,6 @@
 # Phase 4: The load page's waiting tray
 
-> **Status:** [ ] Pending
+> **Status:** [x] Complete — 2026-12-11 on branch feat/console-ui-rework
 
 ## Required reading
 
@@ -56,6 +56,14 @@ What is in the load and what is only waiting can't be mistaken for each other.
     can still be added from the waiting list.", with its test.
 - `src/asmbly_ceramics/web/templates/console/loads.html`: `id="start"` on "Start a
   load".
+- `src/asmbly_ceramics/use_cases/loads.py`: `ViewLoad.__call__` gains
+  `waiting_rows: bool = True`; `LoadView` gains `waiting_count: int` (the waiting
+  drop-offs of the shown filter, for every live load). With `waiting_rows=False`,
+  `LoadView.waiting` is `()` and only the count is kept, so the folded tray carries no
+  name. Still logs nothing.
+- `src/asmbly_ceramics/web/console/services.py` (if `view_load`'s type there names the
+  signature) and `tests/use_cases/test_loads.py`: the count, and no rows without
+  `waiting_rows`.
 - `src/asmbly_ceramics/web/static/app.css`: `.load-columns`, `.load-card`,
   `.waiting-tray`, `.waiting-folded`.
 - `tests/web/console/test_loads.py`: below.
@@ -75,8 +83,9 @@ What is in the load and what is only waiting can't be mistaken for each other.
     table with Remove, then "Add by ID or name" (the scan box) at its foot.
   - **The tray:** `_waiting_tray.html`, open.
 
-  The grid is `1fr` on a phone and `3fr 2fr` from `48rem`. The load comes first in the
-  source, so a phone and a screen reader meet it first.
+  The grid is `1fr` on a phone and `3fr 2fr` from `64rem`, where the load's table (with
+  its Remove) fits in its column (`app.css`, `.load-columns`). The load comes first in
+  the source, so a phone and a screen reader meet it first.
 - **Firing or fired:** the load card at full width without Remove or the scan box, as
   today, then the folded tray.
 
@@ -132,6 +141,15 @@ heading.
 - `LoadNotLoading` (the load was marked fired meanwhile) shows its message above, as
   today.
 
+**Which reads carry rows.** The page asks `ViewLoad` for rows
+(`waiting_rows=True`) only when it shows them: while loading, and for a firing or fired
+load with `?waiting=open` (or a re-render that opens the tray: the late confirm, a
+name search, a refusal posted with `waiting=open`). Otherwise it asks for the count only.
+
+**The posted `waiting` field.** The tray's forms post `waiting=open`; the route reads it
+as exactly `open` (anything else is ignored) and keeps the tray open on a re-render.
+Success still redirects to `?done=added&id=...#load`.
+
 **`?waiting=open`:** parsed as exactly `open`, anything else is ignored. Only firing
 and fired loads use it; a loading load always shows the tray open.
 
@@ -142,13 +160,23 @@ and fired loads use it; a loading load always shows the tray open.
   (`require_loading` in the route's name branch), while one that posts an ID gets
   `AddWhileFiring` with status 409. Once the confirm exists, give both the same answer:
   a name searches the waiting list as while loading, and an ID that could be added
-  gets the confirm (409). Test both.
+  gets the confirm (409). Test both. On a firing load, the name's matches show in the
+  opened tray in place of its rows, each with "Add to L-21…" (no plain Add); a blank or
+  a name that matches nothing shows its message above, with the tray open (400). A
+  fired (or deleted) load still answers `LoadNotLoading` (400).
+- **The late mismatch's notice.** Today the mismatch notice lives in the scan box, which
+  a firing load doesn't show. On a firing load it shows where the late confirm panel
+  goes (above the load card), with "Add anyway" carrying `while_firing=1`, `confirm=1`
+  and `waiting=open`.
 - **Don't read what the fired view never shows.** Phase 1 has `ViewLoad` read the
   waiting list (names included) for every live load. A fired load shows only the folded
   tray's count unless `?waiting=open`, and then no buttons. If the fired view shows no
-  row, read only the count (or nothing) for a fired load, so no contact details are read
-  for a page that never shows them (privacy note from phase 1's review). Test that the
-  fired page without `?waiting=open` holds no waiting drop-off's name.
+  row, read only the count (or nothing) for a fired load, so no contact details reach
+  a page that never shows them (privacy note from phase 1's review). As built, the count
+  still goes through `Records.drop_offs_in({WAITING})`, so the store reads each waiting
+  drop-off whole, names included; they are counted and dropped, never passed to the page
+  (see the hand-off). Test that the fired page without `?waiting=open` holds no waiting
+  drop-off's name.
 
 **"Start the next" prefill (`loads_page`).** Read `kiln` and `firing_type`. Each is
 kept only if it is the ID of an **active** item in that list (`_item` and
@@ -157,7 +185,12 @@ kept only if it is the ID of an **active** item in that list (`_item` and
 
 **CSS** (console section):
 
-- `.load-columns`: grid, `gap: var(--space-5)`; two columns from `48rem`.
+- `.load-columns`: grid, `gap: var(--space-5)`; two columns from `64rem` (built: at
+  `48rem` the load's Remove was clipped in its column, measured in headless Chromium).
+- `.tray-list` (built, after review): each tray row is a small grid, its ID, name,
+  pieces and firing type stacked between the photo and the Add, so the tray never
+  scrolls sideways at 390px, 768px, 1024px or 1280px; the header row is visually hidden
+  and the table keeps its ARIA roles.
 - `.load-card`: `--surface`, `--radius-card`, and a top border of
   `--border-width-accent` in `--accent-strong` (state: this is the load).
 - `.waiting-tray`: `--notice-bg` background, `--border-width dashed --control-edge`,
@@ -183,6 +216,18 @@ In `tests/web/console/test_loads.py`:
 - `test_a_late_add_of_another_firing_type_asks_twice`: the mismatch's "Add anyway"
   carries `while_firing=1`, and it adds.
 - `test_a_late_add_after_the_load_was_fired_is_refused`
+- `test_a_late_add_needs_csrf` and `test_a_late_add_not_in_group_not_allowed`: a POST
+  with `while_firing=1` and no CSRF token answers 403, and one from a signed-in member
+  outside `ceramics` sees "not allowed"; the load is unchanged either way (carried from
+  phase 1's review).
+- `test_a_stale_name_on_a_firing_load_searches_the_waiting_list`: a name posted to a
+  firing load lists its matches with "Add to L-n…" (200); a blank answers 400 with the
+  tray open; and an ID answers the 409 confirm.
+- `test_the_firing_notice_says_a_missed_drop_off_can_still_be_added`: `?done=firing`
+  shows the reworded notice.
+- `test_fired_page_without_waiting_open_holds_no_waiting_name`: a fired load's page
+  (no `?waiting=open`) holds the count but no waiting drop-off's name; with
+  `?waiting=open` the rows show, without buttons.
 - `test_fired_tray_is_view_only_and_offers_the_next_load`: no add form in `#waiting`,
   and the "Start the next Bisque load" link carries the kiln and firing type.
 - `test_start_the_next_load_prefills_only_active_items`:
@@ -190,7 +235,17 @@ In `tests/web/console/test_loads.py`:
   - a retired, unknown or malformed value is ignored and not on the page.
 - `test_waiting_param_other_than_open_is_ignored`
 - `test_no_names_on_a_load_page_for_a_closed_drop_off`: the existing "Closed" text
-  stays in the tray.
+  stays in the load card and in the tray, with no name and no photo.
+
+Existing tests that change: `test_once_firing_the_page_offers_no_add_or_remove` and
+`test_adding_to_a_firing_load_from_a_stale_page_says_it_is_firing`, renamed
+`test_adding_to_a_firing_load_from_a_stale_page_asks_first` (the 409 is now the
+confirm panel, not the banner).
+
+In `tests/use_cases/test_loads.py`:
+
+- `test_view_load_counts_waiting_without_rows_when_not_asked`: `waiting_rows=False`
+  gives `waiting == ()` and the right `waiting_count`, for a firing and a fired load.
 
 In `tests/web/test_style.py`:
 
@@ -213,12 +268,21 @@ In `tests/web/test_style.py`:
 
 ## Verification
 
-- [ ] `uv run ruff check . && uv run ruff format --check .`
-- [ ] `uv run mypy`
-- [ ] `uv run pytest --cov`
-- [ ] Locally on the fakes: screenshots at 390px and 1280px of a loading, a firing (with
-      the tray folded and opened) and a fired load. The confirm's keyboard order is
-      "Yes, add", then "Don't add".
+- [x] `uv run ruff check . && uv run ruff format --check .`: clean (2026-12-11).
+- [x] `uv run mypy`: no issues in 234 source files.
+- [x] `uv run pytest --cov`: 4123 passed, coverage 99.37% (floor 90%); 3 failed, the
+      `[awk]` variants in `tests/repo/test_offshore_guardrails.py`, which fail only on a
+      machine whose `awk` is mawk (known, unrelated to this phase).
+- [x] Static headless render (2026-12-11): the load page rendered by the app on the
+      in-memory fakes, saved as HTML with `app.css`, opened in headless Chromium at
+      390px and 1280px. Seen: loading, the load card (pink top edge) and the dashed,
+      tinted tray side by side at 1280px (about 3:2) and stacked, load first, at 390px;
+      firing, the tray folded to "3 Bisque drop-offs are still waiting." and opened with
+      "Add to L-1…" on each row, no tick boxes; the late confirm above the load card,
+      keyboard order "Yes, add AC-2" then "Don't add"; the late mismatch with "Add
+      anyway"; fired, folded with "Show waiting list" and "Start the next Bisque load",
+      and opened view only. No page scrolls sideways at 390px (after `.table-box` became
+      the containing block of its hidden labels). No screenshots are committed.
 - [ ] After the merge, on stage, with test loads and made-up drop-offs:
   - add a drop-off to a firing test load from the opened tray;
   - confirm, and see the history line;
@@ -239,5 +303,27 @@ waiting list" (README, with phases 3 and 5).
 
 ## Hand-off
 
-- [ ] The load page's layout is final for this plan.
-- [ ] `loads_page` takes `kiln` and `firing_type` to prefill "Start a load".
+- [x] The load page's layout is final for this plan: `load.html` shows the late confirm
+      (`#confirm-late`: the panel, or the late mismatch's notice), then
+      `<section class="load-card" id="load">` (members, and the scan box `#add` while
+      loading), then `_waiting_tray.html` (`#waiting`: `.waiting-tray` open, or
+      `.waiting-folded`). While loading the two sit in `.load-columns`.
+- [x] `loads_page` takes `kiln` and `firing_type` to prefill "Start a load"
+      (`_active_param`: kept only when the ID of an active item, never echoed); the
+      section is `#start`.
+- [x] `ViewLoad(..., waiting_rows=False)` counts a firing or fired load's waiting list
+      without rows (`LoadView.waiting_count`); a loading load's rows are always read.
+      The page reads rows only when it shows them (`_view(..., waiting_open=)`).
+- [x] `add_to_load` reads `while_firing` and `waiting` (each parsed whole), answers
+      `AddWhileFiring` with the confirm (409, tray open), and a name posted to a firing
+      load with a search in the opened tray; a late add redirects to `...#load`. An add
+      refused on a firing load says why above (`_load_page` moves `AddState.error`).
+- [x] `DONE["firing"]` now says a missed drop-off can still be added.
+- [x] The tray's own count is the context key `tray_count`: `waiting_count` is the
+      layout's Waiting tab, which a load page leaves without a count.
+- Follow-up, not done here ([#70](https://github.com/asmbly-makerspace/asmbly-ceramics/issues/70)): a count on the `Records` port (`count_drop_offs_in`, or a
+      count by firing type). `ViewLoad`'s folded count (`WaitingList.count`) reads every
+      waiting drop-off whole, contact details included, to count them; nothing of them
+      reaches the page, but a count would read none.
+- Not done here: the Edit and Cancel links of the timeline, details, record and notes
+  keep `?all=1` but not `?waiting=open`, so opening one folds the tray again.

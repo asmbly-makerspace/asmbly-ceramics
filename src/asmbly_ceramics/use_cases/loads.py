@@ -638,8 +638,12 @@ class LoadView:
     sent: int  # "11 of 12 emails sent"
     needing_attention: tuple[Email, ...]  # failed, or stuck sending or pending
     # Every live load's (a firing one may take a missed drop-off): the waiting drop-offs,
-    # by default of the load's firing type.
+    # by default of the load's firing type; `()` when asked for the count only.
     waiting: tuple[WaitingRow, ...]
+    waiting_count: int  # how many drop-offs that list holds, rows asked for or not
+    # Whether `waiting` was read row by row (always while loading): a page opens its tray
+    # only then, never on a `()` that means "only counted".
+    waiting_listed: bool
     can_start_firing: bool  # the domain's `can_start_firing`
     can_change_details: bool  # the domain's `can_change_details`: kiln, firing type, date, test
     can_delete: bool  # the domain's `can_delete`
@@ -658,9 +662,16 @@ class ViewLoad:
         self._studio = studio
         self._waiting = WaitingList(records, clock, studio)
 
-    def __call__(self, load_id: LoadId, *, all_firing_types: bool = False) -> LoadView:
+    def __call__(
+        self, load_id: LoadId, *, all_firing_types: bool = False, waiting_rows: bool = True
+    ) -> LoadView:
         """Past loads stay viewable with their contents (#4), with who moved them, their
-        firing record and their history (#42). `NotFound`. A read: logs nothing."""
+        firing record and their history (#42). Without `waiting_rows`, a firing or fired
+        load's waiting list is only counted: a page that folds it shows no row, so no name
+        is passed to it (the store still reads each waiting drop-off whole to count it,
+        contact details included; a count on the `Records` port is follow-up work). A
+        loading load's list is always read (its page always shows it).
+        `NotFound`. A read: logs nothing."""
         load = _load(self._records, load_id)
         studio = self._studio()
         now = self._clock.now()
@@ -679,8 +690,16 @@ class ViewLoad:
                 if needs_acting_on(drop_off, email, now):
                     attention.append(email)
         waiting: tuple[WaitingRow, ...] = ()
+        waiting_count = 0
+        waiting_listed = False
         if load.status in LIVE_STATUSES:
-            waiting = self._waiting(None if all_firing_types else load.firing_type).rows
+            shown = None if all_firing_types else load.firing_type
+            if waiting_rows or load.status is LoadStatus.LOADING:
+                waiting = self._waiting(shown).rows
+                waiting_count = len(waiting)
+                waiting_listed = True
+            else:
+                waiting_count = self._waiting.count(shown)
         return LoadView(
             load=load,
             kiln=item_name(studio, CatalogList.KILNS, load.kiln),
@@ -692,6 +711,8 @@ class ViewLoad:
             sent=sum(1 for email in emails.values() if email.status is EmailStatus.SENT),
             needing_attention=tuple(attention),
             waiting=waiting,
+            waiting_count=waiting_count,
+            waiting_listed=waiting_listed,
             can_start_firing=can_start_firing(load),
             can_change_details=can_change_details(load),
             can_delete=can_delete(load),

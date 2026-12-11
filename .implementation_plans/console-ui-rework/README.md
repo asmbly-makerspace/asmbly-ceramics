@@ -78,9 +78,11 @@ model.
   - Marking the load fired emails every member, late ones included.
 - New domain function `accepts_late_drop_offs(load) -> bool` (firing). It sits beside
   `accepts_drop_offs` (loading), which keeps gating `start_firing`.
-- The **load view** (`LoadView.waiting`) carries the waiting list for every live load,
+- The **load view** counts the waiting list for every live load (`LoadView.waiting_count`),
   not only a loading one, so the folded tray can say how many are waiting and open to
-  the list. It still logs nothing.
+  the list. Its rows (`LoadView.waiting`) are read for a loading load, and for a firing
+  or fired one only when the page opens the tray (`waiting_rows`); otherwise `()`. It
+  still logs nothing.
 - **Ports:** none added or changed. `AddToLoad` gains the `Clock` port, to time the
   history line it writes.
 - **Settings** are unchanged as data. Settings A changes only how they are shown and
@@ -113,7 +115,7 @@ program on the firing record's controls), so the pull request that lands phase 6
 | 1 | [Adding a drop-off to a firing load](phase-1-adding-to-a-firing-load.md) | app, web, docs | M | [x] Complete |
 | 2 | [Colour roles: purple acts, pink shows state](phase-2-colour-roles.md) | web | S | [x] Complete |
 | 3 | [The load's status steps, timeline and edit-in-place](phase-3-load-steps-and-timeline.md) | web | L | [x] Complete |
-| 4 | [The load page's waiting tray](phase-4-load-page-waiting-tray.md) | web | M | [ ] Pending |
+| 4 | [The load page's waiting tray](phase-4-load-page-waiting-tray.md) | web | M | [x] Complete |
 | 5 | [Settings: sections, lists, emails, history](phase-5-settings-sections.md) | web | L | [ ] Pending |
 | 6 | [Settings: kilns and firing types, edit in place](phase-6-settings-kilns-and-firing-types.md) | web | L | [ ] Pending |
 

@@ -426,6 +426,7 @@ a { color: var(--accent-strong); }
 
 /* Tables sit on a card of their own; inside a panel they are bare. */
 .table-box {
+  position: relative; /* holds its .visually-hidden labels, so they don't widen a phone's page */
   overflow-x: auto;
   margin: var(--none) var(--none) var(--space-4);
   background: var(--surface);
@@ -662,10 +663,80 @@ summary { min-height: var(--tap-target); padding: var(--space-2) var(--none); cu
 .cone-cell > .field-error { margin: var(--space-2) var(--none) var(--none); }
 .email-preview { display: block; width: var(--full); height: var(--preview-height); border: var(--border-width) solid var(--line-soft); border-radius: var(--radius-card); }
 
+/* The load page: the load is a solid card with a pink top edge (state: this is the load);
+   what is only waiting is a tinted tray with a dashed edge. While loading they sit side by
+   side (stacked on a phone, the load first); once firing, the tray folds to one line. */
+.load-columns { display: grid; grid-template-columns: minmax(var(--none), 1fr); gap: var(--space-5); align-items: start; margin: var(--none) var(--none) var(--space-5); }
+.load-card {
+  padding: var(--space-5);
+  margin: var(--none) var(--none) var(--space-5);
+  background: var(--surface);
+  border: var(--border-width) solid var(--line-soft);
+  border-top: var(--border-width-accent) solid var(--accent-strong);
+  border-radius: var(--radius-card);
+}
+.load-card > h3:first-child { margin-top: var(--none); }
+.load-card .table-box { background: transparent; border: var(--none); border-radius: var(--none); }
+.load-add { margin-top: var(--space-5); }
+.waiting-tray {
+  padding: var(--space-5);
+  margin: var(--none) var(--none) var(--space-5);
+  background: var(--notice-bg);
+  border: var(--border-width) dashed var(--control-edge);
+  border-radius: var(--radius-card);
+}
+.load-columns > .load-card, .load-columns > .waiting-tray { margin: var(--none); min-width: var(--none); }
+.tray-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.tray-head h3 { margin-top: var(--none); }
+/* The tray is narrow (beside the load, or on a phone): each row is a small grid, its ID,
+   name, pieces and firing type stacked between the photo and the Add, so no row is wider
+   than the tray. Its header row is kept for a screen reader only. */
+.tray-list, .tray-list tbody { display: block; }
+.tray-list thead { position: absolute; width: var(--border-width); height: var(--border-width); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tray-list tbody tr {
+  display: grid;
+  grid-template-columns: auto auto auto minmax(var(--none), 1fr) auto;
+  grid-template-areas:
+    "select photo id id add"
+    "select photo name name add"
+    "select photo pieces firing add";
+  align-items: center;
+  column-gap: var(--space-3);
+  padding: var(--space-2) var(--none);
+  border-bottom: var(--border-width) solid var(--line-soft);
+}
+.tray-list td { display: block; padding: var(--none); border: var(--none); overflow-wrap: anywhere; }
+.tray-list .tray-select { grid-area: select; }
+.tray-list .tray-photo { grid-area: photo; }
+.tray-list .tray-id { grid-area: id; }
+.tray-list .tray-name { grid-area: name; font-weight: var(--weight-strong); }
+.tray-list .tray-pieces { grid-area: pieces; white-space: nowrap; }
+.tray-list .tray-firing { grid-area: firing; }
+.tray-list .tray-add { grid-area: add; }
+.waiting-tray .table-box { background: transparent; border: var(--none); border-radius: var(--none); }
+.waiting-folded {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3);
+  margin: var(--none) var(--none) var(--space-5);
+  background: var(--notice-bg);
+  border: var(--border-width) dashed var(--control-edge);
+  border-radius: var(--radius-card);
+}
+.waiting-folded p { margin: var(--none); }
+.tray-toggle { display: inline-flex; align-items: center; min-height: var(--tap-target); font-weight: var(--weight-strong); }
+
 @media (min-width: 48rem) {
   .drop-off-body { grid-template-columns: 3fr 2fr; }
   .counts-grid { grid-template-columns: 1fr 1fr; }
   .form-row { grid-template-columns: repeat(3, minmax(var(--none), 1fr)) auto; }
+}
+/* The load and the tray side by side only where the load's table (with its Remove) fits
+   in its column: below this they stack, the load first. */
+@media (min-width: 64rem) {
+  .load-columns { grid-template-columns: minmax(var(--none), 3fr) minmax(var(--none), 2fr); }
 }
 @media (min-width: 60rem) {
   .settings-grid { grid-template-columns: 1fr 1fr; }

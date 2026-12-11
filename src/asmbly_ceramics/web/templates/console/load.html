@@ -68,9 +68,45 @@
 
 {% include "console/_load_details.html" %}
 
-<h3>In this load</h3>
+{% if confirm_late %}
+<section class="panel" id="confirm-late" aria-labelledby="confirm-late-title">
+  <h3 id="confirm-late-title">Add {{ confirm_late }} to {{ load.id }}?</h3>
+  <p>{{ load.id }} is already firing. Add it only if it went into the kiln.</p>
+  <p>{{ confirm_late }} gets the “Ready for pickup” email with the rest when {{ load.id }} is marked fired.</p>
+  <div class="actions">
+    <form method="post" action="/console/loads/{{ load.id }}/add#confirm-late" class="inline-form">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if all_types %}<input type="hidden" name="all" value="1">{% endif %}
+      <input type="hidden" name="drop_off" value="{{ confirm_late }}">
+      <input type="hidden" name="while_firing" value="1">
+      <input type="hidden" name="waiting" value="open">
+      <button type="submit">Yes, add {{ confirm_late }}</button>
+    </form>
+    <a class="cancel" href="/console/loads/{{ load.id }}?waiting=open{{ '&all=1' if all_types else '' }}#waiting">Don't add</a>
+  </div>
+</section>
+{% elif late_mismatch %}
+<div class="notice notice-error" role="alert" id="confirm-late">
+  <h2>{{ add.mismatch_id }} is {{ mismatch_names[0] }}. This load is {{ mismatch_names[1] }}.</h2>
+  <div class="actions">
+    <form method="post" action="/console/loads/{{ load.id }}/add" class="inline-form">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if all_types %}<input type="hidden" name="all" value="1">{% endif %}
+      <input type="hidden" name="drop_off" value="{{ add.mismatch_id }}">
+      <input type="hidden" name="confirm" value="1">
+      <input type="hidden" name="while_firing" value="1">
+      <input type="hidden" name="waiting" value="open">
+      <button type="submit">Add anyway</button>
+    </form>
+    <a class="cancel" href="/console/loads/{{ load.id }}?waiting=open{{ '&all=1' if all_types else '' }}#waiting">Don't add</a>
+  </div>
+</div>
+{% endif %}
+
+{% if loading %}<div class="load-columns">{% endif %}
+<section class="load-card" id="load" aria-labelledby="load-title">
+  <h3 id="load-title">In {{ load.id }}{% if members %} · {{ view.total_drop_offs }} drop-off{{ "" if view.total_drop_offs == 1 else "s" }} · {{ view.total_pieces }} piece{{ "" if view.total_pieces == 1 else "s" }}{% endif %}</h3>
 {% if members %}
-<p>{{ view.total_drop_offs }} drop-off{{ "" if view.total_drop_offs == 1 else "s" }} · {{ view.total_pieces }} piece{{ "" if view.total_pieces == 1 else "s" }}</p>
 <div class="table-box">
 <table class="list">
   <thead>
@@ -110,8 +146,8 @@
 {% endif %}
 
 {% if loading %}
-<section class="panel" id="add">
-  <h3>Add by ID or name</h3>
+<section class="load-add" id="add" aria-labelledby="add-title">
+  <h4 id="add-title">Add by ID or name</h4>
   {% if add.mismatch %}
   <div class="notice notice-error" role="alert">
     <h2>{{ add.mismatch_id }} is {{ mismatch_names[0] }}. This load is {{ mismatch_names[1] }}.</h2>
@@ -169,56 +205,10 @@
   {% endif %}
   {% endif %}
 </section>
-
-<section id="waiting">
-  <h3>Waiting · {{ "all firing types" if all_types else firing_name }}</h3>
-  {% if all_types %}
-  <p><a href="/console/loads/{{ load.id }}#waiting">Show {{ firing_name }} only</a></p>
-  {% else %}
-  <p><a href="/console/loads/{{ load.id }}?all=1#waiting">Show all firing types</a></p>
-  {% endif %}
-  {% if waiting %}
-  <form method="post" action="/console/loads/{{ load.id }}/add-many" id="add-many">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    {% if all_types %}<input type="hidden" name="all" value="1">{% endif %}
-  </form>
-  <div class="table-box">
-  <table class="list">
-    <thead>
-      <tr><th scope="col"><span class="visually-hidden">Select</span></th><th scope="col"><span class="visually-hidden">Photo</span></th><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Pieces</th><th scope="col">Firing</th><th scope="col"><span class="visually-hidden">Add</span></th></tr>
-    </thead>
-    <tbody>
-    {% for row in waiting %}
-    {% set d = row.drop_off %}
-      <tr>
-        <td><label class="choice"><input type="checkbox" name="drop_off" value="{{ d.id }}" form="add-many"{% if d.id in ticked %} checked{% endif %}> <span class="visually-hidden">Select {{ d.id }}</span></label></td>
-        <td>{% if d.photos and d.contact %}<img class="thumb" src="/console/drop-offs/{{ d.id }}/photos/1/thumb" alt="Photo of {{ d.id }}" width="48" height="48" loading="lazy">{% endif %}</td>
-        <td class="mono">{{ d.id }}</td>
-        <td>{{ d.contact.name if d.contact else "Closed" }}</td>
-        <td>{{ d.pieces }}</td>
-        <td><span class="tag">{{ row.firing_type }}</span></td>
-        <td>
-          <form method="post" action="/console/loads/{{ load.id }}/add" class="inline-form">
-            <input type="hidden" name="csrf" value="{{ csrf }}">
-            {% if all_types %}<input type="hidden" name="all" value="1">{% endif %}
-            <input type="hidden" name="drop_off" value="{{ d.id }}">
-            <button type="submit">Add</button>
-          </form>
-        </td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  <div class="actions">
-    <button type="submit" form="add-many">Add selected</button>
-    <p class="hint">Adds every ticked drop-off at once, or none if one can't be added.</p>
-  </div>
-  {% else %}
-  <p class="notice" role="status">Nothing of this firing type is waiting.</p>
-  {% endif %}
-</section>
 {% endif %}
+</section>
+{% include "console/_waiting_tray.html" %}
+{% if loading %}</div>{% endif %}
 
 {% include "console/_record.html" %}
 
