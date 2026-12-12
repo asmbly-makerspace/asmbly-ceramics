@@ -91,6 +91,8 @@ class MemoryRecords:
         return _by_created(d for d in self._all(DropOff) if d.state in states)
 
     def count_drop_offs_in(self, states: Collection[DropOffState], firing_type: ItemId | None = None) -> int:
+        if not states:
+            return 0  # like the adapter: no query is sent, so nothing can fail
         self._read("count_drop_offs_in")
         return sum(
             1

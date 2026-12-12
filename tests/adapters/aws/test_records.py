@@ -16,7 +16,7 @@ from asmbly_ceramics.adapters.aws.records import DynamoDbRecords
 from asmbly_ceramics.domain.dropoff import DropOffState
 from asmbly_ceramics.domain.email import EmailKind, EmailStatus, new_email
 from asmbly_ceramics.domain.ids import DropOffId, ItemId, LoadId, NoteId
-from asmbly_ceramics.domain.load import LoadStatus
+from asmbly_ceramics.domain.load import LIVE_STATUSES, LoadStatus
 from asmbly_ceramics.domain.studio import CatalogList
 from asmbly_ceramics.ports.errors import RecordsUnavailable
 from asmbly_ceramics.ports.records import CommitOutcomeUnknown, Conflict, Put, Update
@@ -505,6 +505,28 @@ def test_notes_written_between_reads_only_the_note_partition_s_range(
         },
     )
     assert records.notes_written_between(NOW, NOW + timedelta(days=1)) == []
+
+
+def test_an_item_s_use_stops_at_the_first_page_that_counts_one(
+    stubbed: tuple[DynamoDbRecords, Stubber],
+) -> None:
+    records, stubber = stubbed
+    first = next(status for status in LoadStatus if status in LIVE_STATUSES)
+    stubber.add_response(
+        "query",
+        {"Count": 1, "ScannedCount": 1, "LastEvaluatedKey": keys.load_key(LoadId(1))},
+        {
+            "TableName": TABLE,
+            "IndexName": "GSI1",
+            "KeyConditionExpression": "GSI1PK = :pk",
+            "FilterExpression": "#a = :v",
+            "ExpressionAttributeNames": {"#a": "kiln"},
+            "ExpressionAttributeValues": {":pk": {"S": keys.load_partition(first)}, ":v": {"S": "big-kiln"}},
+            "Select": "COUNT",
+        },
+    )
+    # The stubber has no second response: asking for the next page would fail.
+    assert records.is_item_used(CatalogList.KILNS, ItemId("big-kiln"))
 
 
 @pytest.mark.parametrize(

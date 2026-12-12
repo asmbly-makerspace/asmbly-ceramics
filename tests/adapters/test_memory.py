@@ -295,6 +295,7 @@ def test_records_empty_or_reversed_range_reads_nothing() -> None:
     assert records.loads_dated_between({LoadStatus.FIRED}, day + timedelta(days=1), day) == []
     assert records.notes_written_between(NOW, NOW) == []
     assert records.notes_written_between(NOW + timedelta(hours=1), NOW) == []
+    assert records.count_drop_offs_in(set()) == 0  # no state: the adapter sends no query
     assert records.reads == []
     assert records.date_ranges == []
 

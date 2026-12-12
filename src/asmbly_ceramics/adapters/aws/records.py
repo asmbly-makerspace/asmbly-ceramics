@@ -137,20 +137,12 @@ class DynamoDbRecords:
     def count_drop_offs_in(self, states: Collection[DropOffState], firing_type: ItemId | None = None) -> int:
         """`Select="COUNT"` returns no item, only how many matched (after the filter), and
         a page past 1 MB counts only its part: every page is summed."""
-        total = 0
-        for state in _in_order(states, _ALL_STATES):
-            query: dict[str, Any] = {
-                "IndexName": keys.GSI1,
-                "KeyConditionExpression": "GSI1PK = :pk",
-                "ExpressionAttributeValues": {":pk": {"S": keys.drop_off_partition(state)}},
-                "Select": "COUNT",
-            }
-            if firing_type is not None:
-                query["FilterExpression"] = "#a = :v"
-                query["ExpressionAttributeNames"] = {"#a": "firing_type"}
-                query["ExpressionAttributeValues"][":v"] = {"S": firing_type}
-            total += sum(page.get("Count", 0) for page in self._pages(**query))
-        return total
+        where = None if firing_type is None else ("firing_type", firing_type)
+        return sum(
+            count
+            for state in _in_order(states, _ALL_STATES)
+            for count in self._counts(keys.drop_off_partition(state), where)
+        )
 
     def drop_offs_created_between(self, start: datetime, end: datetime) -> list[DropOff]:
         low, high = keys.iso(start), keys.iso(end)  # aware, else ValueError
@@ -322,15 +314,27 @@ class DynamoDbRecords:
     # Helpers --------------------------------------------------------------------------
 
     def _any_with(self, partition: str, attribute: str, value: str) -> bool:
+        # Lazy: stops at the first page that counts one, without asking for the next.
+        return any(count > 0 for count in self._counts(partition, (attribute, value)))
+
+    def _counts(self, partition: str, where: tuple[str, str] | None) -> Iterator[int]:
+        """Each page's count of the GSI1 `partition`'s items, of those whose attribute
+        equals the value when `where` is `(attribute, value)`. `Select="COUNT"`: no item
+        is returned, though DynamoDB still reads each one in the partition to filter it."""
+        values = {":pk": {"S": partition}}
+        filtered: dict[str, object] = {}
+        if where is not None:
+            attribute, value = where
+            values[":v"] = {"S": value}
+            filtered = {"FilterExpression": "#a = :v", "ExpressionAttributeNames": {"#a": attribute}}
         pages = self._pages(
             IndexName=keys.GSI1,
             KeyConditionExpression="GSI1PK = :pk",
-            FilterExpression="#a = :v",
-            ExpressionAttributeNames={"#a": attribute},
-            ExpressionAttributeValues={":pk": {"S": partition}, ":v": {"S": value}},
+            ExpressionAttributeValues=values,
             Select="COUNT",
+            **filtered,
         )
-        return any(page.get("Count", 0) > 0 for page in pages)
+        return (page.get("Count", 0) for page in pages)
 
     def _any_note_with(self, attribute: str, value: str) -> bool:
         """Any note that isn't removed has `value` in its `attribute` list (removed notes

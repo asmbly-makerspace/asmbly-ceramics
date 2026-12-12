@@ -801,7 +801,7 @@ def load_page_for(
 def _view(request: Request, id: LoadId, *, all_types: bool = False, waiting_open: bool = False) -> LoadView:
     """The load. A firing or fired load's waiting list is read row by row only when the
     page opens it (`waiting_open`); otherwise the folded tray asks the store only for a
-    count, so no waiting drop-off is read and no name is passed to the page."""
+    count, so no waiting drop-off is returned and no name is passed to the page."""
     try:
         return services(request).view_load(id, all_firing_types=all_types, waiting_rows=waiting_open)
     except NotFound:

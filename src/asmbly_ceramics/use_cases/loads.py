@@ -668,7 +668,7 @@ class ViewLoad:
         """Past loads stay viewable with their contents (#4), with who moved them, their
         firing record and their history (#42). Without `waiting_rows`, a firing or fired
         load's waiting list is only counted: a page that folds it shows no row, so no name
-        is passed to it (the store is asked for a count, and no waiting drop-off is read).
+        is passed to it (the store is asked for a count; no waiting drop-off is returned).
         A loading load's list is always read (its page always shows it).
         `NotFound`. A read: logs nothing."""
         load = _load(self._records, load_id)

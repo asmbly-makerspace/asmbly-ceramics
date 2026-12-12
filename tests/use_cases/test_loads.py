@@ -699,7 +699,7 @@ def test_view_load_counts_waiting_without_rows_when_not_asked(world: World) -> N
 
 
 def test_a_folded_waiting_tray_reads_no_waiting_drop_off(world: World) -> None:
-    """#70: a folded tray asks the store for a count; no waiting drop-off is read whole."""
+    """#70: a folded tray asks the store for a count; no waiting drop-off is returned."""
     dropped_off(world, 1)
     dropped_off(world, 2)
     dropped_off(world, 3, firing_type="glaze", glaze_type="house-dip-glaze")
