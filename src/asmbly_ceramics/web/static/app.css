@@ -22,6 +22,7 @@
   --asmbly-purple-20: #caccd4;
   --asmbly-purple-40: #a2a4ba;
   --asmbly-purple-5: #e8eae8;
+  --asmbly-purple-80: #515585;
   --midnight-black-70: #595e5a;
 
   /* What each colour is for. */
@@ -33,6 +34,9 @@
   --on-accent: var(--asmbly-white);
   --accent-strong: var(--ceramics-shade);
   --accent-hover: var(--ceramics-shade-60);
+  --action: var(--asmbly-purple); /* what you can do, in the console; --accent marks state there */
+  --action-hover: var(--asmbly-purple-80);
+  --on-action: var(--asmbly-white);
   --line: var(--asmbly-purple); /* input edges: 3:1 or more (WCAG 1.4.11) */
   --field-bg: var(--asmbly-white);
   --focus: var(--ceramics-shade-60);
@@ -41,8 +45,7 @@
   --danger: var(--lasers-shade); /* the one button that deletes: a load (#4) */
   --notice-bg: var(--ceramics-10);
   --glyph-error: "✕";
-  --glyph-closed: "▸"; /* a disclosure button's cue, closed and open */
-  --glyph-open: "▾";
+  --glyph-done: "✓"; /* a done status step: a glyph and a hidden word, not colour alone */
 
   /* The staff console's desktop surfaces: a quiet canvas, cards on it, hairlines. */
   --canvas: var(--asmbly-purple-5);
@@ -109,7 +112,7 @@
   --record-col: 18rem; /* a firing record group's narrowest column (#42) */
   --field-joined-wide: 10rem; /* a joined unit box whose example text needs room ("e.g. 11:38") */
   --card-min-inset: 8.25rem; /* a card inside a panel: the firing record's six tiles in one row */
-  --settings-col: 26rem;
+  --section-nav: 14rem; /* the settings section nav's column on a wide screen */
   --photo-min: 18rem;
   --none: 0;
   --full: 100%;
@@ -273,6 +276,31 @@ a { color: var(--accent-strong); }
    first) is unchanged; tests/web/test_style.py checks it. Tap targets stay 44px for the
    kiln's tablet. */
 .console { background: var(--canvas); }
+
+/* Colour roles: in the console, what you can do is Asmbly purple (buttons, quiet
+   buttons, links) and where things stand is ceramics pink (the current step and tab, a
+   chosen chip or segment, IDs, tags). Red is for delete only. `.console :is(button,
+   .button)` is (0,2,0), so the quiet and danger rules after it tie with it and win by
+   order; the disabled and link rules use :where() to stay at (0,2,0) and (0,1,0), so
+   every rule that already gives a button or a link its own colour keeps winning. */
+.console :is(button, .button) { color: var(--on-action); background: var(--action); }
+.console :where(button):disabled { background: var(--action-hover); }
+.console :where(a) { color: var(--action); }
+.console .button { color: var(--on-action); }
+.console .button-quiet { color: var(--action); background: var(--surface); border-color: var(--control-edge); font-weight: var(--weight-strong); }
+.console .button-quiet:disabled { color: var(--muted); background: var(--surface); border-color: var(--control-edge); }
+.console .button-danger { color: var(--on-accent); background: var(--danger); }
+.console .button-danger-quiet { color: var(--danger); background: var(--surface); border-color: var(--danger); }
+/* On the pink band, "Sign out" is white text and edge, and turns white with action text on hover. */
+.console .console-band .button-quiet { color: var(--on-accent); background: var(--accent-strong); border-color: var(--on-accent); }
+@media (hover: hover) {
+  .console :is(button, .button):hover:not(:disabled) { background: var(--action-hover); }
+  .console :is(button.button-quiet, .button.button-quiet):hover:not(:disabled) { color: var(--on-action); background: var(--action); }
+  .console .button-danger:hover:not(:disabled) { background: var(--danger); }
+  .console .button-danger-quiet:hover:not(:disabled) { color: var(--on-accent); background: var(--danger); }
+  .console .console-band :is(button.button-quiet, .button.button-quiet):hover:not(:disabled) { color: var(--action); background: var(--on-accent); }
+}
+
 .page-console { max-width: var(--console-wide); padding-top: var(--space-6); padding-bottom: var(--space-6); }
 
 /* One band: the Asmbly mark, the ceramics icon and the name on the left, who is signed
@@ -289,7 +317,6 @@ a { color: var(--accent-strong); }
 .console-band :focus-visible { outline-color: var(--on-accent); }
 .signed-in { margin: var(--none); overflow-wrap: anywhere; }
 .inline-form { display: inline-flex; margin: var(--none); }
-.console .button-quiet { border-color: var(--control-edge); font-weight: var(--weight-strong); }
 
 /* Tabs: a light bar under the band; the current tab is dark with a ceramics underline. */
 .tabs { background: var(--surface); border-bottom: var(--border-width) solid var(--line-soft); overflow-x: auto; }
@@ -399,6 +426,7 @@ a { color: var(--accent-strong); }
 
 /* Tables sit on a card of their own; inside a panel they are bare. */
 .table-box {
+  position: relative; /* holds its .visually-hidden labels, so they don't widen a phone's page */
   overflow-x: auto;
   margin: var(--none) var(--none) var(--space-4);
   background: var(--surface);
@@ -424,9 +452,6 @@ a { color: var(--accent-strong); }
 .list .muted { color: var(--muted); font-size: var(--font-size-small); }
 .list .row-actions { text-align: right; white-space: nowrap; }
 .row-actions .inline-form + .inline-form { margin-left: var(--space-2); }
-/* A settings item's own forms (default program, firing counts) sit under its row, as part of it. */
-.list tr:has(+ .row-extra) > * { border-bottom: var(--none); }
-.list .row-extra > td { padding-top: var(--none); }
 /* A row that opens something (a drop-off, a load) is one link: its .row-link, in the cell
    that names it, stretches over the whole row, and a chevron ends the row. A button or
    form in the row sits above the stretched link, so it still does its own thing. Only
@@ -442,8 +467,8 @@ a { color: var(--accent-strong); }
 .list tr:has(.row-link) .row-go::after { content: "\203A"; font-size: var(--font-size-h2); line-height: var(--line-height-heading); }
 @media (hover: hover) {
   .list tbody tr:has(.row-link):hover { background: var(--row-hover); cursor: pointer; }
-  .list tbody tr:has(.row-link):hover .row-link { color: var(--accent-strong); }
-  .list tbody tr:has(.row-link):hover .row-go { color: var(--accent-strong); }
+  .list tbody tr:has(.row-link):hover .row-link { color: var(--action); }
+  .list tbody tr:has(.row-link):hover .row-go { color: var(--action); }
 }
 .thumb { display: block; width: var(--console-thumb); height: var(--console-thumb); object-fit: cover; border-radius: var(--radius); }
 .mono { font-family: var(--font-mono); }
@@ -478,7 +503,7 @@ a { color: var(--accent-strong); }
 .console .form-row .field { margin: var(--none); }
 .form-row > button { justify-self: start; }
 .console .field { margin-bottom: var(--space-5); }
-.panel select, .panel textarea, .step-correct select {
+.panel select, .panel textarea {
   display: block;
   width: var(--full);
   min-height: var(--tap-target);
@@ -491,18 +516,67 @@ a { color: var(--accent-strong); }
 }
 .input-narrow { max-width: var(--field-narrow); }
 .console .field-invalid select, .console .field-invalid textarea { border-color: var(--error-edge); border-width: var(--border-width-accent); }
-.add-form { margin-top: var(--space-4); padding-top: var(--space-4); border-top: var(--border-width) solid var(--line-soft); }
-.add-form > label { display: block; font-weight: var(--weight-strong); margin-bottom: var(--space-2); }
-.add-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
-.add-row input[type="text"] { flex: 1; width: auto; min-width: var(--form-col-min); }
-.add-row .choice, .choice-small { font-size: var(--font-size-small); }
+.choice-small { font-size: var(--font-size-small); }
 
-/* Settings: the emails card in two columns, the four lists in a grid. */
-.settings-grid { display: grid; gap: var(--none) var(--space-6); }
-.settings-grid .actions { margin-top: calc(-1 * var(--space-3)); margin-bottom: var(--space-5); }
-.settings-grid .actions .hint { margin: var(--none); }
-.lists-grid, .counts-grid { display: grid; gap: var(--space-5); margin-bottom: var(--space-5); }
-.lists-grid .panel, .counts-grid .panel { margin: var(--none); }
+/* Settings: a section nav beside the open section (above it on a phone). The open
+   section's link is state (pink); a list's Active / Retired switch is a pair of chips. */
+.settings-layout { display: grid; grid-template-columns: minmax(var(--none), 1fr); gap: var(--space-5); align-items: start; }
+.section-nav h3 {
+  margin: var(--space-4) var(--none) var(--space-1);
+  font-size: var(--font-size-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.section-nav h3:first-child { margin-top: var(--none); }
+.section-nav ul { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); list-style: none; margin: var(--none); padding: var(--none); }
+.section-nav a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--tap-target);
+  padding: var(--none) var(--space-3);
+  color: var(--text);
+  text-decoration: none;
+  border-left: var(--border-width-accent) solid transparent;
+  border-radius: var(--radius);
+}
+.section-nav a[aria-current="page"] { color: var(--text); background: var(--tag-bg); border-left-color: var(--accent-strong); font-weight: var(--weight-strong); }
+.section-nav .nav-count { color: var(--muted); font-size: var(--font-size-small); }
+.section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
+.section-head h3 { margin: var(--none); }
+.view-switch { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--none) var(--none) var(--space-4); }
+/* An edit panel (a list's add form, a Timeline line being edited) is state: a tinted box
+   with the pink edge. `.console` lifts it over `.timeline li`'s padding; each place sets
+   only its own margin. The view switch's links are chips, so `.chip` marks the one shown. */
+.console .edit-panel { padding: var(--space-3) var(--space-4); background: var(--notice-bg); border-left: var(--border-width-accent) solid var(--accent-strong); border-radius: var(--radius); }
+.settings-section .edit-panel { margin: var(--none) var(--none) var(--space-4); }
+.settings-section .edit-panel .field { margin-bottom: var(--space-3); }
+/* Kilns and firing types: number columns line up, and a kiln's counts carry the day they
+   were set as a muted line under them. Edit swaps one row for its edit row, whose panel
+   spans every column; its forms stack, and Retire and Cancel sit at its foot. */
+.settings-section .list .num { text-align: right; font-variant-numeric: tabular-nums; }
+.settings-section .list .cell-note { display: block; color: var(--muted); font-size: var(--font-size-small); font-variant-numeric: normal; }
+/* Every settings table's cells pad less than a load's, and on a phone kilns' and firing
+   types' "In use" gives way (from 48rem it is back), so each row's Edit stays on screen
+   rather than past the table's scroll. */
+.settings-section .list th, .settings-section .list td { padding-left: var(--space-2); padding-right: var(--space-2); }
+.settings-section .list .use-col { display: none; }
+.edit-row .edit-panel { margin: var(--space-1) var(--none); }
+.edit-row .edit-panel h4 { margin: var(--none) var(--none) var(--space-2); }
+.edit-row .program-sheet { margin: var(--space-3) var(--none); }
+.edit-row .elements-confirm { padding-top: var(--space-3); border-top: var(--border-width) solid var(--line-soft); }
+.edit-row .elements-confirm p { margin: var(--none); }
+.edit-row .edit-foot { margin-bottom: var(--none); padding-top: var(--space-2); border-top: var(--border-width) solid var(--line-soft); }
+/* On a phone a retired item's Bring back and Delete wrap rather than run off the card. */
+.settings-section .list .row-actions, .settings-section .list .tag { white-space: normal; }
+.settings-section .row-actions .inline-form { margin-top: var(--space-1); margin-bottom: var(--space-1); }
+.settings-cards h4 { margin: var(--none) var(--none) var(--space-4); }
+.settings-cards, .counts-grid { display: grid; gap: var(--space-5); margin-bottom: var(--space-5); }
+.settings-cards .panel, .counts-grid .panel { margin: var(--none); }
+.settings-cards .actions { margin-top: calc(-1 * var(--space-3)); margin-bottom: var(--space-5); }
+.settings-cards .actions .hint { margin: var(--none); }
 .history { list-style: none; margin: var(--none); padding: var(--none); }
 .history li { padding: var(--space-2) var(--none); border-bottom: var(--border-width) solid var(--line-soft); }
 .history li:last-child { border-bottom: var(--none); }
@@ -538,27 +612,47 @@ a { color: var(--accent-strong); }
 .cancel { display: inline-flex; align-items: center; min-height: var(--tap-target); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-4) var(--none); }
 .actions a { display: inline-flex; align-items: center; min-height: var(--tap-target); }
-summary { min-height: var(--tap-target); padding: var(--space-2) var(--none); cursor: pointer; font-weight: var(--weight-strong); }
-details.panel > summary { margin: calc(-1 * var(--space-2)) var(--none); }
-details.panel[open] > summary, .record-edit[open] > summary { margin-bottom: var(--space-4); }
 .steps { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: var(--none) var(--none) var(--space-5); padding: var(--none); }
 .steps li {
+  display: flex;
+  align-items: center;
+  flex: 1 1 var(--form-col-min);
+  min-height: var(--tap-target);
   padding: var(--space-1) var(--space-4);
   color: var(--muted);
   background: var(--surface);
   border: var(--border-width) solid var(--line-soft);
   border-radius: var(--radius-pill);
 }
-.steps li[aria-current="step"] { color: var(--on-accent); background: var(--accent-strong); border-color: var(--accent-strong); font-weight: var(--weight-strong); }
-/* The steps with who moved the load and when (#42): one card each, stacked on a phone. */
-.steps-who li { display: flex; flex-direction: column; gap: var(--space-1); flex: 1 1 var(--form-col-min); padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); }
 .step-label { font-weight: var(--weight-strong); }
-.step-who { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-small); overflow-wrap: anywhere; }
-.step-icon { flex: none; width: var(--space-4); height: var(--space-4); fill: currentColor; }
-.step-when { font-size: var(--font-size-small); }
-.step-correct { color: var(--text); font-weight: normal; }
-.step-correct form { margin-top: var(--space-2); padding: var(--space-3); color: var(--text); background: var(--surface); border-radius: var(--radius); }
-.steps li[aria-current="step"] .step-correct summary { color: var(--on-accent); }
+/* Status only: done (a tick, pink edge), current (pink), later (dashed). The next step is
+   the one action: its button fills the pill, purple from the console's button rule. */
+.steps li[aria-current="step"] { color: var(--on-accent); background: var(--accent-strong); border-color: var(--accent-strong); font-weight: var(--weight-strong); }
+.steps .step-done { color: var(--accent-strong); border-color: var(--accent-strong); }
+.steps .step-done::before { content: var(--glyph-done); margin-right: var(--space-2); }
+.steps .step-later { border-style: dashed; }
+.steps .step-next { padding: var(--none); border: var(--none); background: transparent; }
+.steps .step-next form { display: flex; width: var(--full); margin: var(--none); }
+.steps .step-next button { flex: 1; justify-content: flex-start; min-height: var(--tap-target); padding: var(--space-1) var(--space-4); border-radius: var(--radius-pill); }
+.steps .step-next button:disabled { color: var(--muted); background: var(--surface); border: var(--border-width) dashed var(--control-edge); }
+/* The Timeline (#42): who did each step and when, one line each; Edit opens a line as an
+   edit panel with its time and who forms side by side (stacked on a phone). */
+.timeline { list-style: none; margin: var(--none); padding: var(--none); }
+.timeline li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding: var(--space-2) var(--none); border-bottom: var(--border-width) solid var(--line-soft); overflow-wrap: anywhere; }
+.timeline li:last-child { border-bottom: var(--none); }
+.timeline-what { font-weight: var(--weight-strong); }
+.timeline li > a { display: inline-flex; align-items: center; min-height: var(--tap-target); margin-left: auto; }
+.timeline .edit-panel { display: block; margin: var(--space-2) var(--none); }
+.edit-panel .timeline-what { margin: var(--none) var(--none) var(--space-2); }
+.edit-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--full), var(--form-col-min)), 1fr)); gap: var(--none) var(--space-5); }
+/* "Read, then Edit": facts as a line of label: value pairs, and one Edit below them. */
+.read-line { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: var(--none); }
+.read-line div { display: flex; gap: var(--space-1); }
+.read-line dt { color: var(--muted); }
+.read-line dt::after { content: ":"; }
+.read-line dd { margin: var(--none); font-weight: var(--weight-strong); }
+.read-edit { margin: var(--space-3) var(--none) var(--none); }
+.read-edit a { display: inline-flex; align-items: center; min-height: var(--tap-target); }
 /* A number box with its unit beside it (settings); joined, the unit sits inside the box's
    edge so the boxes line up (the firing record). */
 .unit-row { display: flex; align-items: center; gap: var(--space-2); }
@@ -592,10 +686,6 @@ details.panel[open] > summary, .record-edit[open] > summary { margin-bottom: var
 .readout-cones meter::-webkit-meter-bar { height: var(--space-2); background: var(--line-soft); border: var(--none); }
 .readout-cones meter::-webkit-meter-optimum-value { background: var(--accent-strong); }
 .readout-cones meter::-moz-meter-bar { background: var(--accent-strong); }
-.record-edit { margin-top: var(--space-4); }
-.record-edit > summary::-webkit-details-marker { display: none; }
-.record-edit > summary::after { content: var(--glyph-closed); margin-left: var(--space-2); }
-.record-edit[open] > summary::after { content: var(--glyph-open); }
 .sheet { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--full), var(--record-col)), 1fr)); gap: var(--space-5) var(--space-6); margin: var(--space-4) var(--none) var(--space-5); }
 .sheet-group { margin: var(--none); padding: var(--none); border: var(--none); min-width: var(--none); }
 .sheet-group legend { float: left; width: var(--full); margin: var(--none); padding: var(--none) var(--none) var(--space-2); border-bottom: var(--border-width-accent) solid var(--rule-accent); }
@@ -618,12 +708,85 @@ details.panel[open] > summary, .record-edit[open] > summary { margin-bottom: var
 .cone-cell > .field-error { margin: var(--space-2) var(--none) var(--none); }
 .email-preview { display: block; width: var(--full); height: var(--preview-height); border: var(--border-width) solid var(--line-soft); border-radius: var(--radius-card); }
 
+/* The load page: the load is a solid card with a pink top edge (state: this is the load);
+   what is only waiting is a tinted tray with a dashed edge. While loading they sit side by
+   side (stacked on a phone, the load first); once firing, the tray folds to one line. */
+.load-columns { display: grid; grid-template-columns: minmax(var(--none), 1fr); gap: var(--space-5); align-items: start; margin: var(--none) var(--none) var(--space-5); }
+.load-card {
+  padding: var(--space-5);
+  margin: var(--none) var(--none) var(--space-5);
+  background: var(--surface);
+  border: var(--border-width) solid var(--line-soft);
+  border-top: var(--border-width-accent) solid var(--accent-strong);
+  border-radius: var(--radius-card);
+}
+.load-card > h3:first-child { margin-top: var(--none); }
+.load-card .table-box { background: transparent; border: var(--none); border-radius: var(--none); }
+.load-add { margin-top: var(--space-5); }
+.waiting-tray {
+  padding: var(--space-5);
+  margin: var(--none) var(--none) var(--space-5);
+  background: var(--notice-bg);
+  border: var(--border-width) dashed var(--control-edge);
+  border-radius: var(--radius-card);
+}
+.load-columns > .load-card, .load-columns > .waiting-tray { margin: var(--none); min-width: var(--none); }
+.tray-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.tray-head h3 { margin-top: var(--none); }
+/* The tray is narrow (beside the load, or on a phone): each row is a small grid, its ID,
+   name, pieces and firing type stacked between the photo and the Add, so no row is wider
+   than the tray. Its header row is kept for a screen reader only. */
+.tray-list, .tray-list tbody { display: block; }
+.tray-list thead { position: absolute; width: var(--border-width); height: var(--border-width); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tray-list tbody tr {
+  display: grid;
+  grid-template-columns: auto auto auto minmax(var(--none), 1fr) auto;
+  grid-template-areas:
+    "select photo id id add"
+    "select photo name name add"
+    "select photo pieces firing add";
+  align-items: center;
+  column-gap: var(--space-3);
+  padding: var(--space-2) var(--none);
+  border-bottom: var(--border-width) solid var(--line-soft);
+}
+.tray-list td { display: block; padding: var(--none); border: var(--none); overflow-wrap: anywhere; }
+.tray-list .tray-select { grid-area: select; }
+.tray-list .tray-photo { grid-area: photo; }
+.tray-list .tray-id { grid-area: id; }
+.tray-list .tray-name { grid-area: name; font-weight: var(--weight-strong); }
+.tray-list .tray-pieces { grid-area: pieces; white-space: nowrap; }
+.tray-list .tray-firing { grid-area: firing; }
+.tray-list .tray-add { grid-area: add; }
+.waiting-tray .table-box { background: transparent; border: var(--none); border-radius: var(--none); }
+.waiting-folded {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3);
+  margin: var(--none) var(--none) var(--space-5);
+  background: var(--notice-bg);
+  border: var(--border-width) dashed var(--control-edge);
+  border-radius: var(--radius-card);
+}
+.waiting-folded p { margin: var(--none); }
+.tray-toggle { display: inline-flex; align-items: center; min-height: var(--tap-target); font-weight: var(--weight-strong); }
+
 @media (min-width: 48rem) {
   .drop-off-body { grid-template-columns: 3fr 2fr; }
   .counts-grid { grid-template-columns: 1fr 1fr; }
   .form-row { grid-template-columns: repeat(3, minmax(var(--none), 1fr)) auto; }
+  .settings-section .list .use-col { display: table-cell; }
+}
+/* The load and the tray side by side only where the load's table (with its Remove) fits
+   in its column: below this they stack, the load first. */
+@media (min-width: 64rem) {
+  .load-columns { grid-template-columns: minmax(var(--none), 3fr) minmax(var(--none), 2fr); }
 }
 @media (min-width: 60rem) {
-  .settings-grid { grid-template-columns: 1fr 1fr; }
-  .lists-grid { grid-template-columns: repeat(auto-fit, minmax(var(--settings-col), 1fr)); }
+  .settings-layout { grid-template-columns: var(--section-nav) minmax(var(--none), 1fr); }
+  .section-nav ul { display: block; }
+  .section-nav li + li { margin-top: var(--space-1); }
+  .settings-cards { grid-template-columns: 1fr 1fr; }
 }

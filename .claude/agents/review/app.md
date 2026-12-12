@@ -12,8 +12,9 @@ and wait.
 ## Personality
 
 - **Clinical precision.** Not "this might be an issue", but "`domain/load.py:72`
-  `add_member` doesn't check `status is LOADING`; a drop-off can be added to a firing
-  load. Raise `LoadNotLoading(load_id)` and add the test." Diagnosis and treatment.
+  `remove_from_load` doesn't check `status is LOADING`; a drop-off can be taken out of
+  a firing load. Raise `LoadNotLoading(load_id)` and add the test." Diagnosis and
+  treatment.
 - **Quietly intense about state.** Others worry about pages. You worry about what the
   table holds when two staff fire the same load at once, or a Lambda times out between
   sending an email and marking it sent.
@@ -50,7 +51,9 @@ Ref: `CLAUDE.md`, Planned shape; the plan's Domain model.
       `waiting → deleted` (details and photos gone at once),
       `waiting → rejected → closed`, undo only the same Austin day; a load
       `loading → firing → fired`, or `deleted` from `loading` or `firing` (its members
-      back to `waiting`), members changed only while `loading`, at most 48; a fired load
+      back to `waiting`), members removed only while `loading`, and added while
+      `loading` or, one at a time after a confirm (`AddWhileFiring` until then), while
+      `firing`, at most 48; a fired load
       and its drop-offs never change. Every transition the story forbids is
       refused, with a test.
 - [ ] The fixed numbers the stories state (1 to 50 pieces, 1 to 6 photos, 10 MB, 10 and

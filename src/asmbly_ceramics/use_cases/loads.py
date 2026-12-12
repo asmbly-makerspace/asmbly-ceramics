@@ -8,13 +8,15 @@ wrong status comes first, so a second click on "Fired" says `AlreadyFired`, not
 
 Every change to the load itself (#42) puts one line of its history (`LoadEvent`) in the
 same commit, with the staff username and the clock's time; adding or removing a drop-off
-writes none. A line names loads, studio items, steps, times and record values, never a
-person's details: the history is kept with the load after the close (#7).
+writes none, except an add to a firing load ("Added AC-264 while firing"). A line names
+loads, drop-offs by ID, studio items, steps, times and record values, never a person's
+details: the history is kept with the load after the close (#7).
 """
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
+from enum import StrEnum
 from types import MappingProxyType
 
 from asmbly_ceramics.domain.dropoff import DropOff, DropOffState
@@ -40,7 +42,10 @@ from asmbly_ceramics.domain.load import (
     Load,
     LoadStatus,
     Step,
+    accepts_drop_offs,
+    accepts_late_drop_offs,
     add_to_load,
+    can_change_details,
     can_change_step_by,
     can_correct_step,
     can_delete,
@@ -48,11 +53,13 @@ from asmbly_ceramics.domain.load import (
     change_load,
     change_step_by,
     correct_step_time,
+    current_step,
     delete_load,
     fire,
     firing_type_locked,
     numbers_window,
     remove_from_load,
+    require_loading,
     set_firing_record,
     start_firing,
     start_load,
@@ -237,7 +244,8 @@ class ChangeLoad:
         *,
         test: bool,
     ) -> Load:
-        """ "Change kiln, firing or date", and whether it is a test, only while loading; the
+        """The load's details (kiln, firing type, date, and whether it is a test), only
+        while loading (`can_change_details`); the
         firing type only while empty. `NotFound`, `LoadNotLoading`, `FiringTypeLocked`,
         `UnknownItem`, `ItemRetired`, `TooManyNotesToMove`, `Conflict`.
 
@@ -263,20 +271,44 @@ class ChangeLoad:
 
 
 class AddToLoad:
-    def __init__(self, records: Records) -> None:
+    def __init__(self, records: Records, clock: Clock) -> None:
         self._records = records
+        self._clock = clock
 
     def __call__(
-        self, load_id: LoadId, drop_off_id: DropOffId, *, confirmed: bool, staff: StaffMember
+        self,
+        load_id: LoadId,
+        drop_off_id: DropOffId,
+        *,
+        confirmed: bool,
+        staff: StaffMember,
+        while_firing: bool = False,
     ) -> Load:
-        """Moves a waiting drop-off into the load. `NotFound`, `LoadNotLoading`,
-        `AlreadyInLoad`, `NotWaiting`, `LoadFull`, `FiringTypeMismatch` (unless
-        `confirmed`: the page asks "Add anyway?"), `Conflict`."""
+        """Moves a waiting drop-off into the load: a loading one, or, with
+        `while_firing`, a firing one, with a history line saying so. `NotFound`,
+        `LoadNotLoading`, `AlreadyInLoad`, `NotWaiting`, `LoadFull`, `AddWhileFiring`
+        (unless `while_firing`: the page asks "Add to L-21?"), `FiringTypeMismatch`
+        (unless `confirmed`: the page asks "Add anyway?"), `Conflict`."""
         load = _load(self._records, load_id)
         drop_off = _drop_off(self._records, drop_off_id)
-        new_load, added = add_to_load(load, drop_off, confirmed=confirmed)
-        self._records.commit([Update(new_load), Update(added)])
-        log_event("added_to_load", load_id=str(load.id), drop_off_id=str(drop_off.id), user=staff.username)
+        new_load, added = add_to_load(load, drop_off, confirmed=confirmed, while_firing=while_firing)
+        changes: list[Change] = [Update(new_load), Update(added)]
+        late = accepts_late_drop_offs(load)  # it was firing, so the add was confirmed
+        if late:
+            changes.append(_event(load, staff, self._clock.now(), f"Added {drop_off.id} while firing"))
+        self._records.commit(changes)
+        if late:  # `log_event` takes only its fixed fields: a late add says so as its outcome
+            log_event(
+                "added_to_load",
+                load_id=str(load.id),
+                drop_off_id=str(drop_off.id),
+                user=staff.username,
+                outcome="while_firing",
+            )
+        else:
+            log_event(
+                "added_to_load", load_id=str(load.id), drop_off_id=str(drop_off.id), user=staff.username
+            )
         return _stored(new_load)
 
 
@@ -291,6 +323,7 @@ class AddManyToLoad:
         Repeats are added once; none given is a no-op. `NotFound`, `LoadNotLoading`,
         `AlreadyInLoad`, `NotWaiting`, `LoadFull`, `FiringTypeMismatch`, `Conflict`."""
         load = _load(self._records, load_id)
+        require_loading(load)  # a firing load takes one confirmed drop-off at a time
         ids = list(dict.fromkeys(drop_off_ids))
         if not ids:
             return load
@@ -333,8 +366,9 @@ class StartFiring:
         self._clock = clock
 
     def __call__(self, load_id: LoadId, version: int, staff: StaffMember) -> Load:
-        """Loading to firing, recording who and when: nothing can be added or removed after
-        this. `NotFound`, `WrongLoadStatus`, `EmptyLoad` (unless a test), `Conflict`."""
+        """Loading to firing, recording who and when: nothing can be removed after this,
+        and an add needs a confirm. `NotFound`, `WrongLoadStatus`, `EmptyLoad` (unless a
+        test), `Conflict`."""
         load = _load(self._records, load_id)
         now = self._clock.now()
         firing = start_firing(load, staff.username, now)
@@ -360,8 +394,9 @@ class MarkFired:
             else []  # `fire` refuses the status before it looks at members
         )
         # Another "Fired" landed between the load's read and its members': let that one's
-        # status answer (`AlreadyFired`). Still firing, no race changes a firing load's
-        # members, so `fire` reports the broken record.
+        # status answer (`AlreadyFired`). Still firing, nothing moves a member out (a late
+        # add only appends one, in a new version of the load, so this commit, made with
+        # the version read, gets `Conflict`): `fire` reports the broken record.
         moved = any(d.state is not DropOffState.IN_LOAD or d.load_id != load.id for d in members)
         if moved and _load(self._records, load_id).status is LoadStatus.FIRED:
             raise AlreadyFired(load.id)
@@ -499,6 +534,29 @@ class ChangeStepBy:
         return _stored(changed)
 
 
+class StepState(StrEnum):
+    """How a status step shows, from the step the load stands at (`current_step`): the
+    steps before it are done, the one after it is next, and any beyond that is later."""
+
+    DONE = "done"
+    CURRENT = "current"
+    NEXT = "next"
+    LATER = "later"
+
+
+def step_state(load: Load, step: Step) -> StepState:
+    current = current_step(load)
+    if current is None:
+        return StepState.LATER
+    order = list(Step)
+    offset = order.index(step) - order.index(current)
+    if offset < 0:
+        return StepState.DONE
+    if offset == 0:
+        return StepState.CURRENT
+    return StepState.NEXT if offset == 1 else StepState.LATER
+
+
 @dataclass(frozen=True, slots=True)
 class StepView:
     step: Step
@@ -508,6 +566,7 @@ class StepView:
     at: datetime | None
     can_correct: bool  # the domain's `can_correct_step`: False for a pre-#42 load's firing step
     can_change_by: bool  # the domain's `can_change_step_by`: any reached step of a live load
+    state: StepState  # done, current, next or later, from the domain's `current_step`
 
 
 def _steps(load: Load) -> tuple[StepView, ...]:
@@ -520,6 +579,7 @@ def _steps(load: Load) -> tuple[StepView, ...]:
             at=step_time(load, step) if reached else None,
             can_correct=can_correct_step(load, step),
             can_change_by=can_change_step_by(load, step),
+            state=step_state(load, step),
         )
         for step in Step
     )
@@ -532,11 +592,11 @@ def _steps_by(load: Load) -> list[str | None]:
 def staff_choices(
     records: Records, now: datetime, load: Load, history: Sequence[LoadEvent], staff: StaffMember
 ) -> tuple[str, ...]:
-    """Whom "Change who" may name, case-insensitively sorted: the page offers exactly
+    """Whom a step's who field may name, case-insensitively sorted: the page offers exactly
     these and `ChangeStepBy` accepts exactly these. The usernames on the loading and
     firing loads, on the fired loads dated in the last `RECENT_LOADS`, on `load`'s steps
-    and `history`, and `staff`'s own. Each came from a sign-in, or from a "Change who"
-    that could only pick one of them, so none is a typed name.
+    and `history`, and `staff`'s own. Each came from a sign-in, or from a step's who
+    field that could only pick one of them, so none is a typed name.
 
     Three index reads: the two open statuses, and the fired loads by date, from
     `RECENT_LOADS` back to `NUMBERS_READ_AHEAD` ahead (a load can be planned ahead and
@@ -557,7 +617,7 @@ class StaffChoices:
         self._clock = clock
 
     def __call__(self, load: Load, history: Sequence[LoadEvent], staff: StaffMember) -> tuple[str, ...]:
-        """`staff_choices` for the load page's "Change who" (with `ViewLoad`'s load and
+        """`staff_choices` for the load page's step who field (with `ViewLoad`'s load and
         history, so neither is read twice). A read: logs nothing."""
         return staff_choices(self._records, self._clock.now(), load, history, staff)
 
@@ -577,8 +637,15 @@ class LoadView:
     emails: Mapping[DropOffId, Email]  # the ready email of each member, once fired
     sent: int  # "11 of 12 emails sent"
     needing_attention: tuple[Email, ...]  # failed, or stuck sending or pending
-    waiting: tuple[WaitingRow, ...]  # while loading: waiting drop-offs, by default of the load's firing type
+    # Every live load's (a firing one may take a missed drop-off): the waiting drop-offs,
+    # by default of the load's firing type; `()` when asked for the count only.
+    waiting: tuple[WaitingRow, ...]
+    waiting_count: int  # how many drop-offs that list holds, rows asked for or not
+    # Whether `waiting` was read row by row (always while loading): a page opens its tray
+    # only then, never on a `()` that means "only counted".
+    waiting_listed: bool
     can_start_firing: bool  # the domain's `can_start_firing`
+    can_change_details: bool  # the domain's `can_change_details`: kiln, firing type, date, test
     can_delete: bool  # the domain's `can_delete`
     firing_type_locked: bool  # the domain's `firing_type_locked`
     steps: tuple[StepView, ...]  # STARTED, FIRING, FIRED in order
@@ -595,9 +662,16 @@ class ViewLoad:
         self._studio = studio
         self._waiting = WaitingList(records, clock, studio)
 
-    def __call__(self, load_id: LoadId, *, all_firing_types: bool = False) -> LoadView:
+    def __call__(
+        self, load_id: LoadId, *, all_firing_types: bool = False, waiting_rows: bool = True
+    ) -> LoadView:
         """Past loads stay viewable with their contents (#4), with who moved them, their
-        firing record and their history (#42). `NotFound`. A read: logs nothing."""
+        firing record and their history (#42). Without `waiting_rows`, a firing or fired
+        load's waiting list is only counted: a page that folds it shows no row, so no name
+        is passed to it (the store still reads each waiting drop-off whole to count it,
+        contact details included; a count on the `Records` port is follow-up work). A
+        loading load's list is always read (its page always shows it).
+        `NotFound`. A read: logs nothing."""
         load = _load(self._records, load_id)
         studio = self._studio()
         now = self._clock.now()
@@ -616,8 +690,15 @@ class ViewLoad:
                 if needs_acting_on(drop_off, email, now):
                     attention.append(email)
         waiting: tuple[WaitingRow, ...] = ()
-        if load.status is LoadStatus.LOADING:
-            waiting = self._waiting(None if all_firing_types else load.firing_type).rows
+        waiting_count = 0
+        waiting_listed = False
+        shown = None if all_firing_types else load.firing_type  # `_load` refused a deleted load
+        if waiting_rows or accepts_drop_offs(load):
+            waiting = self._waiting(shown).rows
+            waiting_count = len(waiting)
+            waiting_listed = True
+        else:
+            waiting_count = self._waiting.count(shown)
         return LoadView(
             load=load,
             kiln=item_name(studio, CatalogList.KILNS, load.kiln),
@@ -629,7 +710,10 @@ class ViewLoad:
             sent=sum(1 for email in emails.values() if email.status is EmailStatus.SENT),
             needing_attention=tuple(attention),
             waiting=waiting,
+            waiting_count=waiting_count,
+            waiting_listed=waiting_listed,
             can_start_firing=can_start_firing(load),
+            can_change_details=can_change_details(load),
             can_delete=can_delete(load),
             firing_type_locked=firing_type_locked(load),
             steps=_steps(load),

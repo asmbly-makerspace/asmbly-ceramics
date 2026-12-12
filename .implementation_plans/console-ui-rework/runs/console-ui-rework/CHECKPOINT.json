@@ -1,0 +1,589 @@
+{
+ "plan_name": "console-ui-rework",
+ "run": "console-ui-rework",
+ "issue": 69,
+ "feature_branch": "feat/console-ui-rework",
+ "worktree": null,
+ "status": "complete",
+ "stage": "done",
+ "selected_phases": [
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6"
+ ],
+ "environment": {
+  "uv": "ready",
+  "jq": true,
+  "github": "gh",
+  "sam": false,
+  "aws_read": false
+ },
+ "plan_sha": null,
+ "phases": [
+  {
+   "id": "phase-1-adding-to-a-firing-load",
+   "number": "1",
+   "title": "Adding a drop-off to a firing load",
+   "domain": [
+    "app",
+    "web",
+    "docs"
+   ],
+   "depends_on": [],
+   "status": "done",
+   "base_sha": "2322bc0e46e2beed8cbb8c8d95d61f47588bbef0",
+   "squashed_sha": "2519f483c3de52394216e30d9df60ba3b52f56fd",
+   "review_rounds": 1,
+   "cold_review": "fixed",
+   "split_from": null,
+   "parked_branch": null,
+   "closes": [],
+   "refs": [
+    4,
+    69
+   ],
+   "admin_actions": [
+    "Maintainer, when merged: reword #4's firing criterion; add a Decided line to epic #1"
+   ],
+   "notes": "privacy NOTE: ViewLoad reads waiting list for firing/fired loads; trim in phase 4 if fired view never shows it. Guardrail awk tests fail locally only (mawk)."
+  },
+  {
+   "id": "phase-2-colour-roles",
+   "number": "2",
+   "title": "Colour roles: purple acts, pink shows state",
+   "domain": [
+    "web"
+   ],
+   "depends_on": [],
+   "status": "done",
+   "base_sha": "2519f483c3de52394216e30d9df60ba3b52f56fd",
+   "squashed_sha": "ad02bb9533fd6eb963a0344e4db4fec969f27e53",
+   "review_rounds": 1,
+   "cold_review": "fixed",
+   "split_from": null,
+   "parked_branch": null,
+   "closes": [],
+   "refs": [
+    69
+   ],
+   "admin_actions": [
+    "Maintainer, merge condition: on stage, before prod, check console buttons are purple, Sign out readable, tab underline pink, public form unchanged (no local console run)"
+   ],
+   "notes": "Pre-existing: README links a claude.ai artifact (design canvas); check it is meant to be public. Linked IDs turn purple as links; row chevron purple on hover only: confirm intent."
+  },
+  {
+   "id": "phase-3-load-steps-and-timeline",
+   "number": "3",
+   "title": "The load's status steps, timeline and edit-in-place",
+   "domain": [
+    "web"
+   ],
+   "depends_on": [
+    "2"
+   ],
+   "status": "done",
+   "base_sha": "ad02bb9533fd6eb963a0344e4db4fec969f27e53",
+   "squashed_sha": "3768cd24219ba943f5e6b7ca7636a3aed8698f3e",
+   "review_rounds": 1,
+   "cold_review": "fixed",
+   "split_from": null,
+   "parked_branch": null,
+   "closes": [],
+   "refs": [
+    4,
+    42,
+    69
+   ],
+   "admin_actions": [
+    "Maintainer, at merge: update the design system's StatusSteps card (next step may be the action)",
+    "Maintainer, merge condition: stage check of the load page's screens and keyboard before prod",
+    "Maintainer, after prod: tell staff Correct time and Change who moved to the Timeline"
+   ],
+   "notes": "Design trade-off for Risk: an Edit link is a page load, so text typed in the open firing record or boxes ticked in the waiting list are lost. Inline review ran 1 round on ~1000 lines; cold review caught 7 WARNs, all fixed."
+  },
+  {
+   "id": "phase-4-load-page-waiting-tray",
+   "number": "4",
+   "title": "The load page's waiting tray",
+   "domain": [
+    "web"
+   ],
+   "depends_on": [
+    "1",
+    "3"
+   ],
+   "status": "done",
+   "base_sha": "3768cd24219ba943f5e6b7ca7636a3aed8698f3e",
+   "squashed_sha": "0150940dd6a09d7d54c14114f5bcb752caab3963",
+   "review_rounds": 3,
+   "cold_review": "fixed",
+   "split_from": null,
+   "parked_branch": null,
+   "closes": [],
+   "refs": [
+    4
+   ],
+   "admin_actions": [
+    "Maintainer, after phases 3 and 5 reach prod: tell staff a missed drop-off can be added to a firing load from Show waiting list",
+    "Maintainer, merge condition: stage check of the tray at phone and desktop widths before prod"
+   ],
+   "notes": "Cold review: 2 BLOCK (tab count; no way to a late add of another type) fixed, re-review clean; 2nd round of WARNs fixed. Follow-up #70: count waiting drop-offs on the Records port so the folded tray reads no contact details."
+  },
+  {
+   "id": "phase-5-settings-sections",
+   "number": "5",
+   "title": "Settings: sections, lists, emails, history",
+   "domain": [
+    "web"
+   ],
+   "depends_on": [
+    "2"
+   ],
+   "status": "done",
+   "base_sha": "0150940dd6a09d7d54c14114f5bcb752caab3963",
+   "squashed_sha": "d7e03ae533aa205b513bf19b5c3368ce81bcb4c0",
+   "review_rounds": 1,
+   "cold_review": "fixed",
+   "split_from": null,
+   "parked_branch": null,
+   "closes": [],
+   "refs": [
+    6,
+    69
+   ],
+   "admin_actions": [
+    "Maintainer, merge condition: on stage, add, retire, restore and delete a made-up glaze type, save pickup, send a test email, page the history",
+    "Maintainer, after phases 3 and 5 reach prod: tell staff about the new load page and settings sections"
+   ],
+   "notes": "Per-section use scan left to #32 (one view_studio per page, pinned by a test). Tags column always shown, as planned."
+  },
+  {
+   "id": "phase-6-settings-kilns-and-firing-types",
+   "number": "6",
+   "title": "Settings: kilns and firing types, edit in place",
+   "domain": [
+    "web"
+   ],
+   "depends_on": [
+    "5"
+   ],
+   "status": "done",
+   "base_sha": "d7e03ae533aa205b513bf19b5c3368ce81bcb4c0",
+   "squashed_sha": "1c90ccfa6ba87bbd0943c0bfb719d93a752bc6ad",
+   "review_rounds": 3,
+   "cold_review": "fixed",
+   "split_from": null,
+   "parked_branch": null,
+   "closes": [
+    47,
+    69
+   ],
+   "refs": [
+    6
+   ],
+   "admin_actions": [
+    "Maintainer, merge condition: on stage, check kiln counts, new elements via its confirm, and set and clear a firing type's default program"
+   ],
+   "notes": "New elements now needs confirm=1 (a POST without it redirects to the confirm). 'In use' hidden below 48rem for kilns and firing types: a design call."
+  }
+ ],
+ "gate": {
+  "base_sha": "1c90ccfa6ba87bbd0943c0bfb719d93a752bc6ad",
+  "result": "clean",
+  "squashed_sha": null,
+  "test_count": 4231,
+  "coverage": "99.40%",
+  "steps_skipped": [
+   {
+    "step": "3 [awk] cases in tests/repo/test_offshore_guardrails.py",
+    "reason": "fail in this container (session PATH tooling); fail on origin/main too; CI decides"
+   },
+   {
+    "step": "sam validate",
+    "reason": "no infra/ change"
+   }
+  ]
+ },
+ "final_review": {
+  "base_sha": "1c90ccfa6ba87bbd0943c0bfb719d93a752bc6ad",
+  "result": "fixed",
+  "squashed_sha": "8ebbb68fbadb98ceb50ac4d9841b4aeec4ebc0c6"
+ },
+ "docs": {
+  "base_sha": "8ebbb68fbadb98ceb50ac4d9841b4aeec4ebc0c6",
+  "squashed_sha": "f8f8b59a945a8cd6dc03afc68454061e57abd3d7"
+ },
+ "qa": {
+  "base_sha": "f8f8b59a945a8cd6dc03afc68454061e57abd3d7",
+  "squashed_sha": "0e1b205abb1a1275262c321529ecea5e0c86a29e",
+  "closes": [
+   47,
+   69
+  ],
+  "refs": [
+   4,
+   6,
+   42
+  ]
+ },
+ "pr": {
+  "number": 71,
+  "result": "green",
+  "rounds": []
+ },
+ "events": [
+  {
+   "ts": "2026-12-11T19:56:50Z",
+   "type": "run_start"
+  },
+  {
+   "ts": "2026-12-11T19:56:50Z",
+   "type": "decision",
+   "topic": "run",
+   "choice": "plan already exists; all 6 phases; works in this checkout; branch renamed from claude/nifty-hopper-qgform to feat/console-ui-rework",
+   "reason": "offshore Step 0-2"
+  },
+  {
+   "ts": "2026-12-11T19:56:50Z",
+   "type": "decision",
+   "topic": "pull request",
+   "choice": "open via REST (gh api), since gh pr is refused (GraphQL)",
+   "reason": "environment"
+  },
+  {
+   "ts": "2026-12-11T19:56:54Z",
+   "type": "phase_start",
+   "phase": "phase-1-adding-to-a-firing-load"
+  },
+  {
+   "ts": "2026-12-11T20:12:57Z",
+   "type": "decision",
+   "topic": "late-add log",
+   "choice": "outcome=while_firing",
+   "reason": "log_event takes fixed fields"
+  },
+  {
+   "ts": "2026-12-11T20:21:23Z",
+   "type": "cold_review",
+   "phase": "phase-1-adding-to-a-firing-load",
+   "review_lead": "APPROVED",
+   "privacy": "APPROVED",
+   "block": 0,
+   "warn": 4
+  },
+  {
+   "ts": "2026-12-11T20:21:23Z",
+   "type": "decision",
+   "topic": "AddWhileFiring order",
+   "choice": "after LoadFull, before FiringTypeMismatch",
+   "reason": "cold review: refusals no confirm can cure come first"
+  },
+  {
+   "ts": "2026-12-11T20:21:23Z",
+   "type": "phase_done",
+   "phase": "phase-1-adding-to-a-firing-load"
+  },
+  {
+   "ts": "2026-12-11T20:21:30Z",
+   "type": "squash",
+   "unit": "phase-1-adding-to-a-firing-load",
+   "sha": "2519f48"
+  },
+  {
+   "ts": "2026-12-11T20:21:30Z",
+   "type": "phase_start",
+   "phase": "phase-2-colour-roles"
+  },
+  {
+   "ts": "2026-12-11T20:37:49Z",
+   "type": "cold_review",
+   "phase": "phase-2-colour-roles",
+   "review_lead": "APPROVED",
+   "privacy": "APPROVED",
+   "block": 0,
+   "warn": 2
+  },
+  {
+   "ts": "2026-12-11T20:37:49Z",
+   "type": "decision",
+   "topic": "stage check",
+   "choice": "rendered check on stage is a merge condition",
+   "reason": "local.py serves only the form; no run skill"
+  },
+  {
+   "ts": "2026-12-11T20:37:49Z",
+   "type": "phase_done",
+   "phase": "phase-2-colour-roles"
+  },
+  {
+   "ts": "2026-12-11T20:37:53Z",
+   "type": "squash",
+   "unit": "phase-2-colour-roles",
+   "sha": "ad02bb9"
+  },
+  {
+   "ts": "2026-12-11T20:37:53Z",
+   "type": "phase_start",
+   "phase": "phase-3-load-steps-and-timeline"
+  },
+  {
+   "ts": "2026-12-11T21:07:28Z",
+   "type": "cold_review",
+   "phase": "phase-3-load-steps-and-timeline",
+   "review_lead": "APPROVED",
+   "privacy": "APPROVED",
+   "block": 0,
+   "warn": 7
+  },
+  {
+   "ts": "2026-12-11T21:07:28Z",
+   "type": "decision",
+   "topic": "edit-link fragment",
+   "choice": "fragment points at the field id",
+   "reason": "Chromium focused the field; autofocus is skipped with a fragment"
+  },
+  {
+   "ts": "2026-12-11T21:07:28Z",
+   "type": "decision",
+   "topic": "steps state",
+   "choice": "domain current_step and StepState",
+   "reason": "no restated transition order in web"
+  },
+  {
+   "ts": "2026-12-11T21:07:28Z",
+   "type": "phase_done",
+   "phase": "phase-3-load-steps-and-timeline"
+  },
+  {
+   "ts": "2026-12-11T21:07:31Z",
+   "type": "squash",
+   "unit": "phase-3-load-steps-and-timeline",
+   "sha": "3768cd2"
+  },
+  {
+   "ts": "2026-12-11T21:07:31Z",
+   "type": "phase_start",
+   "phase": "phase-4-load-page-waiting-tray"
+  },
+  {
+   "ts": "2026-12-11T21:57:51Z",
+   "type": "cold_review",
+   "phase": "phase-4-load-page-waiting-tray",
+   "review_lead": "CHANGES REQUESTED",
+   "privacy": "APPROVED",
+   "block": 2,
+   "warn": 6
+  },
+  {
+   "ts": "2026-12-11T21:57:51Z",
+   "type": "cold_review",
+   "phase": "phase-4-load-page-waiting-tray",
+   "review_lead": "APPROVED (re-review)",
+   "block": 0,
+   "warn": 4
+  },
+  {
+   "ts": "2026-12-11T21:57:51Z",
+   "type": "decision",
+   "topic": "tray width",
+   "choice": "rows stack; side by side from 64rem",
+   "reason": "no sideways scroll at 390/768/1024/1280"
+  },
+  {
+   "ts": "2026-12-11T21:57:51Z",
+   "type": "decision",
+   "topic": "load page tab",
+   "choice": "no count on load pages",
+   "reason": "as before phase 4"
+  },
+  {
+   "ts": "2026-12-11T21:57:51Z",
+   "type": "decision",
+   "topic": "LoadNotLoading on add",
+   "choice": "400 everywhere",
+   "reason": "matches _refused"
+  },
+  {
+   "ts": "2026-12-11T21:57:51Z",
+   "type": "decision",
+   "topic": "follow-up",
+   "choice": "opened issue #70",
+   "reason": "CLAUDE.md Tracking"
+  },
+  {
+   "ts": "2026-12-11T21:57:51Z",
+   "type": "phase_done",
+   "phase": "phase-4-load-page-waiting-tray"
+  },
+  {
+   "ts": "2026-12-11T21:57:54Z",
+   "type": "squash",
+   "unit": "phase-4-load-page-waiting-tray",
+   "sha": "0150940"
+  },
+  {
+   "ts": "2026-12-11T21:57:54Z",
+   "type": "phase_start",
+   "phase": "phase-5-settings-sections"
+  },
+  {
+   "ts": "2026-12-11T22:27:39Z",
+   "type": "cold_review",
+   "phase": "phase-5-settings-sections",
+   "review_lead": "APPROVED",
+   "privacy": "APPROVED",
+   "block": 0,
+   "warn": 3
+  },
+  {
+   "ts": "2026-12-11T22:27:39Z",
+   "type": "decision",
+   "topic": "refused restore",
+   "choice": "show the retired view",
+   "reason": "its button is there"
+  },
+  {
+   "ts": "2026-12-11T22:27:39Z",
+   "type": "decision",
+   "topic": "edit-panel",
+   "choice": "one .console .edit-panel rule",
+   "reason": "one rule before phase 6"
+  },
+  {
+   "ts": "2026-12-11T22:27:39Z",
+   "type": "phase_done",
+   "phase": "phase-5-settings-sections"
+  },
+  {
+   "ts": "2026-12-11T22:27:42Z",
+   "type": "squash",
+   "unit": "phase-5-settings-sections",
+   "sha": "d7e03ae"
+  },
+  {
+   "ts": "2026-12-11T22:27:42Z",
+   "type": "phase_start",
+   "phase": "phase-6-settings-kilns-and-firing-types"
+  },
+  {
+   "ts": "2026-12-11T23:00:38Z",
+   "type": "cold_review",
+   "phase": "phase-6-settings-kilns-and-firing-types",
+   "review_lead": "APPROVED",
+   "privacy": "APPROVED",
+   "block": 0,
+   "warn": 1
+  },
+  {
+   "ts": "2026-12-11T23:00:38Z",
+   "type": "decision",
+   "topic": "new elements without confirm",
+   "choice": "303 to the confirm",
+   "reason": "PRG; no state change"
+  },
+  {
+   "ts": "2026-12-11T23:00:38Z",
+   "type": "decision",
+   "topic": "banner link",
+   "choice": "'Go to <name>' to the open edit row on any problem",
+   "reason": "covers program, counts, retire, conflict"
+  },
+  {
+   "ts": "2026-12-11T23:00:38Z",
+   "type": "phase_done",
+   "phase": "phase-6-settings-kilns-and-firing-types"
+  },
+  {
+   "ts": "2026-12-11T23:00:41Z",
+   "type": "squash",
+   "unit": "phase-6-settings-kilns-and-firing-types",
+   "sha": "1c90ccf"
+  },
+  {
+   "ts": "2026-12-11T23:05:55Z",
+   "type": "gate_result",
+   "result": "clean",
+   "tests": 4231,
+   "coverage": "99.40%"
+  },
+  {
+   "ts": "2026-12-11T23:30:58Z",
+   "type": "final_review",
+   "review_lead": "APPROVED",
+   "privacy": "APPROVED",
+   "block": 0,
+   "warn": 5,
+   "fixed": 9
+  },
+  {
+   "ts": "2026-12-11T23:30:58Z",
+   "type": "decision",
+   "topic": "LoadNotLoading wording",
+   "choice": "fired or deleted: its drop-offs and details can't change now",
+   "reason": "true for add, remove and details"
+  },
+  {
+   "ts": "2026-12-11T23:30:58Z",
+   "type": "decision",
+   "topic": "settings Edit fragments",
+   "choice": "point at the first field's id",
+   "reason": "autofocus is skipped with a fragment"
+  },
+  {
+   "ts": "2026-12-11T23:31:01Z",
+   "type": "squash",
+   "unit": "final-review",
+   "sha": "8ebbb68"
+  },
+  {
+   "ts": "2026-12-11T23:33:01Z",
+   "type": "decision",
+   "topic": "docs",
+   "choice": "README, docs/README, architecture updated; no new decision record or runbook",
+   "reason": "rule change approved in the plan; nothing reaches AWS"
+  },
+  {
+   "ts": "2026-12-11T23:33:04Z",
+   "type": "squash",
+   "unit": "docs",
+   "sha": "f8f8b59"
+  },
+  {
+   "ts": "2026-12-11T23:34:40Z",
+   "type": "qa_written",
+   "steps": 45,
+   "stories": [
+    4,
+    42,
+    6,
+    47,
+    69
+   ]
+  },
+  {
+   "ts": "2026-12-11T23:34:43Z",
+   "type": "squash",
+   "unit": "qa",
+   "sha": "0e1b205"
+  },
+  {
+   "ts": "2026-12-11T23:36:10Z",
+   "type": "pr_stuck",
+   "reason": "the guardrail hook blocks gh api POST .../pulls and gh pr create needs refused GraphQL; body ready in .offshore/console-ui-rework/pr-body.md"
+  },
+  {
+   "ts": "2026-12-11T23:36:10Z",
+   "type": "stopped",
+   "reason": "pull request could not be opened from this session"
+  },
+  {
+   "ts": "2026-12-12T00:12:15Z",
+   "type": "pr_opened",
+   "pr": 71,
+   "note": "opened after the run stopped, from the prepared body"
+  }
+ ]
+}

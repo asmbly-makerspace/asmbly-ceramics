@@ -178,7 +178,7 @@ def build_console_services(
         start_load=StartLoad(records, ids, clock, studio),
         view_load=ViewLoad(records, clock, studio),
         change_load=ChangeLoad(records, clock, studio),
-        add_to_load=AddToLoad(records),
+        add_to_load=AddToLoad(records, clock),
         add_many_to_load=AddManyToLoad(records),
         remove_from_load=RemoveFromLoad(records),
         start_firing=StartFiring(records, clock),

@@ -21,7 +21,22 @@ EXPECTED: list[tuple[errors.DomainError, str]] = [
     ),
     (errors.AlreadyInLoad(AC12, L4), "AC-12 is already in load L-4."),
     (errors.NotInLoad(AC12, L4), "AC-12 isn't in load L-4."),
-    (errors.LoadNotLoading(L4, "firing"), "Load L-4 is firing: nothing can be added or removed."),
+    (
+        errors.LoadNotLoading(L4, "firing"),
+        "Load L-4 is firing: that can only be done while it is loading.",
+    ),
+    (
+        errors.LoadNotLoading(L4, "fired"),
+        "Load L-4 is fired: its drop-offs and details can't change now.",
+    ),
+    (
+        errors.LoadNotLoading(L4, "deleted"),
+        "Load L-4 is deleted: its drop-offs and details can't change now.",
+    ),
+    (
+        errors.AddWhileFiring(L4, AC12),
+        "L-4 is already firing. Add AC-12 only if it went into the kiln.",
+    ),
     (errors.LoadFull(L4, 48), "Load L-4 already holds 48 drop-offs."),
     (errors.EmptyLoad(L4), "Load L-4 is empty: add a drop-off before firing."),
     (errors.WrongLoadStatus(L4, "loading", "firing"), "Load L-4 is loading, not firing."),

@@ -73,6 +73,11 @@ def _in_use_or_active(
     return tuple(item for item in items if item.status is ItemStatus.ACTIVE or item.id in used)
 
 
+def of_firing_type(drop_offs: Iterable[DropOff], firing_type: ItemId | None) -> list[DropOff]:
+    """The waiting list's filter: the drop-offs of `firing_type`, or all of them for None."""
+    return [d for d in drop_offs if firing_type is None or d.firing_type == firing_type]
+
+
 class WaitingList:
     def __init__(self, records: Records, clock: Clock, studio: CurrentStudio) -> None:
         self._records = records
@@ -83,13 +88,19 @@ class WaitingList:
         studio = self._studio()
         now = self._clock.now()
         waiting = waiting_order(self._records.drop_offs_in({DropOffState.WAITING}))
-        shown = waiting if firing_type is None else [d for d in waiting if d.firing_type == firing_type]
+        shown = of_firing_type(waiting, firing_type)
         return WaitingView(
             rows=tuple(_row(drop_off, studio, now) for drop_off in shown),
             totals=totals(waiting, now),
             firing_types=_in_use_or_active(studio.firing_types, (d.firing_type for d in waiting)),
             glaze_types=_in_use_or_active(studio.glaze_types, (d.glaze_type for d in waiting)),
         )
+
+    def count(self, firing_type: ItemId | None = None) -> int:
+        """How many rows `self(firing_type)` would hold, with no row built. The store still
+        reads each waiting drop-off whole, contact details included (the `Records` port has
+        no count); none of them leaves this method."""
+        return len(of_firing_type(self._records.drop_offs_in({DropOffState.WAITING}), firing_type))
 
 
 @dataclass(frozen=True, slots=True)

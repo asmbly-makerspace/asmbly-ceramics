@@ -84,9 +84,26 @@ class NotInLoad(DomainError):
 
 
 class LoadNotLoading(DomainError):
+    """A change only a loading load takes. A firing load says so; a fired or deleted one
+    (which a late add to a firing load can also meet) says its drop-offs and details are
+    fixed now, which is true whichever change was asked for."""
+
     def __init__(self, load_id: LoadId, status: str) -> None:
-        super().__init__(f"Load {load_id} is {status}: nothing can be added or removed.")
+        if status == "firing":
+            message = f"Load {load_id} is firing: that can only be done while it is loading."
+        else:
+            message = f"Load {load_id} is {status}: its drop-offs and details can't change now."
+        super().__init__(message)
         self.load_id = load_id
+
+
+class AddWhileFiring(DomainError):
+    """A firing load takes a missed drop-off only once staff confirm it went into the kiln."""
+
+    def __init__(self, load_id: LoadId, drop_off_id: DropOffId) -> None:
+        super().__init__(f"{load_id} is already firing. Add {drop_off_id} only if it went into the kiln.")
+        self.load_id = load_id
+        self.drop_off_id = drop_off_id
 
 
 class LoadFull(DomainError):

@@ -10,6 +10,7 @@ import pytest
 from asmbly_ceramics.domain.dropoff import DropOffState
 from asmbly_ceramics.domain.email import EmailKind, EmailStatus, claim
 from asmbly_ceramics.domain.errors import (
+    AddWhileFiring,
     AlreadyFired,
     AlreadyInLoad,
     EmptyLoad,
@@ -47,7 +48,7 @@ from asmbly_ceramics.domain.studio import CatalogList
 from asmbly_ceramics.ports.errors import IdsUnavailable, RecordsUnavailable
 from asmbly_ceramics.ports.records import MAX_CHANGES, Conflict, Put, Update
 from asmbly_ceramics.ports.staff import StaffMember
-from asmbly_ceramics.use_cases.loads import NOTES_MOVED_MAX, RECENT_LOADS
+from asmbly_ceramics.use_cases.loads import NOTES_MOVED_MAX, RECENT_LOADS, StepState, step_state
 from asmbly_ceramics.use_cases.reject import RejectRequest
 from tests.domain.builders import NOW, STAFF, TEST_MESSAGE, TEST_PHONE, a_drop_off, a_load, a_note, an_address
 from tests.use_cases.conftest import World
@@ -363,18 +364,120 @@ def test_remove_puts_it_back_in_the_waiting_list(world: World, caplog: pytest.Lo
         world.remove_from_load(load_id, AC_1, STAFF_MEMBER)
 
 
-def test_nothing_can_be_added_or_removed_once_firing(world: World) -> None:
+def test_once_firing_nothing_is_removed_and_an_add_asks_first(world: World) -> None:
+    dropped_off(world, 1)
+    dropped_off(world, 2)
+    load_id = firing(world, AC_1)
+    commits = len(world.records.commits)
+
+    with pytest.raises(AddWhileFiring):
+        world.add_to_load(load_id, AC_2, confirmed=True, staff=STAFF_MEMBER)
+    with pytest.raises(LoadNotLoading):
+        world.remove_from_load(load_id, AC_1, STAFF_MEMBER)
+
+    assert len(world.records.commits) == commits
+
+
+def test_add_to_a_firing_load_without_confirming_stores_nothing(world: World) -> None:
+    dropped_off(world, 1)
+    dropped_off(world, 2)
+    load_id = firing(world, AC_1)
+    before = world.records.load(load_id)
+    commits = len(world.records.commits)
+
+    with pytest.raises(AddWhileFiring) as refused:
+        world.add_to_load(load_id, AC_2, confirmed=False, staff=STAFF_MEMBER)
+
+    assert refused.value.message == "L-1 is already firing. Add AC-2 only if it went into the kiln."
+    assert len(world.records.commits) == commits
+    assert world.records.load(load_id) == before
+    assert state(world, AC_2) is DropOffState.WAITING
+
+
+def test_add_to_a_firing_load_writes_a_history_line(world: World, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
+    dropped_off(world, 1)
+    dropped_off(world, 2)
+    load_id = firing(world, AC_1)
+    world.clock.advance(timedelta(minutes=30))
+    lines = len(world.records.load_events(load_id))
+
+    load = world.add_to_load(load_id, AC_2, confirmed=False, staff=OTHER_STAFF, while_firing=True)
+
+    assert (load.status, load.members) == (LoadStatus.FIRING, (AC_1, AC_2))
+    assert world.records.load(load_id) == load
+    assert state(world, AC_2) is DropOffState.IN_LOAD
+    [*_, line] = world.records.load_events(load_id)
+    assert len(world.records.load_events(load_id)) == lines + 1
+    assert (line.by, line.at, line.what) == ("robin", NOW + timedelta(minutes=30), "Added AC-2 while firing")
+    commit = world.records.commits[-1]
+    assert sorted(type(change.item).__name__ for change in commit) == ["DropOff", "Load", "LoadEvent"]
+    [event] = events(caplog, "added_to_load")[-1:]
+    assert (event["load_id"], event["drop_off_id"], event["user"], event["outcome"]) == (
+        "L-1",
+        "AC-2",
+        "robin",
+        "while_firing",
+    )
+
+
+def test_add_to_a_loading_load_writes_no_history(world: World, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
+    dropped_off(world, 1)
+    load_id = loaded(world)
+    lines = len(world.records.load_events(load_id))
+
+    world.add_to_load(load_id, AC_1, confirmed=False, staff=STAFF_MEMBER, while_firing=True)
+
+    assert len(world.records.load_events(load_id)) == lines
+    assert sorted(type(change.item).__name__ for change in world.records.commits[-1]) == ["DropOff", "Load"]
+    [event] = events(caplog, "added_to_load")
+    assert "outcome" not in event
+
+
+def test_add_many_to_a_firing_load_is_refused_as_not_loading(world: World) -> None:
     dropped_off(world, 1)
     dropped_off(world, 2)
     load_id = firing(world, AC_1)
     commits = len(world.records.commits)
 
     with pytest.raises(LoadNotLoading):
-        world.add_to_load(load_id, AC_2, confirmed=True, staff=STAFF_MEMBER)
+        world.add_many_to_load(load_id, [AC_2], staff=STAFF_MEMBER)
     with pytest.raises(LoadNotLoading):
-        world.remove_from_load(load_id, AC_1, STAFF_MEMBER)
+        world.add_many_to_load(load_id, [], staff=STAFF_MEMBER)
 
     assert len(world.records.commits) == commits
+    assert state(world, AC_2) is DropOffState.WAITING
+
+
+def test_marking_fired_emails_a_drop_off_added_while_firing(world: World) -> None:
+    dropped_off(world, 1)
+    dropped_off(world, 2)
+    load_id = firing(world, AC_1)
+    world.add_to_load(load_id, AC_2, confirmed=False, staff=STAFF_MEMBER, while_firing=True)
+
+    load = world.mark_fired(load_id, version(world, load_id), STAFF_MEMBER)
+
+    assert load.members == (AC_1, AC_2)
+    for id in (AC_1, AC_2):
+        assert state(world, id) is DropOffState.FIRED
+        ready = [e for e in world.records.emails_for(id) if e.kind is EmailKind.READY]
+        assert [e.status for e in ready] == [EmailStatus.PENDING]
+
+
+def test_mark_fired_from_a_page_shown_before_a_late_add_is_a_conflict(world: World) -> None:
+    dropped_off(world, 1)
+    dropped_off(world, 2)
+    load_id = firing(world, AC_1)
+    shown = version(world, load_id)
+    world.add_to_load(load_id, AC_2, confirmed=False, staff=STAFF_MEMBER, while_firing=True)
+    commits = len(world.records.commits)
+
+    with pytest.raises(Conflict):
+        world.mark_fired(load_id, shown, STAFF_MEMBER)
+
+    assert len(world.records.commits) == commits
+    assert state(world, AC_2) is DropOffState.IN_LOAD
 
 
 def test_two_staff_adding_at_once_one_gets_a_conflict(world: World) -> None:
@@ -397,6 +500,34 @@ def test_two_staff_adding_at_once_one_gets_a_conflict(world: World) -> None:
 
     assert world.view_load(load_id).load.members == (AC_1,)
     assert state(world, AC_2) is DropOffState.WAITING
+
+
+def test_a_late_add_that_loses_to_mark_fired_is_a_conflict(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    dropped_off(world, 1)
+    dropped_off(world, 2)
+    load_id = firing(world, AC_1)
+    stale = world.records.load(load_id)
+    assert stale is not None
+    world.mark_fired(load_id, version(world, load_id), STAFF_MEMBER)
+    # The late add read the load while it was still firing, before "Fired" landed.
+    read = world.records.load
+
+    def stale_read(id: LoadId) -> object:
+        return stale if id == load_id else read(id)
+
+    world.records.load = stale_read  # type: ignore[assignment,method-assign]  # the fake read replaced to stage a race
+    with pytest.raises(Conflict):
+        world.add_to_load(load_id, AC_2, confirmed=False, staff=STAFF_MEMBER, while_firing=True)
+    world.records.load = read  # type: ignore[method-assign]  # the fake read replaced to stage a race
+
+    assert world.view_load(load_id).load.status is LoadStatus.FIRED
+    assert world.view_load(load_id).load.members == (AC_1,)
+    assert state(world, AC_2) is DropOffState.WAITING
+    assert all("while firing" not in line.what for line in world.records.load_events(load_id))
+    assert [e["drop_off_id"] for e in events(caplog, "added_to_load")] == ["AC-1"]  # AC-1's add when loading
 
 
 # Firing
@@ -529,6 +660,42 @@ def test_view_load_lists_an_email_stuck_sending(world: World) -> None:
     world.clock.advance(STALE_SENDING_AFTER + timedelta(seconds=1))
 
     assert [e.drop_off_id for e in world.view_load(load_id).needing_attention] == [AC_1]
+
+
+def test_view_of_a_firing_and_a_fired_load_carries_the_waiting_list(world: World) -> None:
+    dropped_off(world, 1)
+    dropped_off(world, 2)
+    dropped_off(world, 3, firing_type="glaze", glaze_type="house-dip-glaze")
+    firing_id = firing(world, AC_1)
+
+    assert [row.drop_off.id for row in world.view_load(firing_id).waiting] == [AC_2]
+    assert [row.drop_off.id for row in world.view_load(firing_id, all_firing_types=True).waiting] == [
+        AC_2,
+        AC_3,
+    ]
+    world.mark_fired(firing_id, version(world, firing_id), STAFF_MEMBER)
+    assert [row.drop_off.id for row in world.view_load(firing_id).waiting] == [AC_2]
+
+
+def test_view_load_counts_waiting_without_rows_when_not_asked(world: World) -> None:
+    dropped_off(world, 1)
+    dropped_off(world, 2)
+    dropped_off(world, 3)
+    dropped_off(world, 4, firing_type="glaze", glaze_type="house-dip-glaze")
+    loading_id = loaded(world)
+    loading_view = world.view_load(loading_id, waiting_rows=False)
+    assert [row.drop_off.id for row in loading_view.waiting] == [AC_1, AC_2, AC_3]
+    assert loading_view.waiting_listed
+    firing_id = firing(world, AC_1)
+
+    folded = world.view_load(firing_id, waiting_rows=False)
+    assert (folded.waiting, folded.waiting_count, folded.waiting_listed) == ((), 2, False)
+    assert world.view_load(firing_id).waiting_listed
+    assert world.view_load(firing_id, all_firing_types=True, waiting_rows=False).waiting_count == 3
+    assert world.view_load(firing_id).waiting_count == 2
+    world.mark_fired(firing_id, version(world, firing_id), STAFF_MEMBER)
+    fired_view = world.view_load(firing_id, waiting_rows=False)
+    assert (fired_view.waiting, fired_view.waiting_count, fired_view.waiting_listed) == ((), 2, False)
 
 
 def test_view_load_waiting_list_defaults_to_the_load_firing_type(world: World) -> None:
@@ -1363,6 +1530,26 @@ def test_view_load_steps_with_who(world: World) -> None:
         (True, "robin", NOW + timedelta(hours=1)),
         (True, STAFF, NOW + timedelta(hours=2)),
     ]
+
+
+def test_view_load_steps_state_and_whether_details_can_change(world: World) -> None:
+    load = world.start_load(ATHENA, BISQUE, None, STAFF_MEMBER, test=True)
+    view = world.view_load(load.id)
+    assert [s.state for s in view.steps] == ["current", "next", "later"]
+    assert view.can_change_details
+    load = world.start_firing(load.id, load.version, STAFF_MEMBER)
+    view = world.view_load(load.id)
+    assert [s.state for s in view.steps] == ["done", "current", "next"]
+    assert not view.can_change_details
+    world.mark_fired(load.id, load.version, STAFF_MEMBER)
+    view = world.view_load(load.id)
+    assert [s.state for s in view.steps] == ["done", "done", "current"]
+    assert not view.can_change_details
+
+
+def test_a_deleted_load_stands_at_no_step() -> None:
+    deleted = a_load(status=LoadStatus.DELETED)
+    assert [step_state(deleted, step) for step in Step] == [StepState.LATER] * 3
 
 
 def test_view_load_old_load_firing_not_recorded(world: World) -> None:

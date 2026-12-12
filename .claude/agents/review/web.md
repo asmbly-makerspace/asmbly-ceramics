@@ -83,7 +83,8 @@ Ref: #3; decision 0002, Staff sign-in.
 - [ ] Photos are served by the console, to a signed-in `ceramics` member, from S3
       through the app; no presigned GET link, no public URL in the page.
 - [ ] Actions a story says need confirming (a different firing type in a load, a
-      rejection with its message preview) confirm before they change anything.
+      rejection with its message preview, a late add to a firing load, "New elements
+      fitted…" on a kiln) confirm before they change anything.
 
 ### Escaping and headers (BLOCK)
 

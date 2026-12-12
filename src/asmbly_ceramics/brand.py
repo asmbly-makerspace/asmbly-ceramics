@@ -36,6 +36,7 @@ COLOURS = MappingProxyType(
         "asmbly-purple-20": "#caccd4",
         "asmbly-purple-40": "#a2a4ba",
         "asmbly-purple-5": "#e8eae8",
+        "asmbly-purple-80": "#515585",
         "midnight-black-70": "#595e5a",
     }
 )
@@ -54,6 +55,7 @@ DERIVED = MappingProxyType(
         "asmbly-purple-20": ("asmbly-purple", "tint", 0.2),
         "asmbly-purple-40": ("asmbly-purple", "tint", 0.4),
         "asmbly-purple-5": ("asmbly-purple", "tint", 0.05),
+        "asmbly-purple-80": ("asmbly-purple", "tint", 0.8),
         "midnight-black-70": ("midnight-black", "tint", 0.7),
     }
 )

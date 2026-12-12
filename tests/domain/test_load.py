@@ -7,6 +7,7 @@ import pytest
 from asmbly_ceramics.domain.dropoff import DropOff, DropOffState
 from asmbly_ceramics.domain.email import EmailKind, EmailStatus
 from asmbly_ceramics.domain.errors import (
+    AddWhileFiring,
     AlreadyFired,
     AlreadyInLoad,
     DomainError,
@@ -44,7 +45,9 @@ from asmbly_ceramics.domain.load import (
     LoadStatus,
     Step,
     accepts_drop_offs,
+    accepts_late_drop_offs,
     add_to_load,
+    can_change_details,
     can_change_step_by,
     can_correct_step,
     can_delete,
@@ -52,6 +55,7 @@ from asmbly_ceramics.domain.load import (
     change_load,
     change_step_by,
     correct_step_time,
+    current_step,
     delete_load,
     fire,
     firing_type_locked,
@@ -220,6 +224,37 @@ def test_change_load_only_while_loading() -> None:
             change_load(a_load(status=status, members=[1]), HELIOS, BISQUE, TODAY, a_studio(), test=False)
 
 
+@pytest.mark.parametrize(
+    ("status", "can"),
+    [
+        (LoadStatus.LOADING, True),
+        (LoadStatus.FIRING, False),
+        (LoadStatus.FIRED, False),
+        (LoadStatus.DELETED, False),
+    ],
+)
+def test_can_change_details_says_what_change_load_accepts(status: LoadStatus, can: bool) -> None:
+    load = a_load(status=status)
+    assert can_change_details(load) is can
+    if not can:
+        with pytest.raises(LoadNotLoading):
+            change_load(load, HELIOS, BISQUE, TODAY, a_studio(), test=False)
+
+
+@pytest.mark.parametrize(
+    ("status", "step"),
+    [
+        (LoadStatus.LOADING, Step.STARTED),
+        (LoadStatus.FIRING, Step.FIRING),
+        (LoadStatus.FIRED, Step.FIRED),
+        (LoadStatus.DELETED, None),
+    ],
+)
+def test_current_step_is_the_last_one_reached(status: LoadStatus, step: Step | None) -> None:
+    assert current_step(a_load(status=status)) is step
+    assert current_step(a_load(status=status, before_42=True)) is step  # reached, unrecorded
+
+
 def test_change_load_refuses_a_retired_kiln_or_firing_type_it_changes_to() -> None:
     studio, _ = retire_item(a_studio(), CatalogList.KILNS, HELIOS, STAFF, NOW)
     with pytest.raises(ItemRetired):
@@ -298,13 +333,104 @@ def test_a_load_holds_at_most_48() -> None:
         add_to_load(load, a_drop_off(LOAD_CAPACITY + 1), confirmed=False)
 
 
-@pytest.mark.parametrize("status", [LoadStatus.FIRING, LoadStatus.FIRED])
-def test_nothing_is_added_or_removed_once_firing(status: LoadStatus) -> None:
+@pytest.mark.parametrize("status", [LoadStatus.FIRED, LoadStatus.DELETED])
+def test_a_fired_or_deleted_load_takes_nothing_even_confirmed(status: LoadStatus) -> None:
     load = a_load(status=status, members=[1])
-    with pytest.raises(LoadNotLoading, match=f"L-1 is {status}: nothing can be added or removed"):
-        add_to_load(load, a_drop_off(2), confirmed=True)
-    with pytest.raises(LoadNotLoading):
+    for while_firing in (False, True):
+        with pytest.raises(LoadNotLoading) as caught:
+            add_to_load(load, a_drop_off(2), confirmed=True, while_firing=while_firing)
+        assert caught.value.message == f"Load L-1 is {status}: its drop-offs and details can't change now."
+
+
+@pytest.mark.parametrize(
+    ("status", "why"),
+    [
+        (LoadStatus.FIRING, "that can only be done while it is loading."),
+        (LoadStatus.FIRED, "its drop-offs and details can't change now."),
+    ],
+)
+def test_load_not_loading_says_why(status: LoadStatus, why: str) -> None:
+    with pytest.raises(LoadNotLoading) as caught:
+        require_loading(a_load(status=status, members=[1]))
+    assert caught.value.message == f"Load L-1 is {status}: {why}"
+
+
+def test_a_firing_load_asks_before_adding() -> None:
+    load = a_load(status=LoadStatus.FIRING, members=[1])
+    drop_off = a_drop_off(2)
+    with pytest.raises(AddWhileFiring) as caught:
+        add_to_load(load, drop_off, confirmed=True)
+    assert caught.value.message == "L-1 is already firing. Add AC-2 only if it went into the kiln."
+    assert (caught.value.load_id, caught.value.drop_off_id) == (LoadId(1), DropOffId(2))
+    # Nothing changes: the domain returns new values, and none was returned.
+    assert load.members == (DropOffId(1),)
+    assert drop_off.state is DropOffState.WAITING
+
+
+def test_a_firing_load_takes_a_confirmed_drop_off() -> None:
+    load = a_load(status=LoadStatus.FIRING, members=[1])
+    new_load, added = add_to_load(load, a_drop_off(2), confirmed=False, while_firing=True)
+    assert new_load.members == (DropOffId(1), DropOffId(2))
+    assert new_load.status is LoadStatus.FIRING
+    assert (added.state, added.load_id) == (DropOffState.IN_LOAD, LoadId(1))
+    assert replace(new_load, members=load.members) == load  # nothing else changes
+
+
+def test_while_firing_on_a_loading_load_adds_as_usual() -> None:
+    new_load, added = add_to_load(a_load(), a_drop_off(1), confirmed=False, while_firing=True)
+    assert (new_load.status, new_load.members) == (LoadStatus.LOADING, (DropOffId(1),))
+    assert added.state is DropOffState.IN_LOAD
+
+
+def test_a_firing_load_still_checks_capacity_waiting_and_firing_type() -> None:
+    full = a_load(status=LoadStatus.FIRING, members=range(1, LOAD_CAPACITY + 1))
+    with pytest.raises(LoadFull):
+        add_to_load(full, a_drop_off(LOAD_CAPACITY + 1), confirmed=True, while_firing=True)
+    firing = a_load(status=LoadStatus.FIRING, members=[1])
+    with pytest.raises(NotWaiting):
+        add_to_load(firing, a_drop_off(2, DropOffState.FIRED), confirmed=True, while_firing=True)
+    with pytest.raises(AlreadyInLoad):
+        add_to_load(firing, in_load(2, load=2), confirmed=True, while_firing=True)
+    with pytest.raises(FiringTypeMismatch):
+        add_to_load(firing, a_glaze_drop_off(2), confirmed=False, while_firing=True)
+    added, _ = add_to_load(firing, a_glaze_drop_off(2), confirmed=True, while_firing=True)
+    assert added.members == (DropOffId(1), DropOffId(2))
+
+
+def test_a_firing_load_refuses_what_no_confirm_can_cure_before_asking() -> None:
+    """Without `while_firing`, a firing load answers the real refusal, not "Add it only
+    if it went into the kiln", when the drop-off couldn't be added anyway."""
+    full = a_load(status=LoadStatus.FIRING, members=range(1, LOAD_CAPACITY + 1))
+    with pytest.raises(LoadFull):
+        add_to_load(full, a_drop_off(LOAD_CAPACITY + 1), confirmed=True)
+    firing = a_load(status=LoadStatus.FIRING, members=[1])
+    for state in (DropOffState.FIRED, DropOffState.REJECTED, DropOffState.CLOSED):
+        with pytest.raises(NotWaiting):
+            add_to_load(firing, a_drop_off(2, state), confirmed=True)
+    with pytest.raises(AlreadyInLoad):
+        add_to_load(firing, in_load(2, load=2), confirmed=True)
+    with pytest.raises(AlreadyInLoad, match="L-1"):  # already in this very load
+        add_to_load(firing, in_load(1, load=1), confirmed=True)
+    # A curable one asks first, before the firing type's own confirm.
+    with pytest.raises(AddWhileFiring):
+        add_to_load(firing, a_glaze_drop_off(2), confirmed=False)
+
+
+def test_removing_from_a_firing_load_is_still_refused() -> None:
+    load = a_load(status=LoadStatus.FIRING, members=[1])
+    with pytest.raises(LoadNotLoading, match="L-1 is firing: that can only be done while it is loading"):
         remove_from_load(load, in_load(1))
+
+
+def test_a_firing_load_still_cannot_start_firing() -> None:
+    load = a_load(status=LoadStatus.FIRING, members=[1])
+    assert not can_start_firing(load)
+    assert not accepts_drop_offs(load)
+
+
+@pytest.mark.parametrize("status", list(LoadStatus))
+def test_accepts_late_drop_offs_only_while_firing(status: LoadStatus) -> None:
+    assert accepts_late_drop_offs(a_load(status=status, members=[1])) is (status is LoadStatus.FIRING)
 
 
 def test_nothing_is_added_or_removed_once_fired() -> None:
@@ -390,6 +516,15 @@ def test_the_predicates_agree_with_the_refusals(status: LoadStatus, members: lis
         require_loading(load)
     except LoadNotLoading:
         assert not accepts_drop_offs(load)
+    else:
+        assert accepts_drop_offs(load)
+    try:
+        add_to_load(load, a_drop_off(9), confirmed=True)
+    except AddWhileFiring:
+        assert accepts_late_drop_offs(load)
+    except LoadNotLoading:
+        assert not accepts_drop_offs(load)
+        assert not accepts_late_drop_offs(load)
     else:
         assert accepts_drop_offs(load)
     if status is LoadStatus.LOADING:

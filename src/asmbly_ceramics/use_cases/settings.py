@@ -38,7 +38,7 @@ from asmbly_ceramics.ports.staff import StaffMember
 from asmbly_ceramics.use_cases.log import log_event
 from asmbly_ceramics.use_cases.studio import CurrentStudio
 
-HISTORY_PAGE = 50  # "Show all changes": a page of the history
+HISTORY_PAGE = 50  # a page of the settings' change history
 BAD_RECIPIENT = "bad_recipient"  # the signed-in staff member's address isn't an address
 
 

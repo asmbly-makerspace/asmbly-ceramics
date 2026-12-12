@@ -1,0 +1,24 @@
+{% extends "console/layout.html" %}
+{% block title %}{{ section_title }} · Settings{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Settings</h2>
+</div>
+{% if notice %}<div class="notice" role="status"><p>{{ notice }}</p></div>{% endif %}
+{% if problem %}<div class="notice notice-error" role="alert"><h2>{{ problem }}</h2>{% if open_row %}<p><a href="{{ open_row.href }}">Go to {{ open_row.name }}</a></p>{% endif %}</div>{% endif %}
+<div class="settings-layout">
+  <nav class="section-nav" aria-label="Settings sections">
+    {% for group in nav %}
+    <h3 id="nav-{{ loop.index }}">{{ group.heading }}</h3>
+    <ul aria-labelledby="nav-{{ loop.index }}">
+      {% for link in group.links %}
+      <li><a href="/console/settings/{{ link.slug }}"{% if link.current %} aria-current="page"{% endif %}>{{ link.title }}{% if link.count is not none %} <span class="nav-count">{{ link.count }}</span>{% endif %}</a></li>
+      {% endfor %}
+    </ul>
+    {% endfor %}
+  </nav>
+  <div class="settings-section">
+{% block section %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

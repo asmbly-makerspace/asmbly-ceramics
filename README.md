@@ -40,7 +40,12 @@ notes (#17) are built from
 the mailer now reads an email again when its claim's outcome is unknown and sends it if
 the claim landed, instead of leaving it for a manual retry (#22); the form refuses drop-offs past a daily cap on received emails (a setting, 300 to
 start) and a fourth drop-off to one email address within 24 hours (#18), and an alarm
-fires when the mailer sends 100 or more emails in a clock hour.
+fires when the mailer sends 100 or more emails in a clock hour. The console's pages are
+reworked from
+[.implementation_plans/console-ui-rework/](.implementation_plans/console-ui-rework/README.md):
+purple for actions and pink for state, a load's steps and timeline, the waiting tray
+beside the load, one settings page per section, and a firing load that takes a missed
+drop-off after a confirm (#4).
 
 | Story | What changes for people |
 | --- | --- |

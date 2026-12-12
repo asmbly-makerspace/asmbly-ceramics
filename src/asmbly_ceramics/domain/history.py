@@ -14,9 +14,9 @@ from asmbly_ceramics.domain.ids import LoadId
 @dataclass(frozen=True, slots=True)
 class LoadEvent:
     """One line of a load's history: who did what, and when. `what` names load IDs,
-    studio items, steps, times, record values and staff usernames (a step's "who"
-    changed, old and new); never a person's details (it is shown to staff and kept with
-    the load)."""
+    drop-off IDs ("Added AC-264 while firing"), studio items, steps, times, record
+    values and staff usernames (a step's "who" changed, old and new); never a person's
+    details (it is shown to staff and kept with the load)."""
 
     load_id: LoadId
     at: datetime  # aware

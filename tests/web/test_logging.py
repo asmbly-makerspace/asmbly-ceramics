@@ -10,14 +10,24 @@ from asmbly_ceramics.web.security import DEVICE_COOKIE, RECEIVED_COOKIE
 from tests.domain.builders import TEST_EMAIL, TEST_NAME, TEST_PHONE, TEST_PHONE_DIGITS
 from tests.web.conftest import ADDRESS, SAME_ORIGIN, Site, set_cap
 
+# What the logging machinery stamps on every record: when, which line, which thread,
+# task and process (a thread's name holds an address). Nothing typed can reach them, and
+# a number a test searches for ("2236") can turn up in them by chance.
+_BOOKKEEPING = frozenset(
+    {"created", "msecs", "relativeCreated", "thread", "threadName", "process", "processName"}
+    | {"taskName", "lineno"}
+)
+
 
 def record_values(record: logging.LogRecord) -> list[str]:
     """A record's message and each attribute's value (extras included), one text each.
 
     Checked one by one, never joined: joining puts `created` next to `msecs`, and a
     timestamp ending in `12` before `34.0` reads as the refused phone `12 34` (#26).
+    The machinery's own numbers (`_BOOKKEEPING`) are left out: they hold nothing typed.
     """
-    return [record.getMessage(), *(str(value) for value in vars(record).values())]
+    values = (str(value) for key, value in vars(record).items() if key not in _BOOKKEEPING)
+    return [record.getMessage(), *values]
 
 
 def holds(record: logging.LogRecord, secret: str) -> bool:
@@ -34,6 +44,16 @@ def test_neighboring_fields_never_make_a_detail() -> None:
     record = logging.LogRecord("asmbly_ceramics", logging.INFO, __file__, 1, "drop_off_page", (), None)
     record.created, record.msecs = 1794699025.034212, 34.0  # " ".join would read "12 34"
     assert not holds(record, "12 34")
+
+
+def test_the_machinery_s_own_numbers_never_make_a_detail() -> None:
+    record = logging.LogRecord("httpx", logging.INFO, __file__, 2236, "HTTP Request", (), None)
+    record.created, record.relativeCreated = 1797022361.2, 2236.5
+    record.thread, record.process = 1399622364, 2236
+    record.threadName = "asyncio-portal-0x7f2236"
+    assert not holds(record, "2236")
+    record.outcome = "saved 2236"  # an extra still counts
+    assert holds(record, "2236")
 
 
 def test_a_whole_drop_off_logs_nothing_personal(site: Site, caplog: pytest.LogCaptureFixture) -> None:

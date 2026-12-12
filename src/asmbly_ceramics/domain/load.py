@@ -5,9 +5,11 @@ both afterwards. It may be a test firing, and it carries an optional firing reco
 (`domain.firing`) that can change at any live status without touching its drop-offs. A
 test load can start firing and be fired with no drop-offs in it; any other load needs one.
 
-Drop-offs are added and removed only while the load is loading; a fired load's contents
-and its drop-offs never change. A load started by mistake can be deleted while it is
-loading or firing: its drop-offs go back to waiting, and the load is kept, marked
+Drop-offs are added and removed while the load is loading. While it is firing, a
+drop-off that went into the kiln but was missed can still be added, one at a time and
+only once staff confirm it (`AddWhileFiring`); nothing is removed. A fired load's
+contents and its drop-offs never change. A load started by mistake can be deleted while
+it is loading or firing: its drop-offs go back to waiting, and the load is kept, marked
 deleted with who deleted it and when, but no list or page shows it again. A load holds
 at most `LOAD_CAPACITY` drop-offs, because firing commits the load, each drop-off and
 each ready email in one transaction (decision 0002).
@@ -21,6 +23,7 @@ from enum import StrEnum
 from asmbly_ceramics.domain.dropoff import DropOff, DropOffState
 from asmbly_ceramics.domain.email import Email, EmailKind, new_email
 from asmbly_ceramics.domain.errors import (
+    AddWhileFiring,
     AlreadyFired,
     AlreadyInLoad,
     EmptyLoad,
@@ -147,7 +150,8 @@ def change_load(
     A new firing type swaps in its default program when the load's program is still the
     old firing type's default, or empty; a program staff changed is kept (#42).
     """
-    require_loading(load)
+    if not can_change_details(load):
+        raise LoadNotLoading(load.id, load.status.value)
     record = load.record
     if firing_type != load.firing_type:
         if firing_type_locked(load):
@@ -239,9 +243,17 @@ def _next_number(so_far: int | None) -> int | None:
     return None if so_far is None else min(so_far + 1, FIRING_NUMBER_MAX)
 
 
-def add_to_load(load: Load, drop_off: DropOff, *, confirmed: bool) -> tuple[Load, DropOff]:
-    """Add a waiting drop-off. A different firing type from the load's needs `confirmed`."""
-    require_loading(load)
+def add_to_load(
+    load: Load, drop_off: DropOff, *, confirmed: bool, while_firing: bool = False
+) -> tuple[Load, DropOff]:
+    """Add a waiting drop-off to a loading load, or, with `while_firing`, to a firing one.
+    A firing load without `while_firing` raises `AddWhileFiring` (the page asks first); a
+    fired or deleted one raises `LoadNotLoading`. A different firing type from the load's
+    needs `confirmed`. The refusals no confirm can cure (not loading or firing, already in
+    a load, not waiting, full) come before `AddWhileFiring`, so the page asks only about a
+    drop-off it could add."""
+    if not accepts_drop_offs(load) and not accepts_late_drop_offs(load):
+        raise LoadNotLoading(load.id, load.status.value)
     if drop_off.state is DropOffState.IN_LOAD:
         if drop_off.load_id is None:
             raise ValueError(f"{drop_off.id} is in a load with no load ID")
@@ -252,6 +264,8 @@ def add_to_load(load: Load, drop_off: DropOff, *, confirmed: bool) -> tuple[Load
         raise ValueError(f"{drop_off.id} is waiting but listed in load {load.id}")
     if len(load.members) >= LOAD_CAPACITY:
         raise LoadFull(load.id, LOAD_CAPACITY)
+    if accepts_late_drop_offs(load) and not while_firing:
+        raise AddWhileFiring(load.id, drop_off.id)
     if drop_off.firing_type != load.firing_type and not confirmed:
         raise FiringTypeMismatch(drop_off.id, drop_off.firing_type, load.firing_type)
     return (
@@ -290,13 +304,25 @@ def start_firing(load: Load, by: str, at: dt.datetime) -> Load:
 
 
 def accepts_drop_offs(load: Load) -> bool:
-    """Drop-offs can still be added to or removed from `load` (it is loading)."""
+    """Drop-offs can be added to or removed from `load` without a confirm (it is loading).
+    `start_firing` needs it too."""
     return load.status is LoadStatus.LOADING
+
+
+def accepts_late_drop_offs(load: Load) -> bool:
+    """A missed drop-off can still be added to `load`, after a confirm: it is firing."""
+    return load.status is LoadStatus.FIRING
 
 
 def firing_type_locked(load: Load) -> bool:
     """`change_load` refuses a new firing type (`FiringTypeLocked`): drop-offs are in it."""
     return bool(load.members)
+
+
+def can_change_details(load: Load) -> bool:
+    """`change_load` accepts `load`: its kiln, firing type, date and test flag change only
+    while it is loading (#42)."""
+    return load.status is LoadStatus.LOADING
 
 
 def can_start_firing(load: Load) -> bool:
@@ -364,6 +390,14 @@ def step_reached(load: Load, step: Step) -> bool:
             return load.status is LoadStatus.FIRED
 
 
+def current_step(load: Load) -> Step | None:
+    """The last step `load` has reached, in `Step`'s order (started, firing, fired), or
+    None for a deleted load, which stands at no step."""
+    if load.status is LoadStatus.DELETED:
+        return None
+    return [step for step in Step if step_reached(load, step)][-1]
+
+
 def step_by(load: Load, step: Step) -> str | None:
     """Who reached `step`, by staff username, or None if no one has or a load made before
     #42 didn't record it."""
@@ -411,7 +445,7 @@ def can_correct_step(load: Load, step: Step) -> bool:
 
 def require_correctable(load: Load, step: Step) -> None:
     """`StepNotReached` unless `can_correct_step`: a page asks this for a step it has no
-    "Correct time" field to show a refusal by (a stale page)."""
+    open time field to show a refusal by (a stale page)."""
     if not can_correct_step(load, step):
         raise StepNotReached(load.id, step.value)
 
@@ -487,8 +521,8 @@ def require_deletable(load: Load) -> None:
 
 
 def require_loading(load: Load) -> None:
-    """`LoadNotLoading` unless drop-offs can still be added to or removed from `load`; a
-    page asks before it offers the add field's search."""
+    """`LoadNotLoading` unless drop-offs can be added to or removed from `load` without
+    a confirm (it is loading); a page asks before it offers the add field's search."""
     if not accepts_drop_offs(load):
         raise LoadNotLoading(load.id, load.status.value)
 

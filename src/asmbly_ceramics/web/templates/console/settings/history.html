@@ -1,0 +1,11 @@
+{% extends "console/settings/_layout.html" %}
+{% block section %}
+<section class="panel" id="history">
+  <h3>Change history</h3>
+  {% include "console/_history.html" %}
+  <nav class="actions" aria-label="History pages">
+    {% if not first_page %}<a href="/console/settings/history">Newest changes</a>{% endif %}
+    {% if older %}<a href="/console/settings/history?before={{ older | urlencode }}">Older changes</a>{% endif %}
+  </nav>
+</section>
+{% endblock %}

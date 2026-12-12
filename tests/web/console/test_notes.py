@@ -154,11 +154,45 @@ def test_load_page_lists_notes_newest_first(staff: Console) -> None:
     assert "Add a note" in page
 
 
-def test_add_form_is_open_only_when_there_are_no_notes(staff: Console) -> None:
+ADD_NOTE_LINK = '<a class="button button-quiet" href="/console/loads/L-1?edit=note#note-text">Add a note</a>'
+NOTE_CANCEL = '<a class="cancel" href="/console/loads/L-1#notes">Cancel</a>'
+
+
+def test_no_notes_shows_the_form(staff: Console) -> None:
     a_load(staff)
-    assert "<details open>\n    <summary>Add a note" in staff.get("/console/loads/L-1").text
+    page = staff.get("/console/loads/L-1").text
+    assert 'action="/console/loads/L-1/notes" id="add-note"' in page
+    assert ADD_NOTE_LINK not in page
+    assert NOTE_CANCEL not in page  # nothing to go back to
+    assert "<details" not in page
+
+
+def test_add_a_note_is_a_link_once_notes_exist(staff: Console) -> None:
+    a_load(staff)
     a_note(staff)
-    assert "<details>\n    <summary>Add a note" in staff.get("/console/loads/L-1").text
+    page = staff.get("/console/loads/L-1").text
+    assert ADD_NOTE_LINK in page
+    assert 'id="add-note"' not in page
+
+    opened = staff.get("/console/loads/L-1?edit=note").text
+    assert 'id="add-note"' in opened
+    assert NOTE_CANCEL in opened
+    assert ADD_NOTE_LINK not in opened
+    assert re.search(r'<textarea id="note-text"[^>]* autofocus>', opened)
+    assert opened.count("autofocus") == 1  # not the add field too
+
+
+def test_a_refused_note_keeps_its_form_open(staff: Console) -> None:
+    a_load(staff)
+    a_note(staff)
+    answer = staff.post(NOTES, fields(note_text="   "))
+    assert answer.status_code == 422
+    page = answer.text
+    assert 'id="add-note"' in page
+    assert NOTE_CANCEL in page
+    assert ADD_NOTE_LINK not in page
+    assert 'id="note-summary" autofocus' in page
+    assert page.count("autofocus") == 1
 
 
 def test_add_note_text_required(staff: Console) -> None:
@@ -358,7 +392,7 @@ def test_notes_form_limits_match_domain(staff: Console) -> None:
 def test_note_form_says_no_personal_details(staff: Console) -> None:
     a_load(staff)
     a_note(staff)
-    for path in ("/console/loads/L-1", "/console/loads/L-1/notes/N-1/edit"):
+    for path in ("/console/loads/L-1?edit=note", "/console/loads/L-1/notes/N-1/edit"):
         page = text(staff.get(path))
         assert NO_PERSONAL in page, path
         assert html.unescape(NOTE_HINT) in page, path

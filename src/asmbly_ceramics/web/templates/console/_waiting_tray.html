@@ -1,0 +1,103 @@
+{# The waiting tray: what is waiting and not in a load yet. Open while loading, beside the
+   load; folded to one line once firing or fired, unless opened (`?waiting=open`). Once
+   firing (`late`), each row adds after a confirm ("Add to L-21…"); once fired, it is view
+   only. `tray_count` is the tray's own count, never the Waiting tab's `waiting_count`. #}
+{% set base = "/console/loads/" ~ load.id %}
+{% if tray_open %}
+{% set tray_keep = "" if loading else "waiting=open" %}
+<section class="waiting-tray" id="waiting" aria-labelledby="waiting-title">
+  <div class="tray-head">
+    <h3 id="waiting-title">Waiting · not in a load yet</h3>
+    {% if not loading %}<a class="tray-toggle" href="{{ base }}{{ '?all=1' if all_types else '' }}#waiting">Hide waiting list</a>{% endif %}
+  </div>
+  {# A name search's matches (`searching`) are of any firing type: no count of the list and
+     no chip marked current above them; the chips lead back to the list. #}
+  {% set searching = late and add.found %}
+  {% if not searching %}<p class="hint">{{ "All firing types" if all_types else firing_name }} · {{ tray_count }}</p>{% endif %}
+  <nav class="filter" aria-label="Firing types in the waiting list">
+    <a class="chip" href="{{ base }}{{ '?' ~ tray_keep if tray_keep else '' }}#waiting"{% if not all_types and not searching %} aria-current="true"{% endif %}>{{ firing_name }} only</a>
+    <a class="chip" href="{{ base }}?all=1{{ '&' ~ tray_keep if tray_keep else '' }}#waiting"{% if all_types and not searching %} aria-current="true"{% endif %}>All firing types</a>
+  </nav>
+  {% if searching %}
+  <h4>Waiting drop-offs matching “{{ add.text }}”</h4>
+  {% set rows = add.found.rows %}
+  {% else %}
+  {% set rows = waiting %}
+  {% endif %}
+  {% if rows %}
+  {% if loading %}
+  <form method="post" action="{{ base }}/add-many" id="add-many">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if all_types %}<input type="hidden" name="all" value="1">{% endif %}
+  </form>
+  {% endif %}
+  {# Each row stacks its ID, name, pieces and firing type between its photo and its Add
+     (app.css, .tray-list), so the narrow tray never scrolls sideways; the roles keep it a
+     table for a screen reader once its rows are laid out as a grid. #}
+  <div class="table-box">
+  <table class="list tray-list" role="table">
+    <thead role="rowgroup">
+      <tr role="row">{% if loading %}<th scope="col" role="columnheader">Select</th>{% endif %}<th scope="col" role="columnheader">Photo</th><th scope="col" role="columnheader">ID</th><th scope="col" role="columnheader">Name</th><th scope="col" role="columnheader">Pieces</th><th scope="col" role="columnheader">Firing</th>{% if loading or late %}<th scope="col" role="columnheader">Add</th>{% endif %}</tr>
+    </thead>
+    <tbody role="rowgroup">
+    {% for row in rows %}
+    {% set d = row.drop_off %}
+      <tr role="row">
+        {% if loading %}<td role="cell" class="tray-select"><label class="choice"><input type="checkbox" name="drop_off" value="{{ d.id }}" form="add-many"{% if d.id in ticked %} checked{% endif %}> <span class="visually-hidden">Select {{ d.id }}</span></label></td>{% endif %}
+        <td role="cell" class="tray-photo">{% if d.photos and d.contact %}<img class="thumb" src="/console/drop-offs/{{ d.id }}/photos/1/thumb" alt="Photo of {{ d.id }}" width="48" height="48" loading="lazy">{% endif %}</td>
+        <td role="cell" class="mono tray-id">{{ d.id }}</td>
+        <td role="cell" class="tray-name">{{ d.contact.name if d.contact else "Closed" }}</td>
+        <td role="cell" class="tray-pieces">{{ d.pieces }} piece{{ "s" if d.pieces != 1 }}</td>
+        <td role="cell" class="tray-firing"><span class="tag">{{ row.firing_type }}</span></td>
+        {% if loading or late %}
+        <td role="cell" class="tray-add">
+          <form method="post" action="{{ base }}/add{{ '#confirm-late' if late else '' }}" class="inline-form">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            {% if all_types %}<input type="hidden" name="all" value="1">{% endif %}
+            {% if late %}<input type="hidden" name="waiting" value="open">{% endif %}
+            <input type="hidden" name="drop_off" value="{{ d.id }}">
+            <button type="submit"{% if late %} class="button-quiet"{% endif %}>{% if late %}Add to {{ load.id }}…<span class="visually-hidden"> {{ d.id }}</span>{% else %}Add{% endif %}</button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if searching and add.found.truncated %}
+  <p class="hint">Only the oldest {{ add.found.rows | length }} matches are shown. Type more of the name to narrow it.</p>
+  {% endif %}
+  {% if loading %}
+  <div class="actions">
+    <button type="submit" form="add-many">Add selected</button>
+    <p class="hint">Adds every ticked drop-off at once, or none if one can't be added.</p>
+  </div>
+  {% elif late %}
+  <p class="hint">A drop-off added now gets the “Ready for pickup” email with the rest when {{ load.id }} is marked fired.</p>
+  {% endif %}
+  {% else %}
+  <p class="notice" role="status">{{ "Nothing is waiting." if all_types else "Nothing of this firing type is waiting." }}</p>
+  {% endif %}
+</section>
+{% else %}
+<section class="waiting-folded" id="waiting" aria-label="Waiting · not in a load yet">
+  {% if tray_count %}
+  {% set many = tray_count != 1 %}
+  <p>{% if all_types %}{{ tray_count }} drop-off{{ "s" if many }} of any firing type {{ "are" if many else "is" }} still waiting.{% else %}{{ tray_count }} {{ firing_name }} drop-off{{ "s" if many }} {{ "are" if many else "is" }} still waiting.{% endif %}</p>
+  {% else %}
+  <p>{{ "Nothing is waiting." if all_types else "Nothing of this firing type is waiting." }}</p>
+  {% endif %}
+  {# Open even with nothing of this type waiting: "All firing types" is in the open tray. #}
+  {% if tray_count or not all_types %}
+  <a class="tray-toggle" href="{{ base }}?waiting=open{{ '&all=1' if all_types else '' }}#waiting">Show waiting list</a>
+  {% endif %}
+  {% if fired %}
+  {% if next_load %}
+  <a class="tray-toggle" href="/console/loads?kiln={{ next_load.kiln | urlencode }}&amp;firing_type={{ next_load.firing_type | urlencode }}#start">Start the next {{ firing_name }} load</a>
+  {% else %}
+  <a class="tray-toggle" href="/console/loads#start">Start a load</a>
+  {% endif %}
+  {% endif %}
+</section>
+{% endif %}

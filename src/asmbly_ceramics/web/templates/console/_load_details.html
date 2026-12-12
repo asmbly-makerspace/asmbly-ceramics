@@ -1,0 +1,66 @@
+{# The load's kiln, firing type and date, read as text. While they can change (the load is
+   loading, `view.can_change_details`), Edit swaps them for the form (`?edit=details`); a
+   refused change shows it again with what was typed and the message by its field. The
+   Edit link's fragment is the first field, so the browser focuses it. #}
+{% set d = details %}
+{% set focus = d.field if d.error else ("kiln" if focus_edit else "") %}
+{% macro error_of(name) %}{% if d.error and d.field == name %}<p class="field-error" id="edit-{{ name }}-error">{{ d.error }}</p>{% endif %}{% endmacro %}
+{% macro attrs(name, extra="") %}{% if d.error and d.field == name %} aria-describedby="{{ extra }}{{ ' ' if extra }}edit-{{ name }}-error"{% elif extra %} aria-describedby="{{ extra }}"{% endif %}{% if focus == name %} autofocus{% endif %}{% endmacro %}
+<section class="panel" id="details" aria-labelledby="details-title">
+  <h3 id="details-title">Details</h3>
+  {% if edit == edits.details %}
+  <form method="post" action="/console/loads/{{ load.id }}/edit">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="version" value="{{ load.version }}">
+    <div class="field{% if d.error and d.field == 'kiln' %} field-invalid{% endif %}">
+      <label for="edit-kiln">Kiln</label>
+      {{ error_of("kiln") }}
+      <select id="edit-kiln" name="kiln"{{ attrs("kiln") }}>
+        {% for item in kilns %}
+        <option value="{{ item.id }}"{% if d.kiln == item.id %} selected{% endif %}>{{ item.name }}{% if item.retired %} (retired){% endif %}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field{% if d.error and d.field == 'firing_type' %} field-invalid{% endif %}">
+      <label for="edit-firing">Firing type</label>
+      {{ error_of("firing_type") }}
+      {% if view.firing_type_locked %}
+      <input type="hidden" name="firing_type" value="{{ load.firing_type }}">
+      <select id="edit-firing" disabled{{ attrs("firing_type", "firing-locked") }}>
+        <option selected>{{ firing_name }}</option>
+      </select>
+      <p class="hint" id="firing-locked">Remove its drop-offs to change the firing type.</p>
+      {% else %}
+      <select id="edit-firing" name="firing_type"{{ attrs("firing_type") }}>
+        {% for item in firing_types %}
+        <option value="{{ item.id }}"{% if d.firing_type == item.id %} selected{% endif %}>{{ item.name }}{% if item.retired %} (retired){% endif %}</option>
+        {% endfor %}
+      </select>
+      {% endif %}
+    </div>
+    <div class="field{% if d.error and d.field == 'date' %} field-invalid{% endif %}">
+      <label for="edit-date">Date</label>
+      {{ error_of("date") }}
+      <input type="date" id="edit-date" name="date" value="{{ d.date }}" required{{ attrs("date") }}>
+    </div>
+    <div class="field">
+      <label class="choice" for="edit-test"><input type="checkbox" id="edit-test" name="test" value="1"{% if d.test %} checked{% endif %} aria-describedby="edit-test-hint"> <span>This is a test firing</span></label>
+      <p class="hint" id="edit-test-hint">A test can be fired with no drop-offs. You can't change this once it starts firing.</p>
+    </div>
+    <div class="actions">
+      <button type="submit">Save changes</button>
+      <a class="cancel" href="/console/loads/{{ load.id }}{{ '?' ~ keep if keep else '' }}#details">Cancel</a>
+    </div>
+  </form>
+  {% else %}
+  <dl class="read-line">
+    <div><dt>Kiln</dt><dd>{{ view.kiln }}</dd></div>
+    <div><dt>Firing type</dt><dd>{{ firing_name }}</dd></div>
+    <div><dt>Date</dt><dd>{{ load_day }}</dd></div>
+    {% if load.test %}<div><dt>Test</dt><dd>Yes</dd></div>{% endif %}
+  </dl>
+  {% if view.can_change_details %}
+  <p class="read-edit"><a href="/console/loads/{{ load.id }}?edit={{ edits.details }}{{ '&' ~ keep if keep else '' }}#edit-kiln">Edit<span class="visually-hidden"> kiln, firing type and date</span></a></p>
+  {% endif %}
+  {% endif %}
+</section>

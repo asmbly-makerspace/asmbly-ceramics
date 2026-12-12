@@ -1,6 +1,9 @@
-"""The studio's settings (#6): the emails card (the sending address, the test email, the
-pickup window and hours), the studio's lists, each firing type's default program and each
-kiln's firing counts and new elements (#42), and the change history.
+"""The studio's settings (#6), one section at a time at `/console/settings/<section>`: the
+studio's lists (each with its active and retired items, and kilns' firing counts and new
+elements and firing types' default programs, #42), emails and pickup (the sending address,
+the test email, the cap on received emails, the pickup window and hours), and the change
+history. `/console/settings` goes to kilns. Kilns and firing types show their counts and
+default programs as columns; one Edit per row (`?edit=<item>`) swaps that row for its forms.
 
 The domain decides every rule (an address only at asmbly.org, the window's range, unique
 names, retire before delete, a used item kept) and the use cases log every change by
@@ -11,7 +14,9 @@ value in a URL.
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
+from enum import StrEnum
 from typing import Any
+from urllib.parse import urlencode
 
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
@@ -47,6 +52,7 @@ from asmbly_ceramics.domain.studio import (
     Studio,
     can_delete_item,
     describe_program,
+    kind_name,
     nameable_cones,
 )
 from asmbly_ceramics.mail.compose import austin_date, austin_time
@@ -58,7 +64,6 @@ from asmbly_ceramics.web.console.auth import require_staff, require_staff_post
 from asmbly_ceramics.web.console.common import Staff, form_version, render, services
 from asmbly_ceramics.web.errors import PageError
 
-RECENT_CHANGES = 10
 LISTS = {
     "kilns": CatalogList.KILNS,
     "firing-types": CatalogList.FIRING_TYPES,
@@ -76,6 +81,46 @@ TITLES = {
     CatalogList.CONES: "Cones",
     CatalogList.CLAY_BODIES: "Clay bodies",
 }
+# The domain's names for one item, but "Add rejection reason": the section's add button
+# names the whole thing, where a domain message about a reason doesn't need to.
+NOUNS = {which: kind_name(which) for which in CatalogList} | {CatalogList.REASONS: "rejection reason"}
+
+
+class Section(StrEnum):
+    """A settings section, at `/console/settings/<value>`. The six lists' values are
+    `LISTS`'s keys, so each list's section and its POST paths share one slug."""
+
+    KILNS = "kilns"
+    FIRING_TYPES = "firing-types"
+    GLAZE_TYPES = "glaze-types"
+    REASONS = "reasons"
+    CONES = "cones"
+    CLAY_BODIES = "clay-bodies"
+    EMAILS = "emails"
+    HISTORY = "history"
+
+
+class View(StrEnum):
+    """A list section's items: the active ones (the default) or the retired ones."""
+
+    ACTIVE = "active"
+    RETIRED = "retired"
+
+
+SECTION_TITLES = {Section(SLUGS[which]): title for which, title in TITLES.items()} | {
+    Section.EMAILS: "Emails and pickup",
+    Section.HISTORY: "Change history",
+}
+NAV_GROUPS = (
+    ("Studio lists", tuple(Section(slug) for slug in LISTS)),
+    ("Studio", (Section.EMAILS, Section.HISTORY)),
+)
+FLAGS = {
+    CatalogList.FIRING_TYPES: ("needs_glaze_type", "Needs a glaze type"),
+    CatalogList.REASONS: ("needs_message", "Needs a message"),
+}
+FIRST_SECTION = Section.KILNS
+NO_SUCH_SECTION = "No such settings section."
 CHANGED_ELSEWHERE = "The settings changed while you were working. Here they are now; try again."
 MAYBE_SAVED = "That may or may not have been saved. Reload the settings to check before trying again."
 TEST_SENT = "A test email is on its way to you from the new address."
@@ -93,11 +138,23 @@ CHECK_PROGRAM = "Check the default program: the fields marked need fixing."
 CHECK_COUNTS = "Check the firing counts: the form shows what needs fixing."
 PROGRAM_FIELDS = ("cone", "speed", "preheat_hours", "hold_minutes")
 COUNT_FIELDS = ("since_elements", "all_time")
+# The lists whose rows open for edit, each with its own table; the other lists share one.
+EDIT_TABLES = {
+    CatalogList.KILNS: "console/settings/_kilns_table.html",
+    CatalogList.FIRING_TYPES: "console/settings/_firing_types_table.html",
+}
+# The id of the first field in each edit table's open row (`{item}` is the item's ID):
+# the kiln's first count, the firing type's cone ("—", the first of its choices).
+EDIT_FIRST_FIELDS = {
+    CatalogList.KILNS: "counts-{item}-since_elements",
+    CatalogList.FIRING_TYPES: "prog-{item}-cone",
+}
+CONFIRM_ELEMENTS = "elements"  # `?confirm=elements`: "New elements fitted…" asks first
 
 
 @dataclass(frozen=True)
 class EmailForm:
-    """The emails card as typed; staff-typed text is never logged."""
+    """The emails and pickup section's form as typed; staff-typed text is never logged."""
 
     sending_address: str = field(default="", repr=False)
     pickup_window_days: str = ""
@@ -109,8 +166,12 @@ class EmailForm:
 
 @dataclass(frozen=True)
 class ListForm:
+    """A list's add form as typed, after a refusal or a `Conflict`; `flag` is its "Needs a
+    glaze type" or "Needs a message" box."""
+
     which: CatalogList
     name: str = ""
+    flag: bool = False
     error: str | None = None
 
 
@@ -146,8 +207,8 @@ def program_values(program: Program | None) -> dict[str, str]:
 
 
 def _program_row(studio: Studio, item: CatalogItem, refused: ProgramForm | None) -> dict[str, Any]:
-    """The "Default program" form of one firing type: its cones are the domain's
-    `nameable_cones`, the ones `set_default_program` takes."""
+    """One firing type's "Default program" column and its form: the form's cones are the
+    domain's `nameable_cones`, the ones `set_default_program` takes."""
     program = item.default_program
     cones = nameable_cones(studio, None if program is None else program.cone)
     mine = refused is not None and refused.item == item.id
@@ -155,28 +216,30 @@ def _program_row(studio: Studio, item: CatalogItem, refused: ProgramForm | None)
         "summary": None if program is None else describe_program(studio, program),
         "fields": dict(refused.values) if mine and refused else program_values(program),
         "errors": dict(refused.errors) if mine and refused else {},
-        "open": mine,
         "cones": [(cone.id, f"{cone.name} (retired)" if cone.retired else cone.name) for cone in cones],
     }
 
 
 def _counts_row(item: CatalogItem, refused: CountsForm | None) -> dict[str, Any]:
-    """The "Firing counts" form of one kiln. Its fields start blank, not with the stored
-    counts: those are as of their own day, and saving them again unchanged would date
-    them today and lose the firings since. The summary shows them, with their day."""
+    """One kiln's count columns ("Since new elements", "All time", the day they were set,
+    or none) and its "Firing counts" form. The form's fields start blank, not with the
+    stored counts: those are as of their own day, and saving them again unchanged would
+    date them today and lose the firings since. The columns show them, with their day."""
     counts = item.counts
     mine = refused is not None and refused.item == item.id
     values = dict(refused.values) if mine and refused else dict.fromkeys(COUNT_FIELDS, "")
-    summary = None
+    shown = None
     if counts is not None:
-        as_of = austin_date(counts.as_of.astimezone(STUDIO_TZ).date())
-        summary = f"{counts.since_elements:,} since new elements, {counts.all_time:,} all time, as of {as_of}"
+        shown = {
+            "since_elements": f"{counts.since_elements:,}",
+            "all_time": f"{counts.all_time:,}",
+            "as_of": austin_date(counts.as_of.astimezone(STUDIO_TZ).date()),
+        }
     return {
         "fields": values,
-        "summary": summary,
+        "shown": shown,
         "error_field": refused.error_field if mine and refused else None,
         "error": refused.error if mine and refused else None,
-        "open": mine,
     }
 
 
@@ -193,70 +256,216 @@ def change_line(change: SettingChange) -> dict[str, str]:
     return {"what": change.what, "by": change.by, "at": austin_time(change.at)}
 
 
-def _settings_page(
+def _nav(studio: Studio, current: Section) -> list[dict[str, Any]]:
+    """The section nav's two groups; a list's link carries its active count."""
+    groups = []
+    for heading, sections in NAV_GROUPS:
+        links = []
+        for section in sections:
+            which = LISTS.get(section.value)
+            count = None if which is None else sum(not item.retired for item in studio.items(which))
+            links.append(
+                {
+                    "slug": section.value,
+                    "title": SECTION_TITLES[section],
+                    "count": count,
+                    "current": section is current,
+                }
+            )
+        groups.append({"heading": heading, "links": links})
+    return groups
+
+
+def _section_href(section: Section, **query: str) -> str:
+    return f"/console/settings/{section.value}" + (f"?{urlencode(query)}" if query else "")
+
+
+def _list_context(
+    view: StudioView,
+    which: CatalogList,
+    shown: View,
+    *,
+    add_open: bool,
+    list_form: ListForm | None,
+    program_form: ProgramForm | None,
+    counts_form: CountsForm | None,
+    focus: ItemId | None,
+    edit: str | None,
+    confirm_elements: bool,
+) -> dict[str, Any]:
+    """One list's section: the items of the view shown, each with what may be done to it
+    (`can_delete_item` decides Delete), and the add form, open or not. A retired item
+    in focus (a refused form's, or `focus`) shows the retired items, where it is listed.
+
+    A kiln's or firing type's row in focus, or the one `edit` names, is open for edit;
+    `edit` counts only as the ID of an item listed in the view shown, and is otherwise
+    ignored (never echoed). `confirm_elements` opens an open kiln at "New elements
+    fitted…"'s confirm."""
+    studio = view.studio
+    focus = program_form.item if program_form else counts_form.item if counts_form else focus
+    items = studio.items(which)
+    if focus is not None and any(item.id == focus and item.retired for item in items):
+        shown = View.RETIRED  # a refused form is shown where its item is listed
+    listed = [item for item in items if item.retired == (shown is View.RETIRED)]
+    editing = None
+    if which in EDIT_TABLES:
+        editing = focus if focus is not None else next((item.id for item in listed if item.id == edit), None)
+    section = Section(SLUGS[which])
+    back = {"view": View.RETIRED.value} if shown is View.RETIRED else {}
+    rows = []
+    for item in listed:
+        used = view.used.get((which, item.id), False)
+        anchor = f"#item-{item.id}"
+        # An Edit link's fragment is the first field of the row it opens, so the browser
+        # focuses it (autofocus is skipped when the address has a fragment).
+        first = EDIT_FIRST_FIELDS.get(which)
+        first_field = f"#{first.format(item=item.id)}" if first else anchor
+        confirm = {"edit": item.id, "confirm": CONFIRM_ELEMENTS}
+        rows.append(
+            {
+                "item": item,
+                "used": used,
+                "can_delete": can_delete_item(item, used=used),
+                "program": _program_row(studio, item, program_form)
+                if which is CatalogList.FIRING_TYPES
+                else None,
+                "counts": _counts_row(item, counts_form) if which is CatalogList.KILNS else None,
+                "editing": item.id == editing,
+                "confirming": item.id == editing and confirm_elements and which is CatalogList.KILNS,
+                "edit_href": _section_href(section, **back, edit=item.id) + first_field,
+                "confirm_href": _section_href(section, **back, **confirm) + anchor,
+                "cancel_href": _section_href(section, **back) + anchor,
+            }
+        )
+    open_item = next((item for item in listed if item.id == editing), None)
+    typed = list_form is not None and list_form.which is which
+    form = list_form if list_form is not None and typed else ListForm(which)
+    active = sum(not item.retired for item in items)
+    slug = SLUGS[which]
+    return {
+        "catalog": {
+            "slug": slug,
+            "title": TITLES[which],
+            "noun": NOUNS[which],
+            "flag": FLAGS.get(which),  # the add form's box: (its field, its label), or None
+        },
+        "view": shown.value,
+        "views": {each.name.lower(): each.value for each in View},  # `views.active`, ...
+        "rows": rows,
+        "edit_table": EDIT_TABLES.get(which),  # the table whose rows open for edit, or None
+        # The row open for edit, which a problem's banner links to: a refused or
+        # conflicted form in it is below the banner, not beside it.
+        "open_row": None if open_item is None else {"href": f"#item-{open_item.id}", "name": open_item.name},
+        "active_count": active,
+        "retired_count": len(items) - active,
+        "active_href": _section_href(section),
+        "retired_href": _section_href(section, view=View.RETIRED.value),
+        # The Name field's own id, so the browser focuses it (see `first_field`).
+        "add_href": _section_href(section, add="1") + f"#add-{slug}",
+        "add_open": shown is View.ACTIVE and (add_open or typed),
+        "form": form,
+    }
+
+
+def _section_page(
     request: Request,
     staff: Staff,
+    section: Section,
     *,
+    view: View = View.ACTIVE,
+    add_open: bool = False,
     email: EmailForm | None = None,
     list_form: ListForm | None = None,
     program_form: ProgramForm | None = None,
     counts_form: CountsForm | None = None,
+    focus: ItemId | None = None,
+    edit: str | None = None,
+    confirm_elements: bool = False,
     notice: str | None = None,
     problem: str | None = None,
     status: int = 200,
 ) -> Response:
-    view: StudioView = services(request).view_studio(None, RECENT_CHANGES)
-    studio = view.studio
-    lists = []
-    for which in CatalogList:
-        items = []
-        for item in studio.items(which):
-            used = view.used.get((which, item.id), False)
-            row: dict[str, Any] = {
-                "item": item,
-                "used": used,
-                "can_delete": can_delete_item(item, used=used),
-                "program": None,
-                "counts": None,
-            }
-            if which is CatalogList.FIRING_TYPES:
-                row["program"] = _program_row(studio, item, program_form)
-            elif which is CatalogList.KILNS:
-                row["counts"] = _counts_row(item, counts_form)
-            items.append(row)
-        form = list_form if list_form is not None and list_form.which is which else ListForm(which)
-        lists.append(
-            {"which": which, "slug": SLUGS[which], "title": TITLES[which], "rows": items, "form": form}
-        )
+    """A list section or emails and pickup, from one `view_studio` call. Neither shows
+    history, so it asks for one change only; emails and pickup shows no list, so it skips
+    the per-item scan."""
+    which = LISTS.get(section.value)
+    studio_view: StudioView = services(request).view_studio(None, 1, with_used=which is not None)
+    studio = studio_view.studio
     context: dict[str, Any] = {
         "tab": "settings",
+        "section": section.value,
+        "section_title": SECTION_TITLES[section],
+        "nav": _nav(studio, section),
         "studio": studio,
-        "email": email or _email_form(studio),
-        "lists": lists,
-        "history": [change_line(change) for change in view.history],
-        "more_history": view.older is not None,
         "notice": notice,
         "problem": problem,
-        "email_max": EMAIL_MAX,
-        "hours_max": HOURS_TEXT_MAX,
+        "open_row": None,
+    }
+    if which is None:  # emails and pickup
+        context |= {
+            "email": email or _email_form(studio),
+            "email_max": EMAIL_MAX,
+            "hours_max": HOURS_TEXT_MAX,
+            "window_min": PICKUP_WINDOW_MIN,
+            "window_max": PICKUP_WINDOW_MAX,
+            "cap_min": RECEIVED_EMAILS_PER_DAY_MIN,
+            "cap_max": RECEIVED_EMAILS_PER_DAY_MAX,
+            "cap_window_hours": RECEIVED_CAP_WINDOW // timedelta(hours=1),
+        }
+        return render(request, "console/settings/emails.html", context, staff, status=status)
+    context |= _list_context(
+        studio_view,
+        which,
+        view,
+        add_open=add_open,
+        list_form=list_form,
+        program_form=program_form,
+        counts_form=counts_form,
+        focus=focus,
+        edit=edit,
+        confirm_elements=confirm_elements,
+    )
+    context |= {
         "name_max": ITEM_NAME_MAX,
-        "window_min": PICKUP_WINDOW_MIN,
-        "window_max": PICKUP_WINDOW_MAX,
-        "cap_min": RECEIVED_EMAILS_PER_DAY_MIN,
-        "cap_max": RECEIVED_EMAILS_PER_DAY_MAX,
-        "cap_window_hours": RECEIVED_CAP_WINDOW // timedelta(hours=1),
         "labels": RECORD_LABELS,
         "whole": WHOLE_RANGES,
         "speeds": [(speed.value, speed.value.capitalize()) for speed in Speed],
         "count_max": FIRING_NUMBER_MAX,
     }
-    return render(request, "console/settings.html", context, staff, status=status)
+    return render(request, "console/settings/list.html", context, staff, status=status)
 
 
 async def settings_page(request: Request) -> Response:
+    """The first section, keeping a known `done` notice (an old bookmark or redirect)."""
+    require_staff(request)
+    done = request.query_params.get("done", "")
+    query = {"done": done} if done in DONE else {}
+    return RedirectResponse(_section_href(FIRST_SECTION, **query), status_code=303)
+
+
+async def section_page(request: Request) -> Response:
+    """A list section or emails and pickup. The history has its own route, matched first
+    (`history_page`), so `Section.HISTORY` never reaches here. `?edit=<item>` opens a
+    kiln's or firing type's row, and `?confirm=elements` that kiln's "New elements
+    fitted…" confirm; `_list_context` keeps them only for an item listed."""
     staff = require_staff(request)
-    notice = DONE.get(request.query_params.get("done", ""))
-    return _settings_page(request, staff, notice=notice)
+    try:
+        section = Section(request.path_params["section"])
+    except ValueError:
+        raise PageError(404, NO_SUCH_SECTION) from None  # the value is never echoed
+    query = request.query_params
+    view = View.RETIRED if query.get("view") == View.RETIRED.value else View.ACTIVE
+    notice = DONE.get(query.get("done", ""))
+    return _section_page(
+        request,
+        staff,
+        section,
+        view=view,
+        add_open=query.get("add") == "1",
+        edit=query.get("edit"),
+        confirm_elements=query.get("confirm") == CONFIRM_ELEMENTS,
+        notice=notice,
+    )
 
 
 async def history_page(request: Request) -> Response:
@@ -270,11 +479,16 @@ async def history_page(request: Request) -> Response:
         view = console.view_studio(None, HISTORY_PAGE, with_used=False)
     context = {
         "tab": "settings",
+        "section": Section.HISTORY.value,
+        "section_title": SECTION_TITLES[Section.HISTORY],
+        "nav": _nav(view.studio, Section.HISTORY),
         "history": [change_line(change) for change in view.history],
         "older": view.older,
         "first_page": before is None,
+        "notice": None,
+        "problem": None,
     }
-    return render(request, "console/history.html", context, staff)
+    return render(request, "console/settings/history.html", context, staff)
 
 
 # --- POST /console/settings/email and /test-email -------------------------------------------
@@ -315,15 +529,15 @@ async def save_email_settings(request: Request) -> Response:
         )
     except SendingAddressOutsideAsmbly as refused:
         email = _with_error(typed, "sending_address", refused.message)
-        return _settings_page(request, staff, email=email, status=400)
+        return _section_page(request, staff, Section.EMAILS, email=email, status=400)
     except InvalidSetting as refused:
         email = _with_error(typed, refused.field, refused.message)
-        return _settings_page(request, staff, email=email, status=400)
+        return _section_page(request, staff, Section.EMAILS, email=email, status=400)
     except Conflict:  # the stored values, so a second Save can't overwrite them unseen
-        return _settings_page(request, staff, problem=CHANGED_ELSEWHERE, status=409)
+        return _section_page(request, staff, Section.EMAILS, problem=CHANGED_ELSEWHERE, status=409)
     except CommitOutcomeUnknown:
         raise PageError(503, MAYBE_SAVED) from None
-    return RedirectResponse("/console/settings?done=email", status_code=303)
+    return RedirectResponse(_section_href(Section.EMAILS, done="email"), status_code=303)
 
 
 async def send_test_email(request: Request) -> Response:
@@ -335,10 +549,10 @@ async def send_test_email(request: Request) -> Response:
         services(request).send_test_email(sending_address=typed.sending_address, staff=staff.member)
     except SendingAddressOutsideAsmbly as refused:
         email = _with_error(typed, "sending_address", refused.message)
-        return _settings_page(request, staff, email=email, status=400)
+        return _section_page(request, staff, Section.EMAILS, email=email, status=400)
     except (NoStaffEmail, TestEmailFailed) as refused:
-        return _settings_page(request, staff, email=typed, problem=refused.message, status=400)
-    return _settings_page(request, staff, email=typed, notice=TEST_SENT)
+        return _section_page(request, staff, Section.EMAILS, email=typed, problem=refused.message, status=400)
+    return _section_page(request, staff, Section.EMAILS, email=typed, notice=TEST_SENT)
 
 
 # --- POST /console/settings/{list}/... -----------------------------------------------------
@@ -362,25 +576,31 @@ async def add_item(request: Request) -> Response:
     staff, form = await require_staff_post(request)
     which = _list(request)
     name = form.get("name", "")
+    flag = FLAGS.get(which)
+    ticked = flag is not None and form.get(flag[0]) == "1"
+    needs_glaze_type = ticked and which is CatalogList.FIRING_TYPES
+    needs_message = ticked and which is CatalogList.REASONS
+    section = Section(SLUGS[which])
     try:
         services(request).add_item(
             which,
             name,
-            needs_glaze_type=which is CatalogList.FIRING_TYPES and form.get("needs_glaze_type") == "1",
-            needs_message=which is CatalogList.REASONS and form.get("needs_message") == "1",
+            needs_glaze_type=needs_glaze_type,
+            needs_message=needs_message,
             version=form_version(form),
             staff=staff.member,
         )
     except (InvalidSetting, DuplicateItem) as refused:
-        list_form = ListForm(which, name, refused.message)
-        return _settings_page(request, staff, list_form=list_form, status=400)
-    except Conflict:
-        return _settings_page(
-            request, staff, list_form=ListForm(which, name), problem=CHANGED_ELSEWHERE, status=409
+        list_form = ListForm(which, name, ticked, refused.message)
+        return _section_page(request, staff, section, list_form=list_form, status=400)
+    except Conflict:  # the typed name, open, under the page's new version
+        list_form = ListForm(which, name, ticked)
+        return _section_page(
+            request, staff, section, list_form=list_form, problem=CHANGED_ELSEWHERE, status=409
         )
     except CommitOutcomeUnknown:
         raise PageError(503, MAYBE_SAVED) from None
-    return RedirectResponse(f"/console/settings?done=added#{SLUGS[which]}", status_code=303)
+    return RedirectResponse(_section_href(section, done="added"), status_code=303)
 
 
 async def _change_item(request: Request, action: str) -> Response:
@@ -395,15 +615,26 @@ async def _change_item(request: Request, action: str) -> Response:
         "deleted": console.delete_item,
     }
     change = changes[action]
+    section = Section(SLUGS[which])
+    # A refusal shows the view the button was in: Retire is on the active items, Bring
+    # back and Delete on the retired ones. A kiln's or firing type's Retire is in its
+    # edit row, so a refusal reopens that row.
+    view = View.ACTIVE if action == "retired" else View.RETIRED
+    focus = item if action == "retired" and which in EDIT_TABLES else None
     try:
         change(which, item, version, staff.member)
     except (InvalidSetting, ItemInUse, UnknownItem) as refused:
-        return _settings_page(request, staff, list_form=ListForm(which, error=refused.message), status=400)
+        return _section_page(
+            request, staff, section, view=view, focus=focus, problem=refused.message, status=400
+        )
     except Conflict:
-        return _settings_page(request, staff, problem=CHANGED_ELSEWHERE, status=409)
+        return _section_page(
+            request, staff, section, view=view, focus=focus, problem=CHANGED_ELSEWHERE, status=409
+        )
     except CommitOutcomeUnknown:
         raise PageError(503, MAYBE_SAVED) from None
-    return RedirectResponse(f"/console/settings?done={action}#{SLUGS[which]}", status_code=303)
+    query = {"view": View.RETIRED.value} if action == "deleted" else {}
+    return RedirectResponse(_section_href(section, **query, done=action), status_code=303)
 
 
 async def retire_item(request: Request) -> Response:
@@ -421,6 +652,12 @@ async def delete_item(request: Request) -> Response:
 # --- POST /console/settings/firing-types/{item}/program, /kilns/{item}/... ------------------
 
 
+def _view_of(studio: Studio, which: CatalogList, item: ItemId) -> dict[str, str]:
+    """The query that comes back to the view the item is listed in: a retired kiln's or
+    firing type's saved counts or program return to the retired items."""
+    return {"view": View.RETIRED.value} if studio.item(which, item).retired else {}
+
+
 def _path_item(request: Request) -> ItemId:
     """The path's item ID, or a 404 page before any use case runs."""
     raw = request.path_params["item"]
@@ -436,18 +673,23 @@ async def set_default_program(request: Request) -> Response:
     version = form_version(form)
     values = {name: form.get(name, "") for name in PROGRAM_FIELDS}
     try:
-        services(request).set_default_program(item, values, version, staff.member)
+        studio = services(request).set_default_program(item, values, version, staff.member)
     except UnknownItem:
         raise PageError(404) from None
     except InvalidRecord as refused:
         program = ProgramForm(item, values, refused.errors)
-        return _settings_page(request, staff, program_form=program, problem=CHECK_PROGRAM, status=400)
+        return _section_page(
+            request, staff, Section.FIRING_TYPES, program_form=program, problem=CHECK_PROGRAM, status=400
+        )
     except Conflict:  # the typed values, open, under the page's new version
         program = ProgramForm(item, values)
-        return _settings_page(request, staff, program_form=program, problem=CHANGED_ELSEWHERE, status=409)
+        return _section_page(
+            request, staff, Section.FIRING_TYPES, program_form=program, problem=CHANGED_ELSEWHERE, status=409
+        )
     except CommitOutcomeUnknown:
         raise PageError(503, MAYBE_SAVED) from None
-    return RedirectResponse("/console/settings?done=program#firing-types", status_code=303)
+    query = _view_of(studio, CatalogList.FIRING_TYPES, item)
+    return RedirectResponse(_section_href(Section.FIRING_TYPES, **query, done="program"), status_code=303)
 
 
 async def set_kiln_counts(request: Request) -> Response:
@@ -457,33 +699,62 @@ async def set_kiln_counts(request: Request) -> Response:
     version = form_version(form)
     values = {name: form.get(name, "") for name in COUNT_FIELDS}
     try:
-        services(request).set_kiln_counts(
+        studio = services(request).set_kiln_counts(
             item, values["since_elements"], values["all_time"], version, staff.member
         )
     except UnknownItem:
         raise PageError(404) from None
     except InvalidSetting as refused:
         counts = CountsForm(item, values, refused.field, refused.message)
-        return _settings_page(request, staff, counts_form=counts, problem=CHECK_COUNTS, status=400)
+        return _section_page(
+            request, staff, Section.KILNS, counts_form=counts, problem=CHECK_COUNTS, status=400
+        )
     except Conflict:  # the typed values, open, under the page's new version
         counts = CountsForm(item, values)
-        return _settings_page(request, staff, counts_form=counts, problem=CHANGED_ELSEWHERE, status=409)
+        return _section_page(
+            request, staff, Section.KILNS, counts_form=counts, problem=CHANGED_ELSEWHERE, status=409
+        )
     except CommitOutcomeUnknown:
         raise PageError(503, MAYBE_SAVED) from None
-    return RedirectResponse("/console/settings?done=counts#kilns", status_code=303)
+    query = _view_of(studio, CatalogList.KILNS, item)
+    return RedirectResponse(_section_href(Section.KILNS, **query, done="counts"), status_code=303)
+
+
+def _confirm_elements_href(studio: Studio, item: ItemId) -> str:
+    """The kiln's row, open at "New elements fitted…"'s confirm, in the view it is listed in."""
+    query = _view_of(studio, CatalogList.KILNS, item) | {"edit": item, "confirm": CONFIRM_ELEMENTS}
+    return _section_href(Section.KILNS, **query) + f"#item-{item}"
 
 
 async def record_new_elements(request: Request) -> Response:
-    """New elements in the kiln: its next firing is number 1 since elements."""
+    """New elements in the kiln: its next firing is number 1 since elements. Only with
+    `confirm=1`, the confirm's own button: without it nothing changes and the answer is the
+    confirm, so a stale or crafted post can't restart the count in one tap."""
     staff, form = await require_staff_post(request)
     item = _path_item(request)
+    console = services(request)
+    if form.get("confirm") != "1":
+        try:
+            href = _confirm_elements_href(console.studio(), item)
+        except UnknownItem:
+            raise PageError(404) from None
+        return RedirectResponse(href, status_code=303)
     version = form_version(form)
     try:
-        services(request).record_new_elements(item, version, staff.member)
+        studio = console.record_new_elements(item, version, staff.member)
     except UnknownItem:
         raise PageError(404) from None
-    except Conflict:
-        return _settings_page(request, staff, problem=CHANGED_ELSEWHERE, status=409)
+    except Conflict:  # the confirm again, under the page's new version
+        return _section_page(
+            request,
+            staff,
+            Section.KILNS,
+            focus=item,
+            confirm_elements=True,
+            problem=CHANGED_ELSEWHERE,
+            status=409,
+        )
     except CommitOutcomeUnknown:
         raise PageError(503, MAYBE_SAVED) from None
-    return RedirectResponse("/console/settings?done=elements#kilns", status_code=303)
+    query = _view_of(studio, CatalogList.KILNS, item)
+    return RedirectResponse(_section_href(Section.KILNS, **query, done="elements"), status_code=303)

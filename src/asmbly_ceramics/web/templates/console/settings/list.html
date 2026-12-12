@@ -1,0 +1,71 @@
+{% extends "console/settings/_layout.html" %}
+{% block section %}
+{% set slug = catalog.slug %}
+{% set active = view == views.active %}
+<section class="panel" id="{{ slug }}">
+  <div class="section-head">
+    <h3>{{ catalog.title }}</h3>
+    {% if active and not add_open %}<a class="button" href="{{ add_href }}">Add {{ catalog.noun }}</a>{% endif %}
+  </div>
+  <nav class="view-switch" aria-label="Show">
+    <a class="chip" href="{{ active_href }}"{% if active %} aria-current="true"{% endif %}>Active · {{ active_count }}</a>
+    <a class="chip" href="{{ retired_href }}"{% if not active %} aria-current="true"{% endif %}>Retired · {{ retired_count }}</a>
+  </nav>
+  {% if add_open %}
+  {% set error_id = "add-" ~ slug ~ "-error" %}
+  <section class="edit-panel" id="add" aria-label="Add {{ catalog.noun }}">
+    <form method="post" action="/console/settings/{{ slug }}/add">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="version" value="{{ studio.version }}">
+      <div class="field{% if form.error %} field-invalid{% endif %}">
+        <label for="add-{{ slug }}">Name</label>
+        {% if form.error %}<p class="field-error" id="{{ error_id }}">{{ form.error }}</p>{% endif %}
+        <input type="text" id="add-{{ slug }}" name="name" value="{{ form.name }}" maxlength="{{ name_max }}" autocomplete="off" autofocus{% if form.error %} aria-describedby="{{ error_id }}"{% endif %}>
+      </div>
+      {% if catalog.flag %}
+      {% set flag_field, flag_label = catalog.flag %}
+      <label class="choice"><input type="checkbox" name="{{ flag_field }}" value="1"{% if form.flag %} checked{% endif %}> <span>{{ flag_label }}</span></label>
+      {% endif %}
+      <div class="actions">
+        <button type="submit">Add {{ catalog.noun }}</button>
+        <a class="cancel" href="{{ active_href }}">Cancel</a>
+      </div>
+    </form>
+  </section>
+  {% endif %}
+  {% if rows and edit_table %}
+  {% include edit_table %}
+  {% elif rows %}
+  {% import "console/settings/_item_forms.html" as forms with context %}
+  <div class="table-box">
+  <table class="list">
+    <thead>
+      <tr>
+        <th scope="col">Name</th>
+        {% if active and catalog.flag %}<th scope="col">Tags</th>{% endif %}
+        <th scope="col">In use</th>
+        <th scope="col"><span class="visually-hidden">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for row in rows %}
+    {% set item = row.item %}
+      <tr>
+        <td>{{ item.name }}</td>
+        {% if active and catalog.flag %}<td>{% if item.needs_message %}<span class="tag">Needs a message</span>{% endif %}{% if item.needs_glaze_type %}<span class="tag">Needs a glaze type</span>{% endif %}</td>{% endif %}
+        <td class="muted">{{ "In use" if row.used else "Not used yet" }}</td>
+        <td class="row-actions">
+          {% if active %}{{ forms.retire(item) }}{% else %}{{ forms.retired_actions(row) }}{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% elif active %}
+  <p class="notice" role="status">No {{ catalog.title | lower }} yet. Add the first with Add {{ catalog.noun }}.</p>
+  {% else %}
+  <p class="notice" role="status">Nothing retired.</p>
+  {% endif %}
+</section>
+{% endblock %}
