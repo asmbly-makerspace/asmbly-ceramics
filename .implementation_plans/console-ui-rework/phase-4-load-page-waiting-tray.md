@@ -175,10 +175,10 @@ and fired loads use it; a loading load always shows the tray open.
   tray's count unless `?waiting=open`, and then no buttons. If the fired view shows no
   row, read only the count (or nothing) for a fired load, so no contact details reach
   a page that never shows them (privacy note from phase 1's review). As built, the count
-  still goes through `Records.drop_offs_in({WAITING})`, so the store reads each waiting
-  drop-off whole, names included; they are counted and dropped, never passed to the page
-  (see the hand-off). Test that the fired page without `?waiting=open` holds no waiting
-  drop-off's name.
+  goes through `Records.count_drop_offs_in({WAITING}, firing_type)` (added in
+  [#70](https://github.com/asmbly-makerspace/asmbly-ceramics/issues/70)), so the store
+  returns a number and no waiting drop-off (see the hand-off). Test that the fired page
+  without `?waiting=open` holds no waiting drop-off's name.
 
 **"Start the next" prefill (`loads_page`).** Read `kiln` and `firing_type`. Each is
 kept only if it is the ID of an **active** item in that list (`_item` and
@@ -324,9 +324,10 @@ waiting list" (README, with phases 3 and 5).
 - [x] `DONE["firing"]` now says a missed drop-off can still be added.
 - [x] The tray's own count is the context key `tray_count`: `waiting_count` is the
       layout's Waiting tab, which a load page leaves without a count.
-- Follow-up, not done here ([#70](https://github.com/asmbly-makerspace/asmbly-ceramics/issues/70)): a count on the `Records` port (`count_drop_offs_in`, or a
-      count by firing type). `ViewLoad`'s folded count (`WaitingList.count`) reads every
-      waiting drop-off whole, contact details included, to count them; nothing of them
-      reaches the page, but a count would read none.
+- [x] Done after this phase, in [#70](https://github.com/asmbly-makerspace/asmbly-ceramics/issues/70):
+      the `Records` port has `count_drop_offs_in(states, firing_type=None) -> int` (the
+      in-memory fake, and the DynamoDB adapter's GSI1 query with `Select="COUNT"`, every
+      page summed). `ViewLoad`'s folded count (`WaitingList.count`) uses it, so no waiting
+      drop-off, and none of its contact details, is returned to count them.
 - Not done here: the Edit and Cancel links of the timeline, details, record and notes
   keep `?all=1` but not `?waiting=open`, so opening one folds the tray again.
