@@ -16,7 +16,7 @@ from asmbly_ceramics.adapters.aws.records import DynamoDbRecords
 from asmbly_ceramics.domain.dropoff import DropOffState
 from asmbly_ceramics.domain.email import EmailKind, EmailStatus, new_email
 from asmbly_ceramics.domain.ids import DropOffId, ItemId, LoadId, NoteId
-from asmbly_ceramics.domain.load import LoadStatus
+from asmbly_ceramics.domain.load import LIVE_STATUSES, LoadStatus
 from asmbly_ceramics.domain.studio import CatalogList
 from asmbly_ceramics.ports.errors import RecordsUnavailable
 from asmbly_ceramics.ports.records import CommitOutcomeUnknown, Conflict, Put, Update
@@ -306,6 +306,44 @@ def test_queries_follow_last_evaluated_key(stubbed: tuple[DynamoDbRecords, Stubb
     assert [d.id for d in records.drop_offs_in({DropOffState.WAITING})] == [DropOffId(1), DropOffId(2)]
 
 
+def test_a_count_asks_for_no_item_and_sums_every_page(stubbed: tuple[DynamoDbRecords, Stubber]) -> None:
+    records, stubber = stubbed
+    page_key = keys.drop_off_key(DropOffId(2))
+    query = {
+        "TableName": TABLE,
+        "IndexName": "GSI1",
+        "KeyConditionExpression": "GSI1PK = :pk",
+        "FilterExpression": "#a = :v",
+        "ExpressionAttributeNames": {"#a": "firing_type"},
+        "ExpressionAttributeValues": {":pk": {"S": "DROPOFF#waiting"}, ":v": {"S": "bisque"}},
+        "Select": "COUNT",
+    }
+    stubber.add_response("query", {"Count": 2, "ScannedCount": 3, "LastEvaluatedKey": page_key}, query)
+    stubber.add_response("query", {"Count": 1, "ScannedCount": 1}, {**query, "ExclusiveStartKey": page_key})
+    assert records.count_drop_offs_in({DropOffState.WAITING}, ItemId("bisque")) == 3
+
+
+def test_a_count_of_every_firing_type_sends_no_filter(stubbed: tuple[DynamoDbRecords, Stubber]) -> None:
+    records, stubber = stubbed
+    stubber.add_response(
+        "query",
+        {"Count": 4, "ScannedCount": 4},
+        {
+            "TableName": TABLE,
+            "IndexName": "GSI1",
+            "KeyConditionExpression": "GSI1PK = :pk",
+            "ExpressionAttributeValues": {":pk": {"S": "DROPOFF#waiting"}},
+            "Select": "COUNT",
+        },
+    )
+    assert records.count_drop_offs_in({DropOffState.WAITING}) == 4
+
+
+def test_a_count_of_no_state_sends_no_query(stubbed: tuple[DynamoDbRecords, Stubber]) -> None:
+    records, _ = stubbed
+    assert records.count_drop_offs_in(set()) == 0  # the stubber has no response: a query would fail
+
+
 def test_base_table_queries_are_consistent(stubbed: tuple[DynamoDbRecords, Stubber]) -> None:
     records, stubber = stubbed
     stubber.add_response(
@@ -469,6 +507,28 @@ def test_notes_written_between_reads_only_the_note_partition_s_range(
     assert records.notes_written_between(NOW, NOW + timedelta(days=1)) == []
 
 
+def test_an_item_s_use_stops_at_the_first_page_that_counts_one(
+    stubbed: tuple[DynamoDbRecords, Stubber],
+) -> None:
+    records, stubber = stubbed
+    first = next(status for status in LoadStatus if status in LIVE_STATUSES)
+    stubber.add_response(
+        "query",
+        {"Count": 1, "ScannedCount": 1, "LastEvaluatedKey": keys.load_key(LoadId(1))},
+        {
+            "TableName": TABLE,
+            "IndexName": "GSI1",
+            "KeyConditionExpression": "GSI1PK = :pk",
+            "FilterExpression": "#a = :v",
+            "ExpressionAttributeNames": {"#a": "kiln"},
+            "ExpressionAttributeValues": {":pk": {"S": keys.load_partition(first)}, ":v": {"S": "big-kiln"}},
+            "Select": "COUNT",
+        },
+    )
+    # The stubber has no second response: asking for the next page would fail.
+    assert records.is_item_used(CatalogList.KILNS, ItemId("big-kiln"))
+
+
 @pytest.mark.parametrize(
     ("which", "attribute"),
     [(CatalogList.CLAY_BODIES, "clay_bodies"), (CatalogList.GLAZE_TYPES, "glaze_types")],
@@ -501,6 +561,7 @@ def test_a_tag_s_use_is_counted_over_notes_that_aren_t_removed(
         lambda r: r.notes_written_between(NOW, NOW + timedelta(days=1)),
         lambda r: r.loads_dated_between({LoadStatus.FIRED}, date(2026, 11, 1), date(2026, 11, 2)),
         lambda r: r.is_item_used(CatalogList.CLAY_BODIES, ItemId("cinco-blanco")),
+        lambda r: r.count_drop_offs_in({DropOffState.WAITING}),
     ],
 )
 def test_a_new_read_s_failure_is_records_unavailable_with_the_code_only(
