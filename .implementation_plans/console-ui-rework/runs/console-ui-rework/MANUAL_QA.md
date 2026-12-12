@@ -64,7 +64,8 @@ operations runbook](../../../../docs/runbooks/operations.md)).
    until then), then press "Add" next to AC-c, a different firing type. → "AC-c is
    <its type>. This load is <the load's>." asks to confirm the mismatch; "Add anyway"
    adds it, and "Don't add" leaves it waiting. Remove it
-   again from the load's row (Remove) → it is back in the tray.
+   again from the load's row (Remove), then choose "All firing types" again → it is back
+   in the tray.
 6. Press "2 Start firing ›". → the load is firing; step 1 shows a tick; "3 Mark fired ›"
    is now the button, with the hint "Heads up: this emails 2 people “Ready for pickup”.
    You'll be asked to confirm first." Nothing is emailed yet.

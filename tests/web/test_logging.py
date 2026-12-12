@@ -10,10 +10,13 @@ from asmbly_ceramics.web.security import DEVICE_COOKIE, RECEIVED_COOKIE
 from tests.domain.builders import TEST_EMAIL, TEST_NAME, TEST_PHONE, TEST_PHONE_DIGITS
 from tests.web.conftest import ADDRESS, SAME_ORIGIN, Site, set_cap
 
-# Numbers the logging machinery stamps on every record: when, which line, which thread
-# and process. Nothing typed can reach them, and a number a test searches for ("2236")
-# can turn up in them by chance (`created`, `thread`).
-_BOOKKEEPING = frozenset({"created", "msecs", "relativeCreated", "thread", "process", "lineno"})
+# What the logging machinery stamps on every record: when, which line, which thread,
+# task and process (a thread's name holds an address). Nothing typed can reach them, and
+# a number a test searches for ("2236") can turn up in them by chance.
+_BOOKKEEPING = frozenset(
+    {"created", "msecs", "relativeCreated", "thread", "threadName", "process", "processName"}
+    | {"taskName", "lineno"}
+)
 
 
 def record_values(record: logging.LogRecord) -> list[str]:
@@ -47,6 +50,7 @@ def test_the_machinery_s_own_numbers_never_make_a_detail() -> None:
     record = logging.LogRecord("httpx", logging.INFO, __file__, 2236, "HTTP Request", (), None)
     record.created, record.relativeCreated = 1797022361.2, 2236.5
     record.thread, record.process = 1399622364, 2236
+    record.threadName = "asyncio-portal-0x7f2236"
     assert not holds(record, "2236")
     record.outcome = "saved 2236"  # an extra still counts
     assert holds(record, "2236")

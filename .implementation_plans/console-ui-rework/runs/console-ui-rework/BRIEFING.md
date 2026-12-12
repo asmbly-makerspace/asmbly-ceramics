@@ -27,7 +27,7 @@
 | Phase review rounds | 10 (phase 1: 1, 2: 1, 3: 1, 4: 3, 5: 1, 6: 3) |
 | Cold reviews | phases 1 to 6: fixed; whole branch: fixed (all APPROVED in the end) |
 | Pull request rounds | 0 by the run; #71 was opened after it stopped, and CI went green |
-| Commits on the branch | 17 (8 of them the plan, written before this run; 9 from this run: 6 phases, final review, docs, manual QA) |
+| Commits on the branch | 20 (8 of them the plan, written before this run; 9 from this run: 6 phases, final review, docs, manual QA; 3 after it on pull request #71: the briefing, the final independent review's fixes, a test-helper fix) |
 
 The run stopped at the last step. Everything before it went through without a stuck phase.
 
