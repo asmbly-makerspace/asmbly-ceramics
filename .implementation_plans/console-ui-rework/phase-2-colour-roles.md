@@ -1,8 +1,9 @@
 # Phase 2: Colour roles: purple acts, pink shows state
 
-> **Status:** [x] Complete — 2026-12-11 on branch feat/console-ui-rework. **Merge
-> condition:** the stage check under Verification, done by a person on
-> `https://ceramics-stage.asmbly.org` before the merge reaches prod.
+> **Status:** [x] Complete — 2026-12-11 on branch feat/console-ui-rework. **After the
+> merge:** the stage check under Verification, done by a person on stage and prod. The
+> maintainer decided (2026-12-12) to merge and check after: stage is reached only by the
+> merge, and prod follows it with no pause.
 
 ## Required reading
 
@@ -167,11 +168,10 @@ In `tests/web/test_style.py`:
       session tooling) and this branch doesn't touch them. CI's PR check decides.
 - Not runnable locally: `.claude/skills/` has no `run` skill, and
   `src/asmbly_ceramics/web/local.py` serves only the drop-off form, not the console.
-  The tests read `app.css` as text and cannot compute a cascade, so the stage check
-  below is a **merge condition**, not a follow-up.
-- [ ] **Merge condition, on stage:** before the pull request is merged, on stage (the
-      branch deployed there, or straight after the merge's stage deploy and before
-      prod): open the console. The
+  The tests read `app.css` as text and cannot compute a cascade, so the check below is
+  done by a person after the merge, on stage and prod (decided 2026-12-12).
+- [ ] **After the merge, on stage and prod** (not a gate: stage is reached only by the
+      merge and prod follows with no pause; decided 2026-12-12): open the console. The
       Sign out button in the band is readable, the buttons and links are purple, Delete
       is red, the current tab's underline is pink, and `/` looks as before.
 
@@ -207,8 +207,8 @@ None.
   drop-off form, not the console. A static page with the console's markup and
   `app.css`, rendered in headless Chrome, showed purple actions, pink state, red delete
   and the public form's buttons unchanged. The tests match strings and cannot compute
-  a cascade, so the stage check (Verification) is a merge condition: the person who
-  merges does it before prod.
+  a cascade, so the stage check (Verification) is done by a person after the merge, on
+  stage and prod (decided 2026-12-12).
 - `test_only_console_rules_use_the_action_colours` fails on any rule painting with
   `--action` that doesn't start at `.console` or a console-only class;
   `test_classes_on_console_links_beat_the_link_rule_by_order` keeps every one-class

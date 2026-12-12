@@ -1,8 +1,9 @@
 # Phase 3: The load's status steps, timeline and edit-in-place
 
 > **Status:** [x] Complete — 2026-12-11 on branch feat/console-ui-rework. Static headless
-> render done (below); **merge condition:** the stage check under Verification, done by a
-> person on `https://ceramics-stage.asmbly.org` before the merge reaches prod.
+> render done (below); **after the merge:** the stage check under Verification, done by a
+> person on stage and prod. The maintainer decided (2026-12-12) to merge and check after:
+> stage is reached only by the merge, and prod follows it with no pause.
 
 ## Required reading
 
@@ -291,12 +292,12 @@ test's intent.
       first field (`edit-kiln`, `step-started-at`, `step-fired-at`, `rec-percent_full`,
       `note-text`); a refused details change keeps what was typed and focuses the field
       with its message. No screenshots are committed.
-- [ ] **Merge condition, on stage:** phone and desktop screenshots of a load loading, firing and fired, and of each
+- [ ] **After the merge, on stage and prod** (decided 2026-12-12): phone and desktop screenshots of a load loading, firing and fired, and of each
       `?edit=` view; keyboard: Tab reaches the next step's button, and Edit then Cancel
       returns focus to the page. Not runnable locally as things stand
       (`.claude/skills/` has no `run` skill, and `web/local.py` serves only the drop-off
-      form), so this is done on stage before the merge reaches prod, as a merge
-      condition, unless this phase adds a local way to serve the console.
+      form), so this is done after the merge on stage and prod: no stage check can gate
+      the merge, since prod follows stage with no pause.
 - [ ] After the merge, on stage, with a test load:
   - start it from step 2;
   - correct the firing time from the Timeline;
@@ -358,7 +359,7 @@ Undo: a revert pull request.
   should reword it.
 - Not done here: the phone and desktop screenshots and the keyboard check on a served
   console (Verification). There is still no local way to serve the console, so they are
-  a merge condition on stage, as in phase 2.
+  done after the merge on stage and prod, as in phase 2.
 - Known, by design: an Edit link is a page load, so anything typed in the open firing
   record form, or ticked in the waiting list, is lost when following it. For the
   pull request's Risk section.

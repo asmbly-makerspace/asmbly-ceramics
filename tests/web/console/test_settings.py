@@ -412,6 +412,17 @@ def test_adding_items_with_their_flags(staff: Console) -> None:
     assert not studio.glaze_types[-1].needs_glaze_type
 
 
+@pytest.mark.parametrize(
+    ("slug", "tags"),
+    [("reasons", True), ("glaze-types", False), ("cones", False), ("clay-bodies", False)],
+)
+def test_only_a_list_with_a_flag_has_a_tags_column(staff: Console, slug: str, tags: bool) -> None:
+    assert list_post(staff, slug, "add", name="Made Up Item").status_code == 303
+    page = text(staff.get(f"/console/settings/{slug}"))
+    assert "Made Up Item" in page  # the list has rows, so its table shows
+    assert ('<th scope="col">Tags</th>' in page) is tags
+
+
 def test_duplicate_names_are_refused_ignoring_case(staff: Console) -> None:
     answer = list_post(staff, "kilns", "add", name="athena")
     assert answer.status_code == 400

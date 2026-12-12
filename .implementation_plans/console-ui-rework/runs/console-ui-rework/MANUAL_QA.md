@@ -3,13 +3,13 @@
 Manual acceptance steps for `feat/console-ui-rework`, organized by story so each check
 maps back to an issue (#4, #42, #6, #47, #69).
 
-> **Automated coverage** already passed the integration gate: 4231 tests passed, coverage
-> 99.40% (the floor is in `pyproject.toml`), and `sam validate` (this branch changes
-> nothing under `infra/`). Three `[awk]` cases in
-> `tests/repo/test_offshore_guardrails.py` were skipped: they fail in this container and
-> on `origin/main` too, the cause is not established, and CI's `PR check` decides. The
-> domain's rules are tested against the in-memory fakes. The steps below cover what a
-> person should confirm in the console before merging.
+> **Automated coverage** already passed the integration gate: 4231 tests passed and
+> coverage 99.40% (the floor is in `pyproject.toml`). `sam validate` was skipped: this
+> branch changes nothing under `infra/`. Three `[awk]` cases in
+> `tests/repo/test_offshore_guardrails.py` failed in the build container only; CI's
+> `PR check` on pull request #71 passes them. The domain's rules are tested against the
+> in-memory fakes. The steps below cover what a person should confirm in the console
+> after the merge, on stage and prod.
 
 ## Read this first: these checks can only run after the merge
 
@@ -18,15 +18,12 @@ So every step below runs on **stage** (`ceramics-stage.asmbly.org`), and stage h
 branch only after it is merged. A merge to `main` deploys stage, runs
 `scripts/smoke.py`, then deploys prod straight after, with no pause between them.
 
-The phases name several stage checks as merge conditions: the colours (phase 2); the
-load page's steps, timeline and tray at phone and desktop widths (phases 3 and 4); the
-settings sections (phase 5); kiln counts, new elements and default programs (phase 6).
-None of them can be done before the merge. **The maintainer decides:** accept that the
-first look at stage happens while prod is already being deployed (the rollback is a
-revert pull request, see [the operations
-runbook](../../../../docs/runbooks/operations.md)), or check another way first (for
-example, deploy the branch to stage by hand, which is a maintainer action, or look at the
-pages through a headless browser on the fakes). The steps are the same either way.
+The phases name several stage checks: the colours (phase 2); the load page's steps,
+timeline and tray at phone and desktop widths (phases 3 and 4); the settings sections
+(phase 5); kiln counts, new elements and default programs (phase 6). None of them can be
+done before the merge. **The maintainer decided (2026-12-12):** merge, then do them on
+stage and prod after the merge. The rollback is a revert pull request (see [the
+operations runbook](../../../../docs/runbooks/operations.md)).
 
 ## Prerequisites
 
@@ -62,9 +59,11 @@ pages through a headless browser on the fakes). The steps are the same either wa
 3. Before adding anything on a non-test load: start a second, non-test load and look at
    "2 Start firing". → it is disabled, with the hint "Add a drop-off first."
 4. On the test load, tick AC-a and AC-b in the tray and press "Add selected". → both move
-   into "In this load"; the totals update.
-5. Press "Add" next to AC-c, a different firing type. → the page asks to confirm
-   the mismatch; "Add anyway" adds it, and the other choice leaves it waiting. Remove it
+   into "In L-n"; the totals update.
+5. In the tray, choose "All firing types" (the tray lists only the load's firing type
+   until then), then press "Add" next to AC-c, a different firing type. → "AC-c is
+   <its type>. This load is <the load's>." asks to confirm the mismatch; "Add anyway"
+   adds it, and "Don't add" leaves it waiting. Remove it
    again from the load's row (Remove) → it is back in the tray.
 6. Press "2 Start firing ›". → the load is firing; step 1 shows a tick; "3 Mark fired ›"
    is now the button, with the hint "Heads up: this emails 2 people “Ready for pickup”.
@@ -72,13 +71,16 @@ pages through a headless browser on the fakes). The steps are the same either wa
 7. The tray is now one line: "N <firing type> drop-offs are still waiting." with "Show
    waiting list". Press it. → the tray opens; each row has "Add to L-n…" (no tick boxes),
    and a "Hide waiting list" link appears.
-8. Press "Add to L-n…" on AC-c's row (another firing type), then "Don't add". → nothing
-   changes. Press it again, then "Yes, add AC-c". → a question first reads "Add AC-c to
-   L-n?" with the line that AC-c gets the “Ready for pickup” email with the rest; the
-   status step "3 Mark fired" shows as dashed text while the question is open. After "Yes",
-   AC-c is in the load and the load's history has a line "Added AC-c while firing".
-   (A firing type that differs from the load's asks for its own "Add anyway" first.)
-9. Refusal: on the firing load, look at "In this load" and the opened tray. → no Remove
+8. In the opened tray, choose "All firing types" (AC-c is another firing type, so it
+   isn't listed until then). Press "Add to L-n…" on AC-c's row, then "Don't add". →
+   nothing changes. Press it again. → a question first reads "Add AC-c to L-n?" with the
+   line that AC-c gets the “Ready for pickup” email with the rest; the status step
+   "3 Mark fired" shows as dashed text while the question is open. Press "Yes, add AC-c".
+   → since AC-c's firing type differs from the load's, a second question follows: "AC-c is
+   <its type>. This load is <the load's>." Press "Add anyway". → AC-c is in the load, the
+   tray stays open, and the load's history has a line "Added AC-c while firing". (A
+   drop-off of the load's own firing type is added by "Yes" alone.)
+9. Refusal: on the firing load, look at "In L-n" and the opened tray. → no Remove
    button on any row (removing stays loading-only) and no "Add selected" or tick boxes
    (adding several at once stays loading-only).
 10. Press "3 Mark fired ›". → "Mark fired?" asks first, with "Yes, mark fired and send 3
@@ -136,7 +138,7 @@ pages through a headless browser on the fakes). The steps are the same either wa
     box, tick two boxes in the waiting list while loading, then follow any Edit link
     (for example a Timeline Edit). → the page reloads; the typed text and the ticks are
     lost. This is expected (the Edit links reload the page; there is no JavaScript).
-25. Phone and desktop screenshots, as phases 3 and 4 name as a merge condition: the load
+25. Phone and desktop screenshots, as phases 3 and 4 name, after the merge: the load
     loading, firing and fired, and each `?edit=` view (details, each step, record, note).
     → nothing is cut off, no page scrolls sideways at about 390 px width, and every
     message sits by its field.
@@ -200,7 +202,8 @@ pages through a headless browser on the fakes). The steps are the same either wa
 39. Choose a cone and a speed, enter preheat and hold, press "Save program". → the row
     shows the summary. Enter an out-of-range hold and save. → refused with "Check the
     default program: the fields marked need fixing." and a message on the field; the
-    typed values stay; the error summary's link lands on that field.
+    typed values stay; the message's "Go to <firing type>" link lands on that firing
+    type's row (`#item-<id>`).
 40. Edit again, press "—" on every choice and clear the boxes, "Save program". → the
     column shows "None".
 

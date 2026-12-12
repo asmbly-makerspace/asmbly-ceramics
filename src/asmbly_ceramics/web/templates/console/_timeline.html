@@ -43,13 +43,13 @@
         </form>
         {% endif %}
       </div>
-      <a class="cancel" href="/console/loads/{{ load.id }}{{ '?all=1' if all_types else '' }}#timeline">Cancel</a>
+      <a class="cancel" href="/console/loads/{{ load.id }}{{ '?' ~ keep if keep else '' }}#timeline">Cancel</a>
     </li>
     {% else %}
     <li>
       <span class="timeline-what">{{ step.label }}</span> · <span>{{ step.by or "not recorded" }}</span> · <span>{{ row.when or "not recorded" }}</span>
       {% if step.can_correct or step.can_change_by %}
-      <a href="/console/loads/{{ load.id }}?edit={{ row.edit }}{{ '&all=1' if all_types else '' }}#{{ row.edit_field }}">Edit<span class="visually-hidden"> when and who for {{ step.label }}</span></a>
+      <a href="/console/loads/{{ load.id }}?edit={{ row.edit }}{{ '&' ~ keep if keep else '' }}#{{ row.edit_field }}">Edit<span class="visually-hidden"> when and who for {{ step.label }}</span></a>
       {% endif %}
     </li>
     {% endif %}

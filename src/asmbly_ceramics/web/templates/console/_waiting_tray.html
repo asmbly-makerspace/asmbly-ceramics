@@ -4,7 +4,7 @@
    only. `tray_count` is the tray's own count, never the Waiting tab's `waiting_count`. #}
 {% set base = "/console/loads/" ~ load.id %}
 {% if tray_open %}
-{% set keep = "" if loading else "waiting=open" %}
+{% set tray_keep = "" if loading else "waiting=open" %}
 <section class="waiting-tray" id="waiting" aria-labelledby="waiting-title">
   <div class="tray-head">
     <h3 id="waiting-title">Waiting · not in a load yet</h3>
@@ -15,8 +15,8 @@
   {% set searching = late and add.found %}
   {% if not searching %}<p class="hint">{{ "All firing types" if all_types else firing_name }} · {{ tray_count }}</p>{% endif %}
   <nav class="filter" aria-label="Firing types in the waiting list">
-    <a class="chip" href="{{ base }}{{ '?' ~ keep if keep else '' }}#waiting"{% if not all_types and not searching %} aria-current="true"{% endif %}>{{ firing_name }} only</a>
-    <a class="chip" href="{{ base }}?all=1{{ '&' ~ keep if keep else '' }}#waiting"{% if all_types and not searching %} aria-current="true"{% endif %}>All firing types</a>
+    <a class="chip" href="{{ base }}{{ '?' ~ tray_keep if tray_keep else '' }}#waiting"{% if not all_types and not searching %} aria-current="true"{% endif %}>{{ firing_name }} only</a>
+    <a class="chip" href="{{ base }}?all=1{{ '&' ~ tray_keep if tray_keep else '' }}#waiting"{% if all_types and not searching %} aria-current="true"{% endif %}>All firing types</a>
   </nav>
   {% if searching %}
   <h4>Waiting drop-offs matching “{{ add.text }}”</h4>

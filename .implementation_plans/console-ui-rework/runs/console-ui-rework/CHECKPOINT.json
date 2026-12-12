@@ -4,8 +4,8 @@
  "issue": 69,
  "feature_branch": "feat/console-ui-rework",
  "worktree": null,
- "status": "stopped",
- "stage": "pr",
+ "status": "complete",
+ "stage": "done",
  "selected_phases": [
   "1",
   "2",
@@ -230,8 +230,8 @@
   ]
  },
  "pr": {
-  "number": null,
-  "result": "stuck",
+  "number": 71,
+  "result": "green",
   "rounds": []
  },
  "events": [
@@ -578,6 +578,12 @@
    "ts": "2026-12-11T23:36:10Z",
    "type": "stopped",
    "reason": "pull request could not be opened from this session"
+  },
+  {
+   "ts": "2026-12-12T00:12:15Z",
+   "type": "pr_opened",
+   "pr": 71,
+   "note": "opened after the run stopped, from the prepared body"
   }
  ]
 }

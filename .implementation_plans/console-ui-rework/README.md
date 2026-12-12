@@ -121,8 +121,9 @@ program on the firing record's controls), so the pull request that lands phase 6
 
 Complete means built, checked and reviewed on the branch: nothing here reaches AWS
 beyond the merge's ordinary deploy. Each phase doc says the same in its status line.
-The stage checks of phases 2 and 3 (their Verification) are merge conditions: a person
-does them on stage before the merge reaches prod.
+The stage checks of phases 2 and 3 (their Verification) are not a gate: stage is reached
+only by the merge, and prod follows it with no pause. The maintainer decided
+(2026-12-12) to merge and then do those checks on stage and prod.
 
 ## Dependencies
 
@@ -168,15 +169,15 @@ before 3 if settings matter more.
 
 ## Rollout
 
-Each phase is one pull request. Its merge deploys stage, runs `scripts/smoke.py`, then
-deploys prod and runs it again, as every merge does. No phase changes AWS itself, so a
-phase's undo is a revert pull request
+All six phases land together in one pull request (#71). Its merge deploys stage, runs
+`scripts/smoke.py`, then deploys prod and runs it again, as every merge does. No phase
+changes AWS itself, so the undo is a revert pull request
 ([the operations runbook](../../docs/runbooks/operations.md)).
 
-- Phase 1 changes what the console accepts, but no page offers it until phase 4, so it
-  ships dark.
-- Phases 3 to 6 change what staff see. Ship them in the order above, and tell staff
-  after phases 3 and 5 (Admin actions).
+- Phase 1's late add and phase 4's tray, which offers it, reach staff at the same time:
+  nothing ships dark.
+- After the merge, a person does the stage checks of phases 2 and 3 on stage and prod,
+  then tells staff about the new load page and settings (Admin actions).
 
 ## Related work
 

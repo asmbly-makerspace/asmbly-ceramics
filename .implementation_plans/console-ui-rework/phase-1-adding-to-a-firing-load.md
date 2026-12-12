@@ -268,10 +268,14 @@ section (README, Admin actions).
       (`log_event` takes only its fixed fields, so not a `while_firing` field).
       `AddManyToLoad` refuses a firing load with `LoadNotLoading`.
 - [x] `LoadView.waiting` is filled for every live load (loading, firing, fired); the
-      template still shows it only while loading.
+      template still shows it only while loading. *Superseded by phase 4:* the page
+      shows a firing or fired load's tray, and its rows are read only when the tray is
+      opened (`waiting_rows`); otherwise they are only counted.
 - [x] `web/console/loads.py`: `POST /console/loads/<id>/add` answers `AddWhileFiring`
       with its message above the page, status 409. It never passes `while_firing`:
       phase 4 adds the confirm (a `while_firing` form field) and offers it.
+      *Superseded by phase 4:* the route now reads `while_firing` from the confirm's
+      "Yes" and asks "Add AC-264 to L-21?" in a panel by the tray.
 - Deferred to phase 4: the notice after "Start firing" still says "Firing started.
   Nothing can be added or removed now." (`web/console/loads.py`, `DONE`), true
   while no page offers the late add.

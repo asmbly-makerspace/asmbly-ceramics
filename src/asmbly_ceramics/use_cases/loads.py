@@ -39,10 +39,10 @@ from asmbly_ceramics.domain.history import LoadEvent, event
 from asmbly_ceramics.domain.ids import DropOffId, ItemId, LoadId
 from asmbly_ceramics.domain.limits import NUMBERS_READ_AHEAD, STUDIO_TZ
 from asmbly_ceramics.domain.load import (
-    LIVE_STATUSES,
     Load,
     LoadStatus,
     Step,
+    accepts_drop_offs,
     accepts_late_drop_offs,
     add_to_load,
     can_change_details,
@@ -692,14 +692,13 @@ class ViewLoad:
         waiting: tuple[WaitingRow, ...] = ()
         waiting_count = 0
         waiting_listed = False
-        if load.status in LIVE_STATUSES:
-            shown = None if all_firing_types else load.firing_type
-            if waiting_rows or load.status is LoadStatus.LOADING:
-                waiting = self._waiting(shown).rows
-                waiting_count = len(waiting)
-                waiting_listed = True
-            else:
-                waiting_count = self._waiting.count(shown)
+        shown = None if all_firing_types else load.firing_type  # `_load` refused a deleted load
+        if waiting_rows or accepts_drop_offs(load):
+            waiting = self._waiting(shown).rows
+            waiting_count = len(waiting)
+            waiting_listed = True
+        else:
+            waiting_count = self._waiting.count(shown)
         return LoadView(
             load=load,
             kiln=item_name(studio, CatalogList.KILNS, load.kiln),

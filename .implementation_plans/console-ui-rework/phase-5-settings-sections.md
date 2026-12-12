@@ -284,9 +284,13 @@ with phase 3).
       `section`, `section_title`, `nav`, `catalog`, `view`, `rows`, `active_count`,
       `retired_count`, `active_href`, `retired_href`, `add_href`, `add_open`, `form`;
       none is one `layout.html` or the Jinja globals read.
+      *Superseded by phase 6:* kilns and firing types no longer use `<details>` forms
+      in `list.html`; their rows open in place in their own table partials
+      (`_kilns_table.html`, `_firing_types_table.html`, chosen by `EDIT_TABLES`).
 - [x] The add-in-place pattern (`?add=1`, `.settings-section .edit-panel`, Cancel back to
       the section) is what phase 6's `?edit=<item>` can reuse. Phase 6 gives kilns and
-      firing types their own table partials, chosen by `catalog.slug`.
+      firing types their own table partials, chosen by `catalog.slug`. *Superseded by
+      phase 6:* the partials are chosen by `EDIT_TABLES` (`edit_table`).
 - [x] CSS: `.settings-layout` (`minmax(0, 1fr)`; `var(--section-nav) 1fr` from `60rem`),
       `.section-nav`, `.section-head`, `.view-switch` (its links are `.chip`s),
       `.settings-cards`. `.settings-grid`, `.lists-grid` and `--settings-col` are gone.

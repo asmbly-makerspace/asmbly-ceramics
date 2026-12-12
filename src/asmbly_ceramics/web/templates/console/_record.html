@@ -89,7 +89,7 @@
   </div>
   {% endif %}
   {% if record.behind_edit and not record.open %}
-  <p class="read-edit"><a class="button button-quiet" href="/console/loads/{{ load.id }}?edit={{ edits.record }}{{ '&all=1' if all_types else '' }}#rec-percent_full">Edit firing record</a></p>
+  <p class="read-edit"><a class="button button-quiet" href="/console/loads/{{ load.id }}?edit={{ edits.record }}{{ '&' ~ keep if keep else '' }}#rec-percent_full">Edit firing record</a></p>
   {% else %}
   <form method="post" action="/console/loads/{{ load.id }}/record">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -125,7 +125,7 @@
     </div>
     <div class="actions">
       <button type="submit">Save firing record</button>
-      {% if record.behind_edit %}<a class="cancel" href="/console/loads/{{ load.id }}{{ '?all=1' if all_types else '' }}#record">Cancel</a>{% endif %}
+      {% if record.behind_edit %}<a class="cancel" href="/console/loads/{{ load.id }}{{ '?' ~ keep if keep else '' }}#record">Cancel</a>{% endif %}
     </div>
   </form>
   {% endif %}

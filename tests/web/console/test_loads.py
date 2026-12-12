@@ -25,7 +25,7 @@ from asmbly_ceramics.domain.firing import (
     WITNESS_CONES,
     record_values,
 )
-from asmbly_ceramics.domain.ids import DropOffId, ItemId, LoadId
+from asmbly_ceramics.domain.ids import ITEM_ID_MAX, DropOffId, ItemId, LoadId
 from asmbly_ceramics.domain.limits import (
     COST_CENTS_MAX,
     FIRING_MINUTES_MAX,
@@ -2488,6 +2488,77 @@ def test_a_refused_firing_type_change_shows_by_the_firing_type(staff: Console) -
     )
 
 
+LONG_NAME = "The Big Front Kiln Beside The North Door Of The Studio"  # its ID is cut to 40
+
+
+def add_long_item(console: Console, which: CatalogList) -> ItemId:
+    world = console.world
+    world.add_item(
+        which,
+        LONG_NAME,
+        needs_glaze_type=False,
+        needs_message=False,
+        version=world.studio().version,
+        staff=STAFF_MEMBER,
+    )
+    items = world.studio().kilns if which is CatalogList.KILNS else world.studio().firing_types
+    long = next(item.id for item in items if item.name == LONG_NAME)
+    assert len(long) == ITEM_ID_MAX
+    return long
+
+
+def test_a_details_change_takes_a_kiln_whose_id_is_longer_than_32(staff: Console) -> None:
+    long = add_long_item(staff, CatalogList.KILNS)
+    start(staff, kiln=long)
+    answer = staff.post("/console/loads/L-1/edit", edit_fields(staff, long, "bisque", "2026-11-20"))
+    assert answer.status_code == 303
+    assert load_of(staff).kiln == long
+    assert load_of(staff).date == date(2026, 11, 20)
+
+    refused = text(staff.post("/console/loads/L-1/edit", edit_fields(staff, long, "bisque", "bad")))
+    assert f'<option value="{long}" selected>' in refused  # a second Save keeps the kiln
+
+
+def test_a_details_change_takes_a_firing_type_whose_id_is_longer_than_32(staff: Console) -> None:
+    long = add_long_item(staff, CatalogList.FIRING_TYPES)
+    start(staff)
+    answer = staff.post("/console/loads/L-1/edit", edit_fields(staff, "athena", long, "2026-11-20"))
+    assert answer.status_code == 303
+    assert load_of(staff).firing_type == long
+
+    refused = text(staff.post("/console/loads/L-1/edit", edit_fields(staff, "athena", long, "bad")))
+    assert f'<option value="{long}" selected>' in refused  # a second Save keeps the firing type
+
+    staff.drop_off(1, firing_type=long)
+    add(staff, "AC-1")
+    locked = staff.post("/console/loads/L-1/edit", edit_fields(staff, "athena", long, "2026-11-21"))
+    assert locked.status_code == 303  # the firing type is locked, and this is the one kept
+    assert load_of(staff).firing_type == long
+    assert load_of(staff).date == date(2026, 11, 21)
+
+
+@pytest.mark.parametrize(
+    ("kiln", "firing_type", "field", "message"),
+    [
+        ("Not An ID!", "bisque", "kiln", "Pick a kiln from the list."),
+        ("a" * (ITEM_ID_MAX + 1), "bisque", "kiln", "Pick a kiln from the list."),
+        ("athena", "Not An ID!", "firing_type", "Pick a firing type from the list."),
+    ],
+)
+def test_a_details_change_with_a_malformed_item_says_so_by_its_field(
+    staff: Console, kiln: str, firing_type: str, field: str, message: str
+) -> None:
+    start(staff)
+    before = load_of(staff)
+    answer = staff.post("/console/loads/L-1/edit", edit_fields(staff, kiln, firing_type, "2026-11-20"))
+    assert answer.status_code == 400
+    page = text(answer)
+    assert f'<p class="field-error" id="edit-{field}-error">{message}</p>' in page
+    assert 'role="alert"><h2>' not in page  # by its field, not above
+    assert 'value="2026-11-20"' in page
+    assert load_of(staff) == before
+
+
 def test_a_refused_details_change_on_a_firing_load_shows_no_form(staff: Console) -> None:
     """A stale page's details change: the load started firing, so the form is gone and
     the message is above, whether the domain refused it or the date was malformed."""
@@ -2630,12 +2701,14 @@ def test_a_confirmed_late_add_joins_the_firing_load(staff: Console, caplog: pyte
         answer = late_add(staff, "AC-2", while_firing="1")
 
     assert answer.status_code == 303
-    assert answer.headers["location"] == "/console/loads/L-1?done=added&id=AC-2#load"
+    assert answer.headers["location"] == "/console/loads/L-1?done=added&id=AC-2&waiting=open#load"
     assert load_of(staff).members == (DropOffId(1), DropOffId(2))
     page = text(staff.get(answer.headers["location"]))
     assert "AC-2 added." in page
     assert f"{STAFF} · Added AC-2 while firing" in page
-    assert "2 Bisque drop-offs are still waiting." in page
+    tray = page.split('id="waiting"')[1]  # open for the next missed drop-off, not folded
+    assert '<p class="hint">Bisque · 2</p>' in tray
+    assert "Hide waiting list" in tray
     assert WAITING_NAME not in caplog.text
 
 
@@ -2658,6 +2731,19 @@ def test_while_a_late_add_asks_mark_fired_reads_as_text(staff: Console, question
     assert '<li class="step-later"><span class="step-label">3 Fired</span></li>' in steps
     assert 'id="fire-hint"' not in asked.text
     assert 'action="/console/loads/L-1/fire"' not in asked.text
+
+
+def test_a_firing_load_s_edit_and_cancel_links_keep_the_tray_open(staff: Console) -> None:
+    firing_with_three_waiting(staff)
+    page = text(staff.get("/console/loads/L-1?waiting=open&all=1"))
+    links = edit_links(page)
+    assert links
+    assert all("&all=1&waiting=open#" in link for link in links), links
+    opened = text(staff.get("/console/loads/L-1?edit=step-started&all=1&waiting=open"))
+    assert '<a class="cancel" href="/console/loads/L-1?all=1&waiting=open#timeline">Cancel</a>' in opened
+    assert 'id="waiting"' in opened
+    folded = text(staff.get("/console/loads/L-1"))
+    assert "waiting=open#" not in "".join(edit_links(folded))
 
 
 def test_a_late_add_of_another_firing_type_asks_twice(staff: Console) -> None:

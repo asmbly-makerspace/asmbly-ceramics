@@ -132,7 +132,7 @@ a `DomainError` whose message names the reason and the IDs, never a person:
 ```python
 def add_to_load(load: Load, drop_off: DropOff, *, while_firing: bool) -> tuple[Load, DropOff]:
     if load.status not in (LoadStatus.LOADING, LoadStatus.FIRING):
-        raise LoadNotLoading(load.id)  # "Load L-4 is fired: that can only be done while it is loading."
+        raise LoadNotLoading(load.id)  # "Load L-4 is fired: its drop-offs and details can't change now."
     if drop_off.state is not DropOffState.WAITING:
         raise NotWaiting(drop_off.id, drop_off.state)
     if load.status is LoadStatus.FIRING and not while_firing:

@@ -63,7 +63,7 @@ from asmbly_ceramics.domain.firing import (
     is_no_cone,
     record_shown,
 )
-from asmbly_ceramics.domain.ids import DropOffId, ItemId, LoadId, NoteId, is_item_id
+from asmbly_ceramics.domain.ids import ITEM_ID_MAX, DropOffId, ItemId, LoadId, NoteId, is_item_id
 from asmbly_ceramics.domain.limits import LOAD_CAPACITY, STUDIO_TZ
 from asmbly_ceramics.domain.load import (
     Load,
@@ -375,7 +375,7 @@ class DetailsForm:
     field: str
 
 
-DETAILS_TYPED_MAX = 32  # what a refused details change keeps of each typed value
+DETAILS_TYPED_MAX = 32  # what a refused details change keeps of a typed date
 
 
 def _local_input(at: datetime) -> str:
@@ -668,6 +668,8 @@ def _load_page(
         )
     mismatch = add.mismatch if add else None
     late = accepts_late_drop_offs(load)
+    # Open only on rows the view read: a firing or fired load's are read only when asked.
+    tray_open = view.waiting_listed and (loading or waiting_open)
     context: dict[str, Any] = {
         "tab": "loads",
         "view": view,
@@ -704,8 +706,12 @@ def _load_page(
         "waiting": view.waiting,
         # Not `waiting_count`: the layout's Waiting tab reads that one, for every waiting drop-off.
         "tray_count": view.waiting_count,
-        # Open only on rows the view read: a firing or fired load's are read only when asked.
-        "tray_open": view.waiting_listed and (loading or waiting_open),
+        "tray_open": tray_open,
+        # What an Edit or Cancel link keeps of the page's query: the waiting list as shown,
+        # and a firing or fired load's tray open.
+        "keep": "&".join(
+            part for part, kept in (("all=1", all_types), ("waiting=open", tray_open and not loading)) if kept
+        ),
         "late": late,  # the tray's rows add after a confirm ("Add to L-21…")
         "confirm_late": confirm_late if late else None,
         "late_question": late_question if late else None,  # `AddWhileFiring`'s own message
@@ -845,6 +851,7 @@ def _done(
     all_types: bool = False,
     count: int | None = None,
     fragment: str = "",
+    waiting_open: bool = False,
 ) -> Response:
     target = f"/console/loads/{id}?done={word}"
     if count is not None:
@@ -853,6 +860,8 @@ def _done(
         target += f"&id={drop_off}"
     if all_types:
         target += "&all=1"  # no fragment by default: the add field keeps its focus and the notice shows
+    if waiting_open:
+        target += "&waiting=open"  # a firing load's tray stays open for the next missed drop-off
     if fragment:
         target += f"#{fragment}"
     return RedirectResponse(target, status_code=303)
@@ -1077,7 +1086,14 @@ async def add_to_load(request: Request) -> Response:
         return _conflicted(request, staff, id, conflict, all_types=all_types, waiting_open=waiting_open)
     except CommitOutcomeUnknown:
         raise PageError(503, MAYBE_SAVED) from None
-    return _done(id, "added", drop_off_id, all_types=all_types, fragment="load" if while_firing else "")
+    return _done(
+        id,
+        "added",
+        drop_off_id,
+        all_types=all_types,
+        fragment="load" if while_firing else "",
+        waiting_open=waiting_open,
+    )
 
 
 async def add_many_to_load(request: Request) -> Response:
@@ -1162,9 +1178,16 @@ async def change_load(request: Request) -> Response:
     staff, form = await require_staff_post(request)
     id = load_id(request)
     console = services(request)
-    typed = {name: form.get(name, "")[:DETAILS_TYPED_MAX] for name in ("kiln", "firing_type", "date")}
+    posted = {name: form.get(name, "") for name in ("kiln", "firing_type", "date")}
     test = _test(form)
-    kiln, firing_type, day = _item(typed["kiln"]), _item(typed["firing_type"]), parse_date(typed["date"])
+    kiln, firing_type, day = _item(posted["kiln"]), _item(posted["firing_type"]), parse_date(posted["date"])
+    # Checked whole; only what a refusal keeps to show again is cut, an item's ID to its
+    # longest so its option stays selected.
+    typed = {
+        "kiln": posted["kiln"][:ITEM_ID_MAX],
+        "firing_type": posted["firing_type"][:ITEM_ID_MAX],
+        "date": posted["date"][:DETAILS_TYPED_MAX],
+    }
     version = form_version(form)
 
     def refused(error: str, field: str) -> Response:

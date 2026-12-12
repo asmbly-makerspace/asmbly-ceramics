@@ -42,7 +42,7 @@
     <thead>
       <tr>
         <th scope="col">Name</th>
-        {% if active %}<th scope="col">Tags</th>{% endif %}
+        {% if active and catalog.flag %}<th scope="col">Tags</th>{% endif %}
         <th scope="col">In use</th>
         <th scope="col"><span class="visually-hidden">Actions</span></th>
       </tr>
@@ -52,7 +52,7 @@
     {% set item = row.item %}
       <tr>
         <td>{{ item.name }}</td>
-        {% if active %}<td>{% if item.needs_message %}<span class="tag">Needs a message</span>{% endif %}{% if item.needs_glaze_type %}<span class="tag">Needs a glaze type</span>{% endif %}</td>{% endif %}
+        {% if active and catalog.flag %}<td>{% if item.needs_message %}<span class="tag">Needs a message</span>{% endif %}{% if item.needs_glaze_type %}<span class="tag">Needs a glaze type</span>{% endif %}</td>{% endif %}
         <td class="muted">{{ "In use" if row.used else "Not used yet" }}</td>
         <td class="row-actions">
           {% if active %}{{ forms.retire(item) }}{% else %}{{ forms.retired_actions(row) }}{% endif %}
