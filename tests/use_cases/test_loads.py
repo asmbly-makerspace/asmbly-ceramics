@@ -698,6 +698,33 @@ def test_view_load_counts_waiting_without_rows_when_not_asked(world: World) -> N
     assert (fired_view.waiting, fired_view.waiting_count, fired_view.waiting_listed) == ((), 2, False)
 
 
+def test_a_folded_waiting_tray_reads_no_waiting_drop_off(world: World) -> None:
+    """#70: a folded tray asks the store for a count; no waiting drop-off is read whole."""
+    dropped_off(world, 1)
+    dropped_off(world, 2)
+    dropped_off(world, 3, firing_type="glaze", glaze_type="house-dip-glaze")
+    firing_id = firing(world, AC_1)
+
+    def folded_reads(**kwargs: bool) -> tuple[int, list[str]]:
+        start = len(world.records.reads)
+        count = world.view_load(firing_id, waiting_rows=False, **kwargs).waiting_count
+        return count, world.records.reads[start:]
+
+    def check() -> None:
+        count, reads = folded_reads()
+        assert "drop_offs_in" not in reads
+        assert reads.count("count_drop_offs_in") == 1
+        assert reads.count("drop_off") == 1  # the one member, by key
+        assert count == 1
+        count, reads = folded_reads(all_firing_types=True)
+        assert "drop_offs_in" not in reads
+        assert count == 2
+
+    check()
+    world.mark_fired(firing_id, version(world, firing_id), STAFF_MEMBER)
+    check()
+
+
 def test_view_load_waiting_list_defaults_to_the_load_firing_type(world: World) -> None:
     dropped_off(world, 1)
     dropped_off(world, 2, firing_type="glaze", glaze_type="house-dip-glaze")
