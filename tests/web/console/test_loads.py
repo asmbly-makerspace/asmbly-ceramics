@@ -4,6 +4,7 @@ the ready emails and their retry, past loads, and who may do any of it."""
 import html
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from urllib.parse import quote, urlencode
@@ -2890,6 +2891,36 @@ def test_fired_page_without_waiting_open_holds_no_waiting_name(staff: Console) -
     assert WAITING_NAME not in page
     opened = text(staff.get("/console/loads/L-1?waiting=open"))
     assert WAITING_NAME in tray(opened)
+
+
+def test_a_folded_tray_s_page_reads_no_waiting_drop_off(staff: Console) -> None:
+    """#70: a folded tray is only counted; the store returns no waiting drop-off for it."""
+    reads = staff.world.records.reads
+
+    def reads_of(request: Callable[[], httpx2.Response]) -> tuple[httpx2.Response, list[str]]:
+        start = len(reads)
+        answer = request()
+        return answer, reads[start:]
+
+    def folded(answer: httpx2.Response, made: list[str]) -> None:
+        assert "drop_offs_in" not in made
+        assert "3 Bisque drop-offs are still waiting." in tray(text(answer))
+
+    firing_with_three_waiting(staff)
+    folded(*reads_of(lambda: staff.get("/console/loads/L-1")))
+    answer, made = reads_of(lambda: staff.get("/console/loads/L-1?all=1"))
+    assert "drop_offs_in" not in made
+    assert "3 drop-offs of any firing type are still waiting." in tray(text(answer))
+    v = str(load_of(staff).version)
+    folded(*reads_of(lambda: staff.post("/console/loads/L-1/fire", {"version": v})))  # asks to confirm
+
+    mark_fired(staff)
+    folded(*reads_of(lambda: staff.get("/console/loads/L-1")))
+    answer, made = reads_of(lambda: staff.post("/console/loads/L-1/emails/AC-1/retry", {}))
+    assert answer.status_code == 303
+    assert "drop_offs_in" not in made
+    _, made = reads_of(lambda: staff.get("/console/loads/L-1?waiting=open"))
+    assert "drop_offs_in" in made  # an open tray lists its rows
 
 
 def test_fired_tray_is_view_only_and_offers_the_next_load(staff: Console) -> None:
