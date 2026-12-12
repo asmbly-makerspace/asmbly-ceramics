@@ -70,6 +70,32 @@ def test_waiting_is_oldest_first_with_bisque_and_glaze_totals_in_pieces(world: W
     assert dict(view.totals.pieces_by_glaze) == {HOUSE_DIP: 5}
 
 
+def test_count_matches_the_rows_per_firing_type_and_for_all(world: World) -> None:
+    stored(
+        world,
+        a_drop_off(1),
+        glazed(2),
+        a_drop_off(3),
+        a_drop_off(4, DropOffState.IN_LOAD),
+        a_drop_off(5, DropOffState.REJECTED),
+    )
+
+    for firing_type in (None, GLAZE, ItemId("bisque"), ItemId("no-such-type")):
+        assert world.waiting.count(firing_type) == len(world.waiting(firing_type).rows)
+    assert (
+        world.waiting.count(),
+        world.waiting.count(GLAZE),
+        world.waiting.count(ItemId("no-such-type")),
+    ) == (
+        3,
+        1,
+        0,
+    )
+    world.records.reads.clear()
+    world.waiting.count()
+    assert world.records.reads == ["count_drop_offs_in"]
+
+
 def test_the_filter_narrows_rows_not_totals(world: World) -> None:
     stored(world, a_drop_off(1), glazed(2))
 
@@ -282,6 +308,8 @@ def test_the_list_and_search_raise_when_records_are_unavailable(world: World) ->
 
     with pytest.raises(RecordsUnavailable):
         world.waiting()
+    with pytest.raises(RecordsUnavailable):
+        world.waiting.count()
     with pytest.raises(RecordsUnavailable):
         world.find("ada")
     with pytest.raises(RecordsUnavailable):

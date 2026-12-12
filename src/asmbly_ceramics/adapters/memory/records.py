@@ -90,6 +90,14 @@ class MemoryRecords:
         self._read("drop_offs_in")
         return _by_created(d for d in self._all(DropOff) if d.state in states)
 
+    def count_drop_offs_in(self, states: Collection[DropOffState], firing_type: ItemId | None = None) -> int:
+        self._read("count_drop_offs_in")
+        return sum(
+            1
+            for d in self._all(DropOff)
+            if d.state in states and (firing_type is None or d.firing_type == firing_type)
+        )
+
     def drop_offs_created_between(self, start: datetime, end: datetime) -> list[DropOff]:
         _check_range(start, end)
         self._read("drop_offs_created_between")

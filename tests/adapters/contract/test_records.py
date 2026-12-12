@@ -158,6 +158,29 @@ def test_records_waiting_list_is_oldest_first(records: Records) -> None:
     assert ids(records.drop_offs_in({DropOffState.WAITING})) == ["AC-2", "AC-3", "AC-10", "AC-1"]
 
 
+def test_records_count_drop_offs_by_state_and_firing_type(records: Records) -> None:
+    waiting = {DropOffState.WAITING}
+    assert records.count_drop_offs_in(waiting) == 0  # an empty store
+    records.commit(
+        [
+            Put(a_drop_off(1)),
+            Put(a_drop_off(2)),
+            Put(replace(a_drop_off(3), firing_type=ItemId("glaze"), glaze_type=ItemId("house-dip-glaze"))),
+            Put(a_drop_off(4, DropOffState.REJECTED)),
+            Put(a_drop_off(5, DropOffState.CLOSED)),
+            Put(a_drop_off(6, DropOffState.DELETED)),
+        ]
+    )
+    count = records.count_drop_offs_in(waiting)
+    assert type(count) is int
+    assert count == 3
+    assert records.count_drop_offs_in(waiting, ItemId("bisque")) == 2
+    assert records.count_drop_offs_in(waiting, ItemId("glaze")) == 1
+    assert records.count_drop_offs_in(waiting, ItemId("no-such-type")) == 0
+    assert records.count_drop_offs_in({DropOffState.WAITING, DropOffState.REJECTED}) == 4
+    assert records.count_drop_offs_in(set()) == 0
+
+
 def test_records_lists_filter_and_sort(records: Records) -> None:
     records.commit(
         [

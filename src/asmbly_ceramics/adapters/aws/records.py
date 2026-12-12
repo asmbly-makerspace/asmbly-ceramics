@@ -134,6 +134,24 @@ class DynamoDbRecords:
         ]
         return _by_created(found)
 
+    def count_drop_offs_in(self, states: Collection[DropOffState], firing_type: ItemId | None = None) -> int:
+        """`Select="COUNT"` returns no item, only how many matched (after the filter), and
+        a page past 1 MB counts only its part: every page is summed."""
+        total = 0
+        for state in _in_order(states, _ALL_STATES):
+            query: dict[str, Any] = {
+                "IndexName": keys.GSI1,
+                "KeyConditionExpression": "GSI1PK = :pk",
+                "ExpressionAttributeValues": {":pk": {"S": keys.drop_off_partition(state)}},
+                "Select": "COUNT",
+            }
+            if firing_type is not None:
+                query["FilterExpression"] = "#a = :v"
+                query["ExpressionAttributeNames"] = {"#a": "firing_type"}
+                query["ExpressionAttributeValues"][":v"] = {"S": firing_type}
+            total += sum(page.get("Count", 0) for page in self._pages(**query))
+        return total
+
     def drop_offs_created_between(self, start: datetime, end: datetime) -> list[DropOff]:
         low, high = keys.iso(start), keys.iso(end)  # aware, else ValueError
         found = [

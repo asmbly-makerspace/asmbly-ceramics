@@ -269,6 +269,7 @@ def test_records_new_reads_are_recorded_and_honour_the_failure_switch() -> None:
         lambda: records.notes_for(LoadId(1)),
         lambda: records.notes_written_between(NOW, NOW + timedelta(days=1)),
         lambda: records.loads_dated_between({LoadStatus.FIRED}, day, day + timedelta(days=1)),
+        lambda: records.count_drop_offs_in({DropOffState.WAITING}, ItemId("bisque")),
     ]
     for read in reads:
         read()
@@ -278,6 +279,7 @@ def test_records_new_reads_are_recorded_and_honour_the_failure_switch() -> None:
         "notes_for",
         "notes_written_between",
         "loads_dated_between",
+        "count_drop_offs_in",
     ]
     records.fail_reads_with = RecordsUnavailable("InternalServerError")
     for read in reads:
@@ -462,6 +464,7 @@ def test_records_logs_each_read_by_method_name() -> None:
     records.email(DropOffId(1), EmailKind.RECEIVED)
     records.submission(TOKEN_HASH)
     records.drop_offs_in({DropOffState.WAITING})
+    records.count_drop_offs_in({DropOffState.WAITING})
     records.drop_offs_created_between(NOW, later)
     records.drop_offs_rejected_between(NOW, later)
     records.loads_in({LoadStatus.LOADING})
@@ -476,6 +479,7 @@ def test_records_logs_each_read_by_method_name() -> None:
         "email",
         "submission",
         "drop_offs_in",
+        "count_drop_offs_in",
         "drop_offs_created_between",
         "drop_offs_rejected_between",
         "loads_in",

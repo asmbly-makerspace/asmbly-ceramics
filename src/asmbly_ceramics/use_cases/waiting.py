@@ -97,10 +97,9 @@ class WaitingList:
         )
 
     def count(self, firing_type: ItemId | None = None) -> int:
-        """How many rows `self(firing_type)` would hold, with no row built. The store still
-        reads each waiting drop-off whole, contact details included (the `Records` port has
-        no count); none of them leaves this method."""
-        return len(of_firing_type(self._records.drop_offs_in({DropOffState.WAITING}), firing_type))
+        """How many rows `self(firing_type)` would hold, with no row built: the store is
+        asked for a count, and no waiting drop-off is read."""
+        return self._records.count_drop_offs_in({DropOffState.WAITING}, firing_type)
 
 
 @dataclass(frozen=True, slots=True)
