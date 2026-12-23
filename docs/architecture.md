@@ -220,6 +220,10 @@ A later choice that changes one of these needs a new decision record.
 setting, and a limit per recipient address, with an alarm on the mailer's send volume;
 both are built, planned in
 [harden-outgoing-email](../.implementation_plans/harden-outgoing-email/README.md).
+[Decision 0011](decisions/0011-a-test-drop-offs-note-is-kept-past-the-close.md)
+(proposed, not built yet) keeps what a test drop-off is testing after the close, shown to
+staff only; it is planned in
+[test-pieces-and-clay-approval](../.implementation_plans/test-pieces-and-clay-approval/README.md).
 [Decision 0010](decisions/0010-the-form-starts-from-a-snapstart-snapshot.md)
 (proposed) adds to the hosting: the HTTP API invokes the form's function through a
 `live` alias in both environments, and in prod the function starts from a Lambda
