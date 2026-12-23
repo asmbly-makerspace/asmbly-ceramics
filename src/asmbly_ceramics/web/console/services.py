@@ -1,11 +1,12 @@
-"""What the console's pages call: the use cases of #3 to #7, #17 and #42, the staff sign-in and the
-session key."""
+"""What the console's pages call: the use cases of #3 to #7, #17, #42 and #78, the staff
+sign-in and the session key."""
 
 from dataclasses import dataclass
 
 from asmbly_ceramics.ports.clock import Clock
 from asmbly_ceramics.ports.secrets import Secrets
 from asmbly_ceramics.ports.staff import StaffTokens
+from asmbly_ceramics.use_cases.correct_drop_off import CorrectDropOff
 from asmbly_ceramics.use_cases.counts import WeeklyCounts
 from asmbly_ceramics.use_cases.delete_drop_off import DeleteDropOff
 from asmbly_ceramics.use_cases.emails import EmailsNeedingAttention, RetryEmail
@@ -69,6 +70,7 @@ class ConsoleServices:
     preview_rejection: PreviewRejection
     reject_drop_off: RejectDropOff
     undo_rejection: UndoRejection
+    correct_drop_off: CorrectDropOff  # the test tick and note only (#78)
     delete_drop_off: DeleteDropOff
     retry_email: RetryEmail
     emails_needing_attention: EmailsNeedingAttention

@@ -17,6 +17,7 @@ from asmbly_ceramics.domain.firing import record_values
 from asmbly_ceramics.domain.ids import DropOffId, ItemId
 from asmbly_ceramics.domain.load import Step
 from asmbly_ceramics.ports.staff import StaffMember
+from asmbly_ceramics.use_cases.correct_drop_off import CorrectRequest
 from asmbly_ceramics.use_cases.firing_log import FiringKind
 from asmbly_ceramics.use_cases.reject import RejectRequest, UndoRequest
 from tests.domain.builders import (
@@ -57,6 +58,10 @@ def test_nothing_logged_holds_personal_details(world: World, caplog: pytest.LogC
     world.preview(request, lambda ref: f"/console/drop-offs/{ref.drop_off_id}/photos/{ref.index}")
     world.reject(request)
     world.undo(UndoRequest(id, version=2, staff=staff))
+    with pytest.raises(InvalidDetails):
+        world.correct(CorrectRequest(id, True, refused_note, version=3, staff=staff))
+    corrected_note = "Corrected wording, two dips"
+    world.correct(CorrectRequest(id, True, corrected_note, version=3, staff=staff))
     load = world.start_load(ItemId("athena"), ItemId("bisque"), None, staff, test=True)
     world.start_firing(load.id, load.version, staff)
     late = world.add_to_load(load.id, id, confirmed=True, staff=staff, while_firing=True)
@@ -77,6 +82,7 @@ def test_nothing_logged_holds_personal_details(world: World, caplog: pytest.LogC
         "iron wash",
         refused_note,
         "Refused wording",
+        corrected_note,
         DEVICE,
         SOURCE_ADDRESS,
         "test pers",
@@ -87,6 +93,7 @@ def test_nothing_logged_holds_personal_details(world: World, caplog: pytest.LogC
         "drop_off_submitted",
         "drop_off_rejected",
         "rejection_undone",
+        "drop_off_corrected",
         "added_to_load",
         "load_fired",
     } <= set(events)

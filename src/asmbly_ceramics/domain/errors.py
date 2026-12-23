@@ -69,6 +69,12 @@ class DropOffNotDeletable(DomainError):
         self.drop_off_id = drop_off_id
 
 
+class DropOffNotEditable(DomainError):
+    def __init__(self, drop_off_id: DropOffId) -> None:
+        super().__init__(f"{drop_off_id} was deleted: it can't be changed now.")
+        self.drop_off_id = drop_off_id
+
+
 class AlreadyInLoad(DomainError):
     def __init__(self, drop_off_id: DropOffId, load_id: LoadId) -> None:
         super().__init__(f"{drop_off_id} is already in load {load_id}.")

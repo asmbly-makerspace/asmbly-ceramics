@@ -74,12 +74,12 @@ Built and tested on the in-memory fakes and stubbed AWS clients, on 23 December 
 - the ID page and the received email say "Test: Yes" and never hold the note, and no
   address or log line in the tests holds it;
 - the console's "Test" tag, and the note on the drop-off's page and in its load, shown
-  as escaped plain text.
+  as escaped plain text;
+- staff changing or removing a note (#78) in every state but deleted, with the replaced
+  text in no attribute of the stored item, no email sent, and a stale save refused; also
+  tried in Chromium at 390 and 1280 pixels wide.
 
-Not built yet: staff changing or removing a note (#78), which is phase 3 of the plan and
-lands in the same pull request.
-
-Only stage will show, after the merge: the note stored in and read from the real table,
-the real received email, and the form on a real phone.
+Only stage will show, after the merge: the note stored in, corrected in and read from the
+real table, the real received email, and the form on a real phone.
 
 The shape check itself has been in use for firing notes since November 2026.

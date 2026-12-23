@@ -1268,11 +1268,15 @@ def test_a_load_shows_what_is_being_tested(staff: Console) -> None:
     def check(name: str) -> None:
         contents = contents_of(staff.get("/console/loads/L-1").text)
         assert f">AC-1</a> {TEST_TAG}</td>" in contents
-        assert f'<td>{name}<p class="note-text test-note">{NOTE_SHOWN}</p></td>' in contents
+        note_row = contents.split('<tr class="has-note">')[1].split("<tr>")[1].split("</tr>")[0]
+        assert "What is being tested in AC-1:" in note_row  # for a screen reader: whose note
+        assert f'<p class="note-text">{NOTE_SHOWN}</p></td>' in note_row
+        columns = contents.split("</thead>")[0].count("<th ")
+        assert f'<td colspan="{columns}" class="test-note">' in note_row  # the table's full width
         assert f">AC-2</a> {TEST_TAG}</td>" in contents
         assert ">AC-3</a></td>" in contents
-        assert contents.count(f"<td>{name}</td>") == 2  # no note, no paragraph
-        assert contents.count("test-note") == 1
+        assert contents.count(f"<td>{name}</td>") == 3
+        assert contents.count("test-note") == 1  # no note, no row
 
     check(TEST_NAME)
     version = str(load_of(staff).version)

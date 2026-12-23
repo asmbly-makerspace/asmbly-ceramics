@@ -10,7 +10,7 @@ estimated_size: L
 
 # Phase 3: Staff correct the test tick and note
 
-> **Status:** [ ] Pending
+> **Status:** [~] In progress
 
 ## Required reading
 
@@ -39,17 +39,31 @@ shows who changed it last.
 - `src/asmbly_ceramics/domain/dropoff.py`, `domain/errors.py`
 - `src/asmbly_ceramics/adapters/aws/keys.py`
 - `src/asmbly_ceramics/composition.py`, `web/console/services.py`,
-  `web/console/__init__.py`, `web/console/dropoffs.py`, `web/local.py` if it wires the
-  console
+  `web/console/__init__.py`, `web/console/dropoffs.py` (`web/local.py` runs the form
+  only, so it doesn't change)
 - `src/asmbly_ceramics/web/templates/console/drop_off.html`, `web/static/app.css` (only
   if a rule is missing)
 - `tests/domain/test_dropoff.py`, `tests/adapters/aws/test_keys.py`,
   `tests/use_cases/conftest.py`, `tests/use_cases/test_close.py`,
-  `tests/use_cases/test_no_personal_details_logged.py`, `tests/test_composition.py`,
+  `tests/use_cases/test_no_personal_details_logged.py`, `tests/domain/test_errors.py`,
   `tests/web/console/conftest.py`, `test_dropoffs.py`, `test_auth.py`, `test_privacy.py`
-- `docs/architecture.md`, `README.md`
+- `docs/architecture.md`, `README.md`,
+  `docs/decisions/0011-a-test-drop-offs-note-is-kept-past-the-close.md` (its last section
+  says #78 isn't built)
+- For the follow-ups below: `web/fields.py`, `web/templates/console/load.html`,
+  `web/static/upload.js`, `web/static/app.css`, `tests/web/test_submit.py`,
+  `tests/web/console/test_loads.py`, `tests/web/js/dom.mjs`, `tests/web/js/upload.test.mjs`
 
 ## Implementation details
+
+**Follow-ups from phase 2's review**, first, in their own commit:
+
+- The messages of `test_note.plain` and `test_note.too_long` name the note and say what to
+  do, in words that also read well in the console's form.
+- In a load's table, a test's note is a full-width row under its drop-off, not text in the
+  narrow Name column. The row says, for a screen reader, whose note it is.
+- `upload.js` runs without the test box, as it does without the glaze fieldset.
+- While the box is unticked, the error summary's link to the note goes to the box.
 
 **Domain (`dropoff.py`).** `DropOff` gains `test_changed_by: str | None = None` and
 `test_changed_at: datetime | None = None`.
@@ -100,18 +114,23 @@ drop-off never opens it. Read mode has an Edit link unless deleted. The form:
 - the checkbox and textarea of the public form (same limit), with the current values;
 - when the drop-off has a note now, the hint "Unticking this deletes the note when you
   save";
+- the note's box shown only while the checkbox is ticked, by a style rule, so a note isn't
+  typed without the tick and dropped;
 - hidden `version` and `csrf`; Save, and Cancel (a link to the page). No JavaScript, no
   `<details>`.
 
-Read mode shows "Changed by <username>, <date and year>" when stamped.
+Read mode shows "Changed by <username>, <date and year>" when stamped. The checkbox is
+`#edit-test` and the note `#edit-test-note`: `#test` is the section's own ID. The Edit
+link ends in `#edit-test`, so the browser focuses the box; a refused note is focused.
 
 `POST /console/drop-offs/{id}/test`, behind `require_staff_post`:
 
 | Outcome | Answer |
 | --- | --- |
-| Saved, or nothing to change | 303 to `/console/drop-offs/{id}?done=test-saved#test`; notice "{id}'s test details are saved. No one was emailed." |
+| Saved, or nothing to change | 303 to `/console/drop-offs/{id}?done=test-saved#test`; notice "{id}'s test details are saved. No one was emailed." inside the section, as a load's notes do, because the address scrolls past the top of the page |
 | `InvalidDetails` | 400, the form open, what was typed kept, the message beside the note, the version the page was drawn from |
 | `Conflict` | 409, "{id} changed while you were looking. Check it and try again."; the values stored now as text, the form open with what was typed, and the current version |
+| `Conflict`, and it is deleted now | 409, the same message, no form |
 | `DropOffNotEditable` | 400, the page as it is now, with the message |
 | `NotFound` | the console's 404 |
 | `CommitOutcomeUnknown` | 503, `MAYBE_SAVED` |
@@ -128,7 +147,8 @@ response's textarea. Add the route to `test_auth.py`'s `POSTS`.
 - Domain: each state but deleted takes a change and only the four fields differ (compare
   with `replace`); deleted refuses; unticking clears the note; each refusal key; no change
   returns the same object; changing only the note stamps; the old text is in no field.
-- `test_keys.py`: the stamps round trip; an item without them reads `None`.
+- `test_keys.py`: a corrected item of each state keeps every other attribute, its index
+  keys included, and holds the old text nowhere; the stamps round trip; an item without them reads `None`.
 - Use case: saves and logs; `NotFound`; an old version stores nothing; unchanged commits
   nothing; the load, its history and the emails are the same before and after, for a
   fired load; a pending received email still sends after an edit; the note is in no log
@@ -155,12 +175,12 @@ response's textarea. Add the route to `test_auth.py`'s `POSTS`.
 
 ## Verification
 
-- [ ] `uv run ruff check . && uv run ruff format --check .`, `uv run mypy` and
+- [x] `uv run ruff check . && uv run ruff format --check .`, `uv run mypy` and
       `uv run pytest --cov` pass.
-- [ ] The route checks the token, the group and the CSRF token (`test_auth.py`'s lists
+- [x] The route checks the token, the group and the CSRF token (`test_auth.py`'s lists
       hold it).
-- [ ] No log line, address, history line or error holds the note.
-- [ ] Locally at 390px and 1280px: edit, cancel, a refused save, a conflict from two tabs.
+- [x] No log line, address, history line or error holds the note.
+- [x] Locally at 390px and 1280px: edit, cancel, a refused save, a conflict from two tabs.
 - [ ] After the merge, on stage: correct a waiting drop-off and one in a fired load; no
       email arrives.
 
@@ -174,6 +194,13 @@ None beyond the README's.
 
 ## Hand-off
 
-- [ ] `change_test`, `can_change_test`, `CorrectDropOff`, `CorrectRequest`,
-      `DropOffNotEditable`.
-- [ ] `POST /console/drop-offs/{id}/test` and `?edit=test`.
+- [x] `change_test`, `can_change_test`, `CorrectDropOff` (`services.correct_drop_off`),
+      `CorrectRequest`, `DropOffNotEditable`.
+- [x] `POST /console/drop-offs/{id}/test` and `?edit=test`; `Correction` in
+      `web/console/dropoffs.py` holds the form.
+- [x] In a load's table a test's note is a row of its own (`tr.has-note`, then
+      `td.test-note` across every column).
+- [x] In tests: `World.correct`, `correct(console, …)` in `test_dropoffs.py`.
+- `drop_off_corrected` is a new log event, with `outcome` `test` or `not_test`.
+- The phase stays in progress until the pull request is merged and the maintainer has
+  seen the stage check in Verification.

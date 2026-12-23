@@ -1,5 +1,6 @@
 """A drop-off: what the public form sends (#2), its rejection and the same-day undo (#5),
-and deleting one made by mistake or only to try the form.
+correcting its test tick and note (#78), and deleting one made by mistake or only to try
+the form.
 
 Everything the form sends is hostile until `DropOffDetails.create` has checked it, on the
 server, every field at once. The person's name, email, phone and a rejection's message
@@ -18,6 +19,7 @@ from typing import Self
 
 from asmbly_ceramics.domain.errors import (
     DropOffNotDeletable,
+    DropOffNotEditable,
     InvalidDetails,
     ItemRetired,
     MessageRequired,
@@ -216,6 +218,8 @@ class DropOff:
     # only when `test`. Both stay after the close (decision 0011). Not a load's `test`.
     test: bool = False
     test_note: str | None = field(default=None, repr=False)
+    test_changed_by: str | None = None  # the staff username that last corrected either (#78)
+    test_changed_at: datetime | None = None
     version: int = 0
 
 
@@ -298,6 +302,33 @@ def undo_rejection(drop_off: DropOff, at: datetime) -> DropOff:
     if at.astimezone(STUDIO_TZ).date() != drop_off.rejection.at.astimezone(STUDIO_TZ).date():
         raise UndoTooLate(drop_off.id)
     return replace(drop_off, state=DropOffState.WAITING, rejection=None)
+
+
+def can_change_test(drop_off: DropOff) -> bool:
+    """`change_test` accepts `drop_off`: every state but deleted (#78), closed and in a
+    fired load included."""
+    return drop_off.state is not DropOffState.DELETED
+
+
+def change_test(drop_off: DropOff, *, test: bool, note: str, by: str, at: datetime) -> DropOff:
+    """The test tick and note replaced, stamped with who did it and when (#78). Nothing
+    else changes: this is the one thing about a fired load's drop-offs that can. The
+    replaced note is kept nowhere, so staff can remove a personal detail for good, and
+    unticking drops the note. The same drop-off back, not stamped, when neither changes.
+
+    `DropOffNotEditable` once deleted; `InvalidDetails` for a note the form would refuse.
+    """
+    _check_aware(at)
+    if not by:
+        raise ValueError("changing a test needs the staff username")
+    if not can_change_test(drop_off):
+        raise DropOffNotEditable(drop_off.id)
+    clean, key = checked_test_note(test, note)
+    if key is not None:
+        raise InvalidDetails({"test_note": key})
+    if (test, clean) == (drop_off.test, drop_off.test_note):
+        return drop_off
+    return replace(drop_off, test=test, test_note=clean, test_changed_by=by, test_changed_at=at)
 
 
 def can_be_deleted(drop_off: DropOff) -> bool:

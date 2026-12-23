@@ -73,7 +73,7 @@ What the domain code settles, beyond the stories:
 | Part | Who uses it | Stories |
 | --- | --- | --- |
 | **Drop-off form**: public, no sign-in, phone-friendly, reached by the studio's QR code; shows the new ID (`AC-1`, `AC-2`, …) at once | Anyone dropping off | #2, #77 |
-| **Staff console**: the waiting list, search, loads (with each load's firing record and notes), rejections, the firing log, the notes search, settings and their history, weekly counts | Ceramics staff (the `ceramics` staff group) | #3, #4, #5, #6, #7, #17, #42, #77 |
+| **Staff console**: the waiting list, search, loads (with each load's firing record and notes), rejections, the firing log, the notes search, settings and their history, weekly counts | Ceramics staff (the `ceramics` staff group) | #3, #4, #5, #6, #7, #17, #42, #77, #78 |
 | **Emails**: received, ready for pickup (after firing), needs attention (rejected); each with the drop-off's photos in the email, from the sending address set in the console | The person who dropped off | #2, #4, #5, #6 |
 | **Photo storage**: 1 to 6 photos per drop-off, private in S3, seen only through the console | Ceramics staff | #2, #3 |
 | **Closing**: once the pickup window has passed, a drop-off closes and its personal details and photos are deleted | Nobody sees it run | #7 |
@@ -101,11 +101,15 @@ What the domain code settles, beyond the stories:
   "Test" tag beside the drop-off's ID in the waiting list, the search results, a load's
   waiting list and contents, and on its own page; the note is on the last two, closed
   drop-offs included. The tick is separate from a load's test firing: neither sets nor
-  checks the other.
+  checks the other. Staff can correct the tick and the note on the drop-off's page (#78)
+  in every state but deleted, with the form's rules; unticking deletes the note. The page
+  says which staff username last changed them and when. The text replaced is kept nowhere
+  in the record, and the correction changes nothing else and emails no one.
 - A **load** is a kiln, a firing type and a date. It goes *loading → firing → fired*;
   drop-offs are added and removed while it is loading; while it is firing, a missed
   drop-off can still be added, one at a time and after a confirm, with a history line;
-  a fired load and its drop-offs can't change. A load started by mistake (or only to
+  a fired load and its drop-offs can't change, except a drop-off's test tick and
+  note. A load started by mistake (or only to
   try the console) can be deleted while it is loading or firing, after staff type its ID to
   confirm: its drop-offs go back to waiting, and the load is kept, marked *deleted*
   with who did it and when, but shown nowhere again (a soft delete, so the functions
@@ -234,7 +238,7 @@ both are built, planned in
 [harden-outgoing-email](../.implementation_plans/harden-outgoing-email/README.md).
 [Decision 0011](decisions/0011-a-test-drop-offs-note-is-kept-past-the-close.md)
 (proposed) keeps what a test drop-off is testing after the close, shown to staff only;
-the form and the console don't have it yet, planned in
+the form, the console and staff's corrections have it, planned in
 [test-pieces-and-clay-approval](../.implementation_plans/test-pieces-and-clay-approval/README.md).
 [Decision 0010](decisions/0010-the-form-starts-from-a-snapstart-snapshot.md)
 (proposed) adds to the hosting: the HTTP API invokes the form's function through a

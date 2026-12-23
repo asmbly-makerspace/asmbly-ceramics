@@ -61,17 +61,22 @@
   // text stays in the box, so ticking again brings it back. The Back button may restore
   // the tick and the text after this script ran, and Chrome doesn't restore a disabled
   // box's text: so the box is only hidden here, and pageshow, which follows every load,
-  // is what disables it.
+  // is what disables it. A refused note's line in the summary leads to the box while the
+  // note is hidden, since a link to something hidden goes nowhere.
   var test = document.getElementById("test");
   var testNote = document.getElementById("test_note");
   var testNoteField = document.getElementById("test-note-field");
+  var testNoteLink = summary && summary.querySelector('a[href="#test_note"]');
   function showTest() {
     testNoteField.hidden = !test.checked;
     testNote.disabled = !test.checked;
+    if (testNoteLink) { testNoteLink.setAttribute("href", test.checked ? "#test_note" : "#test"); }
   }
-  test.addEventListener("change", showTest);
-  window.addEventListener("pageshow", showTest);
-  testNoteField.hidden = !test.checked;
+  if (test) {
+    test.addEventListener("change", showTest);
+    window.addEventListener("pageshow", showTest);
+    testNoteField.hidden = !test.checked;
+  }
 
   // The pieces stepper.
   form.querySelectorAll(".step").forEach(function (button) {

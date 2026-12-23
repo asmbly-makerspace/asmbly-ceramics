@@ -22,9 +22,10 @@ a load's date is `YYYY-MM-DD`. A drop-off's personal details are their own top-l
 attributes (`contact_name`, `contact_email`, `contact_phone`, `rejection_message`), and an
 item is always written whole, so a closed drop-off's item holds none of them (#7). Its
 `test` is stored only when true, and `test_note`, which the close keeps (decision 0011),
-only with a note; an item written before #77 has neither and reads as not a test. A
-submission has the same `test`, never the note. An
-email's `type` and `status` are top-level strings, for phase 7's stream filter.
+only with a note; an item written before #77 has neither and reads as not a test.
+`test_changed_by` and `test_changed_at` are stored once staff correct either (#78), and
+the text they replaced is in no attribute. A submission has the same `test`, never the
+note. An email's `type` and `status` are top-level strings, for phase 7's stream filter.
 
 A load's firing record (#42) is a `record` map of the fields that are set, left out when
 none is; a cone reading is a number or the string `none`, the cost a number of cents. The
@@ -364,6 +365,8 @@ def _drop_off(d: DropOff) -> dict[str, object]:
         "deleted_at": _iso_or_none(d.deleted_at),
         "test": True if d.test else None,
         "test_note": d.test_note,
+        "test_changed_by": d.test_changed_by,
+        "test_changed_at": _iso_or_none(d.test_changed_at),
     }
     if any(ref.drop_off_id != d.id for ref in d.photos):
         raise ValueError(f"{d.id}'s photos must be its own")
@@ -600,6 +603,8 @@ def _to_drop_off(values: dict[str, Any]) -> DropOff:
         deleted_at=_time_or_none(values.get("deleted_at")),
         test=test,
         test_note=values.get("test_note") if test else None,
+        test_changed_by=values.get("test_changed_by"),
+        test_changed_at=_time_or_none(values.get("test_changed_at")),
         version=values["version"],
     )
 

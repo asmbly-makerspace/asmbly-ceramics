@@ -43,8 +43,14 @@ MESSAGES: Mapping[str, str] = MappingProxyType(
         "glaze_type.required": "Choose the glaze you used.",
         "glaze_type.unknown": "Choose the glaze you used.",
         "glaze_type.not_allowed": "This firing type doesn't take a glaze. Clear the glaze choice.",
-        "test_note.plain": "Write this as plain text.",
-        "test_note.too_long": f"Use {TEST_NOTE_MAX} characters or fewer.",
+        # The test note's messages show on the public form and in the console's edit form.
+        "test_note.plain": (
+            "The note on what is being tested has a hidden character we can't keep. "
+            "Delete the note and type it again."
+        ),
+        "test_note.too_long": (
+            f"Shorten the note on what is being tested to {TEST_NOTE_MAX} characters or fewer."
+        ),
         "test_note.personal": (
             "Leave out email addresses and phone numbers: staff keep this note. "
             "If you typed temperatures, add units, like 200 F."

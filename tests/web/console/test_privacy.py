@@ -3,6 +3,7 @@
 
 import logging
 
+import httpx2
 import pytest
 
 from asmbly_ceramics.domain.ids import DropOffId, ItemId
@@ -226,7 +227,17 @@ def test_a_test_drop_off_s_note_shows_only_in_the_console(
     ]
     shown.append(console.get("/console/loads/L-1"))
 
-    assert [a.status_code for a in (sent, *answers)] == [303] * 4
+    def corrected(note: str) -> httpx2.Response:  # by staff (#78): refused, then saved
+        fields = {"test": "1", "test_note": note, "version": console.version(AC_1)}
+        return console.post("/console/drop-offs/AC-1/test", fields)
+
+    refused = corrected(NOTE_TEXT + " ask " + STAFF_EMAIL)
+    assert refused.status_code == 400
+    shown.append(refused)
+    answers.append(corrected(NOTE_TEXT + " again"))
+    shown.append(console.get(answers[-1].headers["location"]))
+
+    assert [a.status_code for a in (sent, *answers)] == [303] * 5
     for page in public:
         assert "Glimmerwick" not in page.text, page.url
     for page in (*public, *answers):

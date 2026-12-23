@@ -206,6 +206,14 @@ def test_a_refused_note_keeps_everything(site: Site, note: str, kind: str) -> No
     assert drop_off.test_note == TEST_DROP_OFF_NOTE
 
 
+def test_the_note_s_messages_name_it_and_say_what_to_do() -> None:
+    """Each shows in the summary, away from its field, and in the console's edit form."""
+    for kind in ("plain", "too_long"):
+        assert "note on what is being tested" in MESSAGES[f"test_note.{kind}"]
+    assert "Delete the note and type it again." in MESSAGES["test_note.plain"]
+    assert f"{TEST_NOTE_MAX} characters or fewer" in MESSAGES["test_note.too_long"]
+
+
 def test_a_note_is_kept_when_another_field_is_refused(site: Site) -> None:
     page = site.submit(site.details(test="1", test_note=TEST_DROP_OFF_NOTE, name="")).text
     assert 'name="test" value="1" checked' in page

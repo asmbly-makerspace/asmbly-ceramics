@@ -22,7 +22,7 @@ from tests.repo.files import REPO
 from tests.web.conftest import PHOTO, Site
 
 NODE_MIN = 20  # the floor decision 0009 states; seen to work on Node 22 only
-NODE_TESTS = 17  # the tests in upload.test.mjs; each must run and pass
+NODE_TESTS = 19  # the tests in upload.test.mjs; each must run and pass
 JS = Path(__file__).parent / "js"
 SCRIPT = Path(asmbly_ceramics.web.__file__).parent / "static" / "upload.js"
 TEMPLATE = Path(asmbly_ceramics.web.__file__).parent / "templates" / "form.html"

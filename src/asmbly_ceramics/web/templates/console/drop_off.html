@@ -74,15 +74,45 @@
 </section>
 </div>
 
-{# What the person ticked and typed (#77), in every state; a deleted drop-off's note is gone. #}
+{# What the person ticked and typed (#77), in every state; a deleted drop-off's note is
+   gone. Edit swaps it for the form (`?edit=test`, #78), in every state but deleted. After
+   someone else's change, what is stored now stays above what was typed. #}
+{% set c = correction %}
 <section class="panel" id="test" aria-labelledby="test-title">
   <h3 id="test-title">Test</h3>
+  {% if test_notice %}<div class="notice" role="status"><p>{{ test_notice }}</p></div>{% endif %}
+  {% if not c or c.stored_differs %}
+  {% if c %}<p>What is saved now:</p>{% endif %}
   <dl class="summary">
     <dt>Test</dt><dd>{{ "Yes" if drop_off.test else "No" }}</dd>
     {% if drop_off.test and not deleted %}
     <dt>What is being tested</dt><dd{% if drop_off.test_note %} class="note-text"{% endif %}>{{ drop_off.test_note or "No note" }}</dd>
     {% endif %}
   </dl>
+  {% if test_changed_on %}<p class="note-meta">Changed by {{ drop_off.test_changed_by }}, {{ test_changed_on }}</p>{% endif %}
+  {% endif %}
+  {% if c %}
+  <form method="post" action="/console/drop-offs/{{ drop_off.id }}/test" class="edit-panel">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="version" value="{{ c.version }}">
+    <div class="field">
+      <label class="choice" for="edit-test"><input type="checkbox" id="edit-test" name="test" value="1"{% if c.test %} checked{% endif %}{% if drop_off.test_note %} aria-describedby="edit-test-hint"{% endif %}{% if not c.error and not problem %} autofocus{% endif %}> <span>This is a test</span></label>
+      {% if drop_off.test_note %}<p class="hint" id="edit-test-hint">Unticking this deletes the note when you save.</p>{% endif %}
+    </div>
+    <div class="field{% if c.error %} field-invalid{% endif %}">
+      <label for="edit-test-note">What is being tested (optional)</label>
+      <p class="hint" id="edit-test-note-hint">Up to {{ test_note_max }} characters, kept only for a test. Leave out names and contact details.</p>
+      {% if c.error %}<p class="field-error" id="edit-test-note-error">{{ c.error }}</p>{% endif %}
+      <textarea id="edit-test-note" name="test_note" rows="3" maxlength="{{ test_note_max }}" autocomplete="off" aria-describedby="edit-test-note-hint{% if c.error %} edit-test-note-error{% endif %}"{% if c.error %} aria-invalid="true" autofocus{% endif %}>{{ c.note }}</textarea>
+    </div>
+    <div class="actions">
+      <button type="submit">Save</button>
+      <a class="cancel" href="/console/drop-offs/{{ drop_off.id }}#test">Cancel</a>
+    </div>
+  </form>
+  {% elif can_change_test %}
+  <p class="read-edit"><a href="/console/drop-offs/{{ drop_off.id }}?edit=test#edit-test">Edit<span class="visually-hidden"> whether it is a test, and what is being tested</span></a></p>
+  {% endif %}
 </section>
 
 <section class="emails panel">

@@ -122,10 +122,10 @@
   </thead>
   <tbody>
   {% for row in members %}
-    <tr>
+    <tr{% if row.drop_off.test_note %} class="has-note"{% endif %}>
       <td>{% if row.thumb %}<img class="thumb" src="{{ row.thumb }}" alt="Photo of {{ row.drop_off.id }}" width="48" height="48" loading="lazy">{% endif %}</td>
       <td class="mono"><a class="row-link" href="/console/drop-offs/{{ row.drop_off.id }}">{{ row.drop_off.id }}</a>{{ test_tag(row.drop_off) }}</td>
-      <td>{{ row.name }}{% if row.drop_off.test_note %}<p class="note-text test-note">{{ row.drop_off.test_note }}</p>{% endif %}</td>
+      <td>{{ row.name }}</td>
       <td>{{ row.drop_off.pieces }}</td>
       {% if loading %}
       <td>
@@ -138,6 +138,11 @@
       {% endif %}
       <td class="row-go"></td>
     </tr>
+    {% if row.drop_off.test_note %}
+    <tr>
+      <td colspan="{{ 6 if loading else 5 }}" class="test-note"><p class="visually-hidden">What is being tested in {{ row.drop_off.id }}:</p><p class="note-text">{{ row.drop_off.test_note }}</p></td>
+    </tr>
+    {% endif %}
   {% endfor %}
   </tbody>
 </table>

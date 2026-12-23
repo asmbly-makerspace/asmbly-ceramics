@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from asmbly_ceramics.adapters.aws import keys
-from asmbly_ceramics.domain.dropoff import DropOffState
+from asmbly_ceramics.domain.dropoff import DropOffState, change_test
 from asmbly_ceramics.domain.email import EmailKind, claim, mark_sent, new_email, rejection_occasion
 from asmbly_ceramics.domain.firing import EMPTY_RECORD, NO_CONE, FiringRecord, Program, Speed
 from asmbly_ceramics.domain.ids import DropOffId, ItemId, LoadId, NoteId
@@ -73,6 +73,7 @@ def every_kind() -> list[Item]:
         replace(a_drop_off(21, test=True, test_note=TEST_DROP_OFF_NOTE), version=1),
         replace(a_drop_off(22, DropOffState.CLOSED, test=True, test_note=TEST_DROP_OFF_NOTE), version=5),
         replace(a_drop_off(23, test=True), version=1),
+        change_test(a_drop_off(24, test=True), test=False, note="", by="alex", at=NOW),
         an_event(4, "Started firing"),
         replace(a_note(12, a_load(4)), version=2),
     ]
@@ -139,6 +140,26 @@ def test_a_test_drop_off_stores_its_tick_and_note_and_another_stores_neither() -
     other = a_drop_off(12)
     # As an item stored before #77 is, which `test_keys_round_trip_every_item_kind` reads back.
     assert not {"test", "test_note"} & set(keys.to_item(other, keys.item_key(other), 1))
+
+
+@pytest.mark.parametrize("state", [state for state in DropOffState if state is not DropOffState.DELETED])
+def test_a_corrected_test_keeps_every_other_attribute_and_not_the_old_text(state: DropOffState) -> None:
+    """Its index keys, contact, photos and closing time included (#78)."""
+    before = a_drop_off(12, state, test=True, test_note=TEST_DROP_OFF_NOTE)
+    after = change_test(before, test=True, note="One made-up coat.", by="alex", at=NOW)
+    old = keys.to_item(before, keys.item_key(before), 1)
+    new = keys.to_item(after, keys.item_key(after), 1)
+    assert not {"test_changed_by", "test_changed_at"} & set(old)
+    assert new == old | {
+        "test_note": {"S": "One made-up coat."},
+        "test_changed_by": {"S": "alex"},
+        "test_changed_at": {"S": keys.iso(NOW)},
+    }
+    assert TEST_DROP_OFF_NOTE not in str(new)
+    removed = change_test(after, test=False, note="", by="alex", at=NOW)
+    item = keys.to_item(removed, keys.item_key(removed), 1)
+    assert not {"test", "test_note"} & set(item)
+    assert "made-up coat" not in str(item)
 
 
 @pytest.mark.parametrize("stored", [None, {"BOOL": False}, {"S": "true"}, {"N": "1"}])

@@ -20,6 +20,7 @@ from asmbly_ceramics.adapters.memory.secrets import MemorySecrets
 from asmbly_ceramics.adapters.memory.staff_tokens import MemoryStaffTokens
 from asmbly_ceramics.mail.compose import JinjaComposer
 from asmbly_ceramics.use_cases.close import CloseFinished
+from asmbly_ceramics.use_cases.correct_drop_off import CorrectDropOff
 from asmbly_ceramics.use_cases.counts import WeeklyCounts
 from asmbly_ceramics.use_cases.delete_drop_off import DeleteDropOff
 from asmbly_ceramics.use_cases.emails import EmailsNeedingAttention, RetryEmail, SendPendingEmail
@@ -97,6 +98,7 @@ class World:
     find: FindDropOffs
     view: ViewDropOff
     view_photo: ViewPhoto
+    correct: CorrectDropOff
     delete_drop_off: DeleteDropOff
     preview: PreviewRejection
     reject: RejectDropOff
@@ -180,6 +182,7 @@ def world() -> World:
         find=FindDropOffs(records, clock, studio),
         view=ViewDropOff(records, clock, studio),
         view_photo=ViewPhoto(records, photos),
+        correct=CorrectDropOff(records, clock),
         delete_drop_off=DeleteDropOff(records, photos, clock),
         preview=PreviewRejection(records, clock, studio, composer),
         reject=RejectDropOff(records, clock, studio),

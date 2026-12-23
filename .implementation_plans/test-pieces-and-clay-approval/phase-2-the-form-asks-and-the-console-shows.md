@@ -26,7 +26,8 @@ estimated_size: L
 ## Goal
 
 Someone dropping off can tick "This is a test" and say what they are testing. Staff see
-a "Test" tag wherever the drop-off is listed, and the note on its page and in its load.
+a "Test" tag beside the drop-off's ID in the places #77 names (the waiting list, the
+search results, its load, and its page), and the note on its page and in its load.
 
 ## Files to create
 

@@ -13,6 +13,7 @@ from asmbly_ceramics.domain.ids import DropOffId, ItemId
 from asmbly_ceramics.ports.errors import PhotosUnavailable, RecordsUnavailable
 from asmbly_ceramics.ports.records import Conflict, Update
 from asmbly_ceramics.use_cases.close import CloseReport
+from asmbly_ceramics.use_cases.correct_drop_off import CorrectRequest
 from asmbly_ceramics.use_cases.reject import RejectRequest
 from tests.domain.builders import NOW, STAFF, TEST_DROP_OFF_NOTE, TEST_MESSAGE
 from tests.use_cases.conftest import World
@@ -192,6 +193,55 @@ def test_a_closed_test_keeps_its_tick_and_note_and_no_details(world: World) -> N
     assert (closed.test, closed.test_note) == (True, TEST_DROP_OFF_NOTE)
     assert (closed.contact, closed.photos) == (None, ())
     assert world.photos.kept_count(id) == 0
+
+
+def corrected(world: World, id: DropOffId, note: str) -> None:
+    world.correct(CorrectRequest(id, True, note, stored(world, id).version, STAFF_MEMBER))
+
+
+def test_an_edit_during_the_close_leaves_it_for_the_next_run(
+    world: World, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#78: the edit and the close write the drop-off under its version, so the close loses
+    and overwrites nothing; the next run closes it with the new note."""
+    fired_and_emailed(world, 1)
+    at(world, WINDOW_ENDS)
+    delete = world.photos.delete_drop_off
+
+    def edited_meanwhile(id: DropOffId) -> None:
+        delete(id)
+        corrected(world, id, TEST_DROP_OFF_NOTE)
+
+    with monkeypatch.context() as racing:
+        racing.setattr(world.photos, "delete_drop_off", edited_meanwhile)
+        assert world.close() == CloseReport((), 1)
+    [failed] = events(caplog, "close_failed")
+    assert (failed["drop_off_id"], failed["error_code"]) == ("AC-1", "Conflict")
+    assert (stored(world, AC_1).state, stored(world, AC_1).test_note) == (
+        DropOffState.FIRED,
+        TEST_DROP_OFF_NOTE,
+    )
+
+    assert world.close().closed == (AC_1,)
+    closed = stored(world, AC_1)
+    assert (closed.contact, closed.test_note, closed.test_changed_by) == (None, TEST_DROP_OFF_NOTE, STAFF)
+
+
+def test_an_edited_closed_drop_off_isnt_closed_again(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    fired_and_emailed(world, 1)
+    at(world, WINDOW_ENDS)
+    world.close()
+    before = stored(world, AC_1)
+    corrected(world, AC_1, TEST_DROP_OFF_NOTE)
+    looked_for: list[DropOffId] = []
+    monkeypatch.setattr(world.photos, "delete_drop_off", looked_for.append)
+
+    at(world, WINDOW_ENDS + timedelta(days=60))
+    assert world.close() == CloseReport((), 0)
+
+    assert looked_for == []
+    after = stored(world, AC_1)
+    assert (after.state, after.closed_at, after.contact) == (DropOffState.CLOSED, before.closed_at, None)
 
 
 def test_a_fired_drop_off_whose_ready_email_failed_closes_a_month_after_the_firing(world: World) -> None:

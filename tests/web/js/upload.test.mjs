@@ -192,6 +192,23 @@ test("a page the Back button restores agrees with its box", () => {
   assert.deepEqual(note(page), { hidden: true, disabled: true, text: "a made-up slip" });
 });
 
+test("a refused note's line in the summary leads to the box while the note is hidden", () => {
+  const page = start({ test: true, note: "a made-up slip", noteError: "a made-up refusal" });
+  const link = () => page.el("error-summary").querySelector("a").getAttribute("href");
+  assert.equal(link(), "#test_note");
+  tick(page, false);
+  assert.equal(link(), "#test");
+  tick(page, true);
+  assert.equal(link(), "#test_note");
+});
+
+test("a page without the test box still runs the rest of the script", () => {
+  const page = start({ noTest: true });
+  page.pageshow();
+  pick(page.el("photos"), pots(1, 1));
+  assert.deepEqual(labels(page), ["pot-1.jpg"]);
+});
+
 test("too few photos stop the submit before anything is sent", () => {
   const page = start();
   const event = page.el("drop-off-form").dispatch("submit");

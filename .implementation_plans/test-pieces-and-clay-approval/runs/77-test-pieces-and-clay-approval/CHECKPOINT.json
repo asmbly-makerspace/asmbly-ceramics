@@ -59,7 +59,8 @@
         77
       ],
       "refs": [],
-      "notes": "small review notes fixed in phase 3; existing bug: after Back, glaze choices stay hidden"
+      "notes": "small review notes fixed in phase 3; existing bug: after Back, glaze choices stay hidden",
+      "squashed_sha": "2f6d7feeaccd8441a59b6e034d22e79ea05985d6"
     },
     {
       "id": "phase-3-staff-correct-the-test-tick-and-note",
@@ -73,7 +74,16 @@
       "depends_on": [
         "2"
       ],
-      "status": "pending"
+      "status": "done",
+      "base_sha": "2f6d7feeaccd8441a59b6e034d22e79ea05985d6",
+      "review_rounds": 1,
+      "cold_review": "clean",
+      "closes": [
+        78
+      ],
+      "refs": [
+        77
+      ]
     },
     {
       "id": "phase-4-clay-bodies-approved-or-not",
@@ -215,6 +225,33 @@
       "ts": "2026-12-23T15:28:54Z",
       "type": "phase_done",
       "phase": "2"
+    },
+    {
+      "ts": "2026-12-23T15:28:56Z",
+      "type": "squash",
+      "unit": "phase-2",
+      "sha": "2f6d7feeaccd8441a59b6e034d22e79ea05985d6"
+    },
+    {
+      "ts": "2026-12-23T15:28:56Z",
+      "type": "phase_start",
+      "phase": "3"
+    },
+    {
+      "ts": "2026-12-23T15:47:01Z",
+      "type": "cold_review",
+      "phase": "3",
+      "verdicts": [
+        "APPROVED",
+        "CLEAR"
+      ],
+      "block": 0,
+      "warn": 1
+    },
+    {
+      "ts": "2026-12-23T15:47:01Z",
+      "type": "phase_done",
+      "phase": "3"
     }
   ]
 }
