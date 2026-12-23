@@ -8,11 +8,12 @@ test load can start firing and be fired with no drop-offs in it; any other load 
 Drop-offs are added and removed while the load is loading. While it is firing, a
 drop-off that went into the kiln but was missed can still be added, one at a time and
 only once staff confirm it (`AddWhileFiring`); nothing is removed. A fired load's
-contents and its drop-offs never change. A load started by mistake can be deleted while
-it is loading or firing: its drop-offs go back to waiting, and the load is kept, marked
-deleted with who deleted it and when, but no list or page shows it again. A load holds
-at most `LOAD_CAPACITY` drop-offs, because firing commits the load, each drop-off and
-each ready email in one transaction (decision 0002).
+contents and its drop-offs never change, except a drop-off's test tick and note (#78,
+`dropoff.change_test`). A load started by mistake can be deleted while it is loading or
+firing: its drop-offs go back to waiting, and the load is kept, marked deleted with who
+deleted it and when, but no list or page shows it again. A load holds at most
+`LOAD_CAPACITY` drop-offs, because firing commits the load, each drop-off and each ready
+email in one transaction (decision 0002).
 """
 
 import datetime as dt

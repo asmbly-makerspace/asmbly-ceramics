@@ -14,12 +14,13 @@ from asmbly_ceramics.domain.dropoff import Contact, DropOff, DropOffState, Rejec
 from asmbly_ceramics.domain.ids import DropOffId, ItemId
 from asmbly_ceramics.domain.limits import STUDIO_TZ
 from asmbly_ceramics.domain.photos import PhotoRef
-from asmbly_ceramics.domain.studio import ItemStatus, Studio
+from asmbly_ceramics.domain.studio import Approval, ItemStatus, Studio
 from asmbly_ceramics.mail.compose import FOOTER, JinjaComposer, austin_time, pickup_by
 from asmbly_ceramics.ports.composer import ComposedEmail, Composer, cid, outgoing
 from tests.domain.builders import (
     NOW,
     STAFF,
+    TEST_DROP_OFF_NOTE,
     TEST_EMAIL,
     TEST_MESSAGE,
     TEST_NAME,
@@ -64,6 +65,15 @@ def all_emails(drop_off: DropOff | None = None, studio: Studio | None = None) ->
 def test_jinja_composer_is_a_composer() -> None:
     composer: Composer = COMPOSER
     assert composer is COMPOSER
+
+
+def test_no_email_names_a_clay_body_or_its_status() -> None:
+    studio = a_studio()
+    clays = tuple(replace(clay, approval=Approval.NOT_APPROVED) for clay in studio.clay_bodies)
+    for kind, email in all_emails(studio=replace(studio, clay_bodies=clays)).items():
+        for part in (email.subject, email.text, email.html):
+            assert "pproved" not in part, kind
+            assert all(clay.name not in part for clay in clays), kind
 
 
 def test_each_email_has_its_subject_with_the_id() -> None:
@@ -221,6 +231,27 @@ def test_received_holds_the_id_pieces_firing_and_glaze_type() -> None:
     assert "Glaze (House dip glaze)" in email.html
     assert "Firing: Glaze (House dip glaze)" in email.text
     assert "We'll email you again when it's fired and ready for pickup." in email.html
+
+
+def test_received_says_a_test_is_one_and_nothing_otherwise() -> None:
+    a_test = COMPOSER.received(replace(a_glaze_drop_off(), test=True), a_studio(), cid)
+    other = COMPOSER.received(a_glaze_drop_off(), a_studio(), cid)
+    row = '<td style="padding:2px 16px 2px 0;font-weight:bold;">Test</td><td style="padding:2px 0;">Yes</td>'
+    assert row in a_test.html
+    assert "Firing: Glaze (House dip glaze)\nTest: Yes\nDropped off: " in a_test.text
+    assert ">Test</td>" not in other.html
+    assert "Test:" not in other.text
+    assert "Firing: Glaze (House dip glaze)\nDropped off: " in other.text
+    assert a_test.subject == other.subject
+
+
+def test_no_email_holds_a_tests_note_and_only_received_says_test() -> None:
+    drop_off = a_drop_off(12, test=True, test_note=TEST_DROP_OFF_NOTE)
+    plain = all_emails(a_drop_off(12))
+    for kind, email in all_emails(drop_off).items():
+        for part in (email.subject, email.html, email.text):
+            assert "iron wash" not in part
+        assert (email == plain[kind]) is (kind != "received"), kind
 
 
 def test_one_piece_is_singular() -> None:

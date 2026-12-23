@@ -49,6 +49,7 @@ def console_services(world: World) -> ConsoleServices:
         preview_rejection=world.preview,
         reject_drop_off=world.reject,
         undo_rejection=world.undo,
+        correct_drop_off=world.correct,
         delete_drop_off=world.delete_drop_off,
         retry_email=world.retry_email,
         emails_needing_attention=world.emails_needing_attention,
@@ -82,6 +83,7 @@ def console_services(world: World) -> ConsoleServices:
         delete_item=world.delete_item,
         set_default_program=world.set_default_program,
         set_kiln_counts=world.set_kiln_counts,
+        set_clay_approval=world.set_clay_approval,
         record_new_elements=world.record_new_elements,
         weekly_counts=world.counts,
     )
@@ -144,6 +146,8 @@ class Console:
         name: str = TEST_NAME,
         firing_type: str = "bisque",
         glaze_type: str | None = None,
+        test: bool = False,
+        test_note: str = "",
     ) -> DropOffId:
         """A drop-off made through the form, from its own made-up device and recipient."""
         request = a_request(
@@ -154,6 +158,8 @@ class Console:
             name=name,
             firing_type=firing_type,
             glaze_type=glaze_type,
+            test=test,
+            test_note=test_note,
         )
         return self.world.submit(request).view.id
 
@@ -161,6 +167,9 @@ class Console:
         drop_off = self.world.records.drop_off(id)
         assert drop_off is not None
         return str(drop_off.version)
+
+
+TEST_TAG = '<span class="tag tag-test">Test</span>'  # beside a test drop-off's ID
 
 
 def events(caplog: pytest.LogCaptureFixture) -> list[tuple[str, str | None]]:
@@ -185,4 +194,4 @@ def console(world: World) -> Iterator[Console]:
         yield Console(client, world)
 
 
-__all__ = ["OUTSIDER", "Console", "console", "events", "page_csrf", "query_of", "world"]
+__all__ = ["OUTSIDER", "TEST_TAG", "Console", "console", "events", "page_csrf", "query_of", "world"]

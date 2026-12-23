@@ -14,12 +14,14 @@ import pytest
 
 from asmbly_ceramics.domain.email import EmailKind
 from asmbly_ceramics.domain.ids import ItemId
-from asmbly_ceramics.domain.studio import CatalogList, ItemStatus
+from asmbly_ceramics.domain.studio import Approval, CatalogList, ItemStatus
+from asmbly_ceramics.ports.records import CommitOutcomeUnknown
 from asmbly_ceramics.ports.staff import StaffMember
 from asmbly_ceramics.use_cases import settings as use_case
+from asmbly_ceramics.use_cases.notes import NoteInput
 from asmbly_ceramics.web.console import settings as page
 from asmbly_ceramics.web.console.session import SESSION_COOKIE
-from tests.domain.builders import STAFF, a_sending_address, an_address
+from tests.domain.builders import STAFF, TEST_NOTE_TEXT, a_sending_address, an_address
 from tests.use_cases.flows import ATHENA, STAFF_EMAIL, STAFF_MEMBER, fired, send_all
 from tests.web.console.conftest import Console, events
 
@@ -413,11 +415,18 @@ def test_adding_items_with_their_flags(staff: Console) -> None:
 
 
 @pytest.mark.parametrize(
-    ("slug", "tags"),
-    [("reasons", True), ("glaze-types", False), ("cones", False), ("clay-bodies", False)],
+    ("slug", "tags", "fields"),
+    [
+        ("reasons", True, {}),
+        ("glaze-types", False, {}),
+        ("cones", False, {}),
+        ("clay-bodies", False, {"approval": "approved"}),
+    ],
 )
-def test_only_a_list_with_a_flag_has_a_tags_column(staff: Console, slug: str, tags: bool) -> None:
-    assert list_post(staff, slug, "add", name="Made Up Item").status_code == 303
+def test_only_a_list_with_a_flag_has_a_tags_column(
+    staff: Console, slug: str, tags: bool, fields: dict[str, str]
+) -> None:
+    assert list_post(staff, slug, "add", name="Made Up Item", **fields).status_code == 303
     page = text(staff.get(f"/console/settings/{slug}"))
     assert "Made Up Item" in page  # the list has rows, so its table shows
     assert ('<th scope="col">Tags</th>' in page) is tags
@@ -467,8 +476,6 @@ def test_settings_changes_log_no_address_or_hours(staff: Console, caplog: pytest
 
 
 def test_a_save_whose_outcome_is_unknown_says_to_check(staff: Console) -> None:
-    from asmbly_ceramics.ports.records import CommitOutcomeUnknown
-
     staff.world.studio()  # seeded first: the failure is the save's
     staff.world.records.fail_next_commit_with = CommitOutcomeUnknown("RequestTimeout")
     answer = save(staff, pickup_window_days="10")
@@ -528,7 +535,8 @@ def test_add_cone(staff: Console, caplog: pytest.LogCaptureFixture) -> None:
 
 
 def test_add_retire_restore_delete_clay_body(staff: Console) -> None:
-    assert list_post(staff, "clay-bodies", "add", name="Speckled Buff").status_code == 303
+    added = list_post(staff, "clay-bodies", "add", name="Speckled Buff", approval="not_approved")
+    assert added.status_code == 303
     clay = ItemId("speckled-buff")
     assert list_post(staff, "clay-bodies", "retire", item=clay).status_code == 303
     assert staff.world.studio().item(CatalogList.CLAY_BODIES, clay).status is ItemStatus.RETIRED
@@ -537,7 +545,10 @@ def test_add_retire_restore_delete_clay_body(staff: Console) -> None:
     answer = list_post(staff, "clay-bodies", "delete", item=clay)
     assert answer.headers["location"] == "/console/settings/clay-bodies?view=retired&done=deleted"
     assert "Deleted clay body Speckled Buff" in text(staff.get(HISTORY))
-    assert list_post(staff, "clay-bodies", "add", name="").status_code == 400
+    unnamed = list_post(staff, "clay-bodies", "add", name="", approval="approved")
+    assert unnamed.status_code == 400
+    assert 'id="add-clay-bodies-error">Enter a name.' in unnamed.text
+    assert 'id="add-clay-bodies-approval-approved" name="approval" value="approved" checked' in unnamed.text
 
 
 def test_a_cone_named_by_a_default_program_cannot_be_deleted(staff: Console) -> None:
@@ -650,6 +661,7 @@ def test_firing_types_table_shows_the_program_or_none(staff: Console) -> None:
     [
         ("kilns", "helios", "counts", "counts-helios-since_elements"),
         ("firing-types", "glaze", "program", "prog-glaze-cone"),
+        ("clay-bodies", "cinco-blanco", "approval", "approval-cinco-blanco-approved"),
     ],
 )
 def test_edit_opens_one_row(staff: Console, slug: str, item: str, form: str, first: str) -> None:
@@ -801,6 +813,7 @@ def alert_of(answer: httpx2.Response) -> str:
         ("kilns", "athena", "Athena", {}, 400),  # the last active kiln
         ("kilns", "helios", "Helios", {"version": "0"}, 409),
         ("firing-types", "glaze", "Glaze", {"version": "0"}, 409),
+        ("clay-bodies", "cinco-blanco", "Cinco Blanco", {"version": "0"}, 409),
     ],
 )
 def test_a_refused_or_conflicted_retire_reopens_its_edit_row(
@@ -960,8 +973,6 @@ def test_each_conflict(staff: Console, path: str) -> None:
 
 @pytest.mark.parametrize("path", [PROGRAM, COUNTS, ELEMENTS])
 def test_each_outcome_unknown_says_to_check(staff: Console, path: str) -> None:
-    from asmbly_ceramics.ports.records import CommitOutcomeUnknown
-
     staff.world.studio()
     staff.world.records.fail_next_commit_with = CommitOutcomeUnknown("RequestTimeout")
     answer = counts_post(staff, path, since_elements="1", all_time="2", cone="item-5", confirm="1")
@@ -977,6 +988,11 @@ def test_each_outcome_unknown_says_to_check(staff: Console, path: str) -> None:
         f"{SETTINGS}/kilns/no-such-kiln/counts",
         f"{SETTINGS}/kilns/glaze/new-elements",
         f"{SETTINGS}/kilns/NOT_AN_ID/counts",
+        f"{SETTINGS}/clay-bodies/no-such-clay/approval",
+        f"{SETTINGS}/clay-bodies/helios/approval",
+        f"{SETTINGS}/clay-bodies/NOT_AN_ID/approval",
+        f"{SETTINGS}/cones/item-5/approval",  # no other list has a status
+        f"{SETTINGS}/kilns/helios/approval",
     ],
 )
 def test_unknown_item_404(staff: Console, path: str) -> None:
@@ -1092,6 +1108,172 @@ def test_the_program_form_offers_the_retired_cone_its_program_names(staff: Conso
     assert program.cone == "item-6"
 
 
+# --- a clay body's status (#79) -------------------------------------------------------------
+
+CLAYS = f"{SETTINGS}/clay-bodies"
+CINCO = ItemId("cinco-blanco")
+APPROVAL = f"{CLAYS}/{CINCO}/approval"
+
+
+def approval_post(console: Console, path: str = APPROVAL, **fields: str) -> httpx2.Response:
+    return console.post(path, {"version": version(console)} | fields)
+
+
+def approval_of(console: Console, clay: ItemId = CINCO) -> Approval | None:
+    return console.world.studio().item(CatalogList.CLAY_BODIES, clay).approval
+
+
+def checked(row: str) -> list[str]:
+    return re.findall(r'name="approval" value="([a-z_]+)" checked', row)
+
+
+def test_clay_bodies_show_not_set_until_staff_choose(staff: Console) -> None:
+    page = staff.get(CLAYS).text
+    assert '<th scope="col">Status</th>' in page
+    for clay in ("buffalo-wallow", "cinco-blanco", "cone-5-porcelain"):
+        assert '<td class="muted">Not set</td>' in row_of(page, clay)
+    opened = row_of(staff.get(f"{CLAYS}?edit={CINCO}").text, CINCO)
+    assert "<p>Now: Not set</p>" in opened
+    assert checked(opened) == []
+
+
+@pytest.mark.parametrize("slug", ["kilns", "firing-types", "glaze-types", "reasons", "cones"])
+def test_no_other_list_shows_or_asks_a_status(staff: Console, slug: str) -> None:
+    page = staff.get(f"{SETTINGS}/{slug}?add=1").text
+    assert '<th scope="col">Status</th>' not in page
+    assert 'name="approval"' not in page
+    assert list_post(staff, slug, "add", name="Made Up", approval="approved").status_code == 303  # ignored
+
+
+def test_adding_a_clay_body_asks_for_its_status(staff: Console) -> None:
+    form = staff.get(f"{CLAYS}?add=1").text.split('id="add"')[1].split("</section>")[0]
+    assert "<legend>Status</legend>" in form
+    assert re.findall(r'type="radio"[^>]* value="([a-z_]+)"[^>]*> <span>([^<]+)</span>', form) == [
+        ("approved", "Approved"),
+        ("not_approved", "Not approved"),
+    ]
+    assert checked(form) == []
+    assert form.count("autofocus") == 1
+
+
+@pytest.mark.parametrize("fields", [{}, {"approval": ""}, {"approval": "<b>perhaps</b>"}])
+def test_adding_a_clay_body_without_a_status_says_so_and_adds_nothing(
+    staff: Console, fields: dict[str, str]
+) -> None:
+    before = staff.world.studio()
+    answer = list_post(staff, "clay-bodies", "add", name="Speckled Buff", **fields)
+    assert answer.status_code == 400
+    assert staff.world.studio() == before
+    form = answer.text.split('id="add"')[1].split("</section>")[0]
+    assert 'id="add-clay-bodies-approval-error">Choose Approved or Not approved.</p>' in form
+    assert 'aria-describedby="add-clay-bodies-approval-error"' in form
+    assert 'value="Speckled Buff"' in form  # the typed name kept
+    assert 'id="add-clay-bodies-error"' not in form  # not the name's fault
+    assert form.count("autofocus") == 1
+    assert re.search(r'id="add-clay-bodies-approval-approved"[^>]* autofocus', form)
+    assert "perhaps" not in answer.text
+
+
+def test_adding_a_clay_body_with_a_status(staff: Console) -> None:
+    chosen = {"name": "Speckled Buff", "approval": "not_approved"}
+    stale = list_post(staff, "clay-bodies", "add", version="0", **chosen)
+    assert stale.status_code == 409
+    assert checked(stale.text) == ["not_approved"]
+    assert list_post(staff, "clay-bodies", "add", **chosen).status_code == 303
+    assert approval_of(staff, ItemId("speckled-buff")) is Approval.NOT_APPROVED
+    assert "<td>Not approved</td>" in row_of(staff.get(CLAYS).text, "speckled-buff")
+    assert "Added clay body Speckled Buff: Not approved" in text(staff.get(HISTORY))
+
+
+def test_a_clay_body_in_use_changes_status(staff: Console) -> None:
+    load = staff.world.start_load(ATHENA, ItemId("bisque"), None, STAFF_MEMBER)
+    staff.world.write_note(load.id, NoteInput(TEST_NOTE_TEXT, (), (CINCO,), None), STAFF_MEMBER)
+
+    answer = approval_post(staff, approval="approved")
+
+    assert answer.status_code == 303
+    assert answer.headers["location"] == f"{CLAYS}?done=approval"
+    assert approval_of(staff) is Approval.APPROVED
+    page = staff.get(answer.headers["location"]).text
+    assert "Status saved." in page
+    row = row_of(page, CINCO)
+    assert "<td>Approved</td>" in row
+    assert "In use" in row
+    assert 'class="edit-row"' not in page
+    assert checked(row_of(staff.get(f"{CLAYS}?edit={CINCO}").text, CINCO)) == ["approved"]
+
+    approval_post(staff, approval="not_approved")
+    history = text(staff.get(HISTORY))
+    assert "Clay body Cinco Blanco: Not set → Approved" in history
+    changed = history.split("Clay body Cinco Blanco: Approved → Not approved")[1][:300]
+    assert STAFF in changed
+    assert "Nov 13" in changed
+
+
+def test_a_retired_clay_body_keeps_its_status_and_can_change_it(staff: Console) -> None:
+    approval_post(staff, approval="approved")
+    list_post(staff, "clay-bodies", "retire", item=CINCO)
+    row = row_of(staff.get(f"{CLAYS}?view=retired").text, CINCO)
+    assert "<td>Approved</td>" in row
+    edit = f'href="{CLAYS}?view=retired&amp;edit={CINCO}#approval-{CINCO}-approved">Edit'
+    assert edit in row
+    assert "Bring back</button>" in row
+    assert "Delete</button>" in row
+    opened = row_of(staff.get(f"{CLAYS}?view=retired&edit={CINCO}").text, CINCO)
+    assert "Retire</button>" not in opened
+    assert f'<a class="cancel" href="{CLAYS}?view=retired#item-{CINCO}">Cancel</a>' in opened
+
+    refused = approval_post(staff)
+    assert '<tr class="edit-row" id="item-cinco-blanco">' in refused.text  # in the retired view
+    answer = approval_post(staff, approval="not_approved")
+    assert answer.headers["location"] == f"{CLAYS}?view=retired&done=approval"
+    assert staff.world.studio().item(CatalogList.CLAY_BODIES, CINCO).retired
+
+
+@pytest.mark.parametrize("fields", [{}, {"approval": "<b>perhaps</b>"}])
+def test_saving_no_status_reopens_the_row_with_the_message(staff: Console, fields: dict[str, str]) -> None:
+    approval_post(staff, approval="approved")
+    before = staff.world.studio()
+    answer = approval_post(staff, **fields)
+    assert answer.status_code == 400
+    assert staff.world.studio() == before
+    assert "Check the status: the form shows what needs fixing." in alert_of(answer)
+    assert f'<a href="#item-{CINCO}">Go to Cinco Blanco</a>' in alert_of(answer)
+    row = row_of(answer.text, CINCO)
+    assert f'id="approval-{CINCO}-error">Choose Approved or Not approved.' in row
+    assert "<p>Now: Approved</p>" in row
+    assert checked(row) == []
+    assert "perhaps" not in answer.text
+
+
+def test_a_conflict_keeps_the_choice_beside_the_status_stored(staff: Console) -> None:
+    approval_post(staff, approval="approved")
+    before = staff.world.studio()
+    answer = approval_post(staff, approval="not_approved", version="0")
+    assert answer.status_code == 409
+    assert staff.world.studio() == before
+    assert "The settings changed while you were working." in alert_of(answer)
+    row = row_of(answer.text, CINCO)
+    assert "<p>Now: Approved</p>" in row
+    assert checked(row) == ["not_approved"]
+    assert f'name="version" value="{version(staff)}"' in row  # resubmittable as is
+
+
+def test_a_status_needs_csrf_and_the_group_and_says_when_unsure(staff: Console) -> None:
+    before = staff.world.studio()
+    fields = {"version": version(staff), "approval": "approved"}
+    assert staff.post(APPROVAL, fields, csrf=False).status_code == 403
+    assert staff.world.studio() == before
+    staff.world.records.fail_next_commit_with = CommitOutcomeUnknown("RequestTimeout")
+    unsure = staff.post(APPROVAL, fields)
+    assert unsure.status_code == 503
+    assert "may or may not have been saved" in unsure.text
+    staff.sign_in(groups=("front-desk",), username="front.desk")
+    before = staff.world.studio()
+    assert staff.post(APPROVAL, fields).status_code == 403
+    assert staff.world.studio() == before
+
+
 # --- the sections (settings A) -------------------------------------------------------------
 
 LIST_SLUGS = ["kilns", "firing-types", "glaze-types", "reasons", "cones", "clay-bodies"]
@@ -1199,6 +1381,9 @@ def test_active_and_retired_views(staff: Console, slug: str) -> None:
     if slug in ("kilns", "firing-types"):  # Retire is in each row's edit panel
         assert ">Edit<span" in active.text
         assert ">Edit<span" not in retired.text
+    elif slug == "clay-bodies":  # a retired one's status can still be changed (#79)
+        assert ">Edit<span" in active.text
+        assert ">Edit<span" in retired.text
     else:
         assert "Retire</button>" in active.text
     assert "Retire</button>" not in retired.text
@@ -1455,8 +1640,6 @@ def test_a_section_page_reads_the_studio_once(staff: Console) -> None:
 def test_a_list_change_whose_outcome_is_unknown_says_to_check(
     staff: Console, action: str, fields: dict[str, str]
 ) -> None:
-    from asmbly_ceramics.ports.records import CommitOutcomeUnknown
-
     staff.world.studio()
     staff.world.records.fail_next_commit_with = CommitOutcomeUnknown("RequestTimeout")
     answer = list_post(staff, "kilns", action, **fields)

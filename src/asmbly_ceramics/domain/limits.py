@@ -39,6 +39,8 @@ STEP_TIME_YEAR_MIN = 2000
 # A firing note (#17): its text, and the glaze types or clay bodies it is tagged with, each.
 NOTE_TEXT_MAX = 2000
 NOTE_TAGS_MAX = 20
+# What a test drop-off is testing (#77), counted after cleaning, as a firing note is.
+TEST_NOTE_MAX = 500
 
 
 @dataclass(frozen=True, slots=True)

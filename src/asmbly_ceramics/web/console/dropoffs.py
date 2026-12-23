@@ -1,10 +1,12 @@
 """One drop-off's page, its photos, the rejection preview, reject, undo, retrying an
-email (#3, #4, #5), and deleting one made by mistake or as a test.
+email (#3, #4, #5), correcting its test tick and note (#78), and deleting one made by
+mistake or only to try the form.
 
 The use cases decide every rule (who can be rejected, the message, the same-day undo,
 which email can be retried) and log what they did; a page turns their result or refusal
 into a response. The rejection message is a person's words: it travels only in a POST
-body and a hidden field, is shown escaped, and is never logged or put in a URL.
+body and a hidden field, is shown escaped, and is never logged or put in a URL. A test's
+note is too: a correction is only in a POST body and the refused form's text box.
 """
 
 from collections.abc import Mapping
@@ -16,12 +18,14 @@ from urllib.parse import quote
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 
-from asmbly_ceramics.domain.dropoff import DropOffState, require_deletable
+from asmbly_ceramics.domain.dropoff import DropOffState, can_change_test, require_deletable
 from asmbly_ceramics.domain.email import Email, EmailKind, EmailStatus, is_email_occasion
 from asmbly_ceramics.domain.errors import (
     DomainError,
     DropOffNotDeletable,
+    DropOffNotEditable,
     EmailNotRetryable,
+    InvalidDetails,
     ItemRetired,
     MessageRequired,
     MessageTooLong,
@@ -32,13 +36,14 @@ from asmbly_ceramics.domain.errors import (
     UnknownItem,
 )
 from asmbly_ceramics.domain.ids import DropOffId, ItemId, is_item_id
-from asmbly_ceramics.domain.limits import MESSAGE_MAX, PHOTOS_MAX, PHOTOS_MIN, STUDIO_TZ
+from asmbly_ceramics.domain.limits import MESSAGE_MAX, PHOTOS_MAX, PHOTOS_MIN, STUDIO_TZ, TEST_NOTE_MAX
 from asmbly_ceramics.domain.photos import PhotoRef, PhotoSize
 from asmbly_ceramics.domain.waiting import days_waiting
 from asmbly_ceramics.mail.compose import austin_day, austin_time
 from asmbly_ceramics.ports.composer import FROM_NAME
 from asmbly_ceramics.ports.errors import PhotosUnavailable
 from asmbly_ceramics.ports.records import CommitOutcomeUnknown, Conflict
+from asmbly_ceramics.use_cases.correct_drop_off import CorrectRequest
 from asmbly_ceramics.use_cases.reject import RejectRequest, UndoRequest
 from asmbly_ceramics.use_cases.view_drop_off import DropOffView
 from asmbly_ceramics.web.console.auth import require_staff, require_staff_for_photo, require_staff_post
@@ -52,6 +57,7 @@ from asmbly_ceramics.web.console.common import (
     services,
 )
 from asmbly_ceramics.web.errors import PageError
+from asmbly_ceramics.web.fields import message_for
 from asmbly_ceramics.web.security import csp
 
 KIND_LABELS = {
@@ -73,6 +79,7 @@ DONE = {
     "retried": "The email to {id} will be sent again.",
     "deleted": "{id} was deleted: its contact details and photos are gone. No one was emailed about it.",
 }
+TEST_SAVED = "{id}'s test details are saved. No one was emailed."  # shown in the Test section
 _FIELD_OF = {
     UnknownItem: "reason",
     ItemRetired: "reason",
@@ -150,12 +157,27 @@ class Panel:
     error: str | None = None
 
 
+@dataclass(frozen=True)
+class Correction:
+    """The Test section's form (#78): what it holds, the version its Save sends, and the
+    refusal next to the note. `stored_differs` shows what is stored now above it, after
+    someone else's change."""
+
+    test: bool
+    version: int
+    note: str = field(default="", repr=False)  # a person's words: never in a log or traceback
+    error: str | None = None
+    stored_differs: bool = False
+
+
 def _drop_off_page(
     request: Request,
     staff: Staff,
     view: DropOffView,
     *,
     panel: Panel | None = None,
+    correction: Correction | None = None,
+    test_notice: str | None = None,
     notice: str | None = None,
     problem: str | None = None,
     confirm_delete: bool = False,
@@ -188,6 +210,13 @@ def _drop_off_page(
         "can_delete": view.can_delete,
         "confirm_delete": confirm_delete and view.can_delete,
         "delete_error": delete_error,
+        "can_change_test": can_change_test(view.drop_off),
+        "correction": correction if can_change_test(view.drop_off) else None,
+        "test_notice": test_notice,
+        "test_note_max": TEST_NOTE_MAX,
+        "test_changed_on": austin_time(view.drop_off.test_changed_at, year=True)
+        if view.drop_off.test_changed_at
+        else "",
     }
     return render(request, "console/drop_off.html", context, staff, status=status)
 
@@ -219,7 +248,14 @@ async def drop_off_page(request: Request) -> Response:
     }
     notice = DONE[done].format(id=id) if agrees.get(done) else None
     panel = Panel(open=request.query_params.get("reject") == "1" and view.can_reject)
-    return _drop_off_page(request, staff, view, panel=panel, notice=notice)
+    drop_off = view.drop_off
+    correction = None
+    if request.query_params.get("edit") == "test":
+        correction = Correction(drop_off.test, drop_off.version, drop_off.test_note or "")
+    test_notice = TEST_SAVED.format(id=id) if done == "test-saved" and can_change_test(drop_off) else None
+    return _drop_off_page(
+        request, staff, view, panel=panel, correction=correction, test_notice=test_notice, notice=notice
+    )
 
 
 # --- GET /console/drop-offs/{id}/photos/{k}[/thumb] ------------------------------------------
@@ -369,6 +405,36 @@ async def undo(request: Request) -> Response:
         return _drop_off_page(request, staff, _view(request, id), problem=problem, status=409)
     done = "undone-contact" if undone.contact_the_person else "undone"
     return RedirectResponse(f"/console/drop-offs/{id}?done={done}", status_code=303)
+
+
+# --- POST .../test ---------------------------------------------------------------------------
+
+
+async def correct_test(request: Request) -> Response:
+    """Saves the test tick and note (#78), and nothing else. A refused form comes back open
+    with what was typed; nothing was stored."""
+    staff, form = await require_staff_post(request)
+    id = drop_off_id(request)
+    version = form_version(form)
+    test, note = form.get("test") == "1", form.get("test_note", "")
+    try:
+        services(request).correct_drop_off(CorrectRequest(id, test, note, version, staff.member))
+    except NotFound:
+        raise not_found(id) from None
+    except CommitOutcomeUnknown:
+        raise PageError(503, MAYBE_SAVED) from None
+    except InvalidDetails as refused:
+        # The version sent, not today's: a change since this one was read is still a conflict.
+        typed = Correction(test, version, note, error=message_for(refused.errors["test_note"]))
+        return _drop_off_page(request, staff, _view(request, id), correction=typed, status=400)
+    except DropOffNotEditable as refused:
+        return _drop_off_page(request, staff, _view(request, id), problem=refused.message, status=400)
+    except Conflict:
+        view = _view(request, id)
+        problem = f"{id} changed while you were looking. Check it and try again."
+        typed = Correction(test, view.drop_off.version, note, stored_differs=True)
+        return _drop_off_page(request, staff, view, correction=typed, problem=problem, status=409)
+    return RedirectResponse(f"/console/drop-offs/{id}?done=test-saved#test", status_code=303)
 
 
 # --- POST .../emails/{kind}/retry ------------------------------------------------------------

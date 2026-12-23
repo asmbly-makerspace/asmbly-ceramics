@@ -447,6 +447,6 @@ def test_settings_tables_line_up_their_numbers_and_keep_edit_on_a_phone() -> Non
     panel = _body(rules, ".edit-row .edit-panel")
     assert panel.strip().startswith("margin:")
     assert panel.count(":") == 1
-    for table in ("_kilns_table.html", "_firing_types_table.html"):
+    for table in ("_kilns_table.html", "_firing_types_table.html", "_clay_bodies_table.html"):
         page = (WEB / "templates" / "console" / "settings" / table).read_text()
         assert page.count("use-col") == 2, table  # its header and its cell

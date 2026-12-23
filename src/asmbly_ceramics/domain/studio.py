@@ -80,6 +80,26 @@ class ItemStatus(StrEnum):
     RETIRED = "retired"
 
 
+class Approval(StrEnum):
+    """A clay body's standing status (#79). It blocks nothing, and is separate from a
+    firing note's own ruling and from the item being retired."""
+
+    APPROVED = "approved"
+    NOT_APPROVED = "not_approved"
+
+
+_APPROVAL_LABELS: Mapping[Approval | None, str] = {
+    Approval.APPROVED: "Approved",
+    Approval.NOT_APPROVED: "Not approved",
+    None: "Not set",
+}
+
+
+def approval_label(approval: Approval | None) -> str:
+    """The words staff see: "Approved", "Not approved" or "Not set"."""
+    return _APPROVAL_LABELS[approval]
+
+
 @dataclass(frozen=True, slots=True)
 class KilnCounts:
     """A kiln's firing counts as staff typed them (#42), as of a time: the firings since its
@@ -99,6 +119,7 @@ class CatalogItem:
     needs_message: bool = False  # reasons only
     default_program: Program | None = None  # firing types only: fills a new load's record
     counts: KilnCounts | None = None  # kilns only
+    approval: Approval | None = None  # clay bodies only; None until staff choose
 
     @property
     def retired(self) -> bool:
@@ -113,7 +134,7 @@ def _catalog(*names: str) -> tuple[CatalogItem, ...]:
 
 
 # The lists #42 and #17 add, as the studio's workbook has them. A studio stored before
-# them reads with these.
+# them reads with these. The clay bodies have no status until staff choose one (#79).
 STARTING_CONES = _catalog("^06", "^5", "^6")
 STARTING_CLAY_BODIES = _catalog("Buffalo Wallow", "Cinco Blanco", "Cone 5 Porcelain")
 STARTING_RECEIVED_EMAILS_PER_DAY = 300  # decision 0008
@@ -286,12 +307,17 @@ def add_item(
     *,
     needs_glaze_type: bool = False,
     needs_message: bool = False,
+    approval: Approval | None = None,
 ) -> tuple[Studio, SettingChange]:
+    """A new active item. A clay body needs an approval (#79): `InvalidSetting` without one,
+    once its name is accepted. `DuplicateItem`."""
     _check_change(by, at)
     if needs_glaze_type and which is not CatalogList.FIRING_TYPES:
         raise ValueError("only a firing type can need a glaze type")
     if needs_message and which is not CatalogList.REASONS:
         raise ValueError("only a reason can need a message")
+    if approval is not None and which is not CatalogList.CLAY_BODIES:
+        raise ValueError("only a clay body is approved or not")
     name = unicodedata.normalize("NFC", name.strip())
     if not name:
         raise InvalidSetting("name", "Enter a name.")
@@ -300,13 +326,17 @@ def add_item(
     items = studio.items(which)
     if any(item.name.casefold() == name.casefold() for item in items):
         raise DuplicateItem(_KIND[which], name)
+    what = f"Added {_KIND[which]} {name}"
+    if which is CatalogList.CLAY_BODIES:
+        what += f": {approval_label(_chosen(approval))}"
     item = CatalogItem(
         new_item_id(name, [item.id for item in items]),
         name,
         needs_glaze_type=needs_glaze_type,
         needs_message=needs_message,
+        approval=approval,
     )
-    return _with_items(studio, which, (*items, item)), SettingChange(at, by, f"Added {_KIND[which]} {name}")
+    return _with_items(studio, which, (*items, item)), SettingChange(at, by, what)
 
 
 def retire_item(
@@ -448,6 +478,22 @@ def record_new_elements(
     return studio, SettingChange(at, by, f"New elements in {item.name}")
 
 
+def set_clay_approval(
+    studio: Studio, id: ItemId, approval: Approval | None, by: str, at: datetime
+) -> tuple[Studio, SettingChange | None]:
+    """The clay body's status (#79), whether it is active or retired, used or not.
+    `UnknownItem`; `InvalidSetting` when none was chosen: there is no way back to "Not
+    set". No change (None) when it is the same."""
+    _check_change(by, at)
+    item = studio.item(CatalogList.CLAY_BODIES, id)
+    chosen = _chosen(approval)
+    if chosen is item.approval:
+        return studio, None
+    studio = _replace_item(studio, CatalogList.CLAY_BODIES, replace(item, approval=chosen))
+    old, new = approval_label(item.approval), approval_label(chosen)
+    return studio, SettingChange(at, by, f"Clay body {item.name}: {old} → {new}")
+
+
 def names_cone(studio: Studio, cone: ItemId) -> bool:
     """A firing type's default program names `cone`, so it counts as used (`is_item_used`)."""
     return any(
@@ -471,6 +517,12 @@ def _cone_name(studio: Studio, cone: ItemId) -> str:
         if item.id == cone:
             return item.name
     return str(cone)  # a deleted cone: never, while a program names it (`is_item_used`)
+
+
+def _chosen(approval: Approval | None) -> Approval:
+    if approval is None:
+        raise InvalidSetting("approval", "Choose Approved or Not approved.")
+    return approval
 
 
 def _count(field: str, text: str) -> int:

@@ -10,7 +10,7 @@ decided and why is in
 Built, and tested without AWS: the domain model (`src/asmbly_ceramics/domain/`), the
 ports (`ports/`), in-memory fakes of them (`adapters/memory/`), the use cases
 (`use_cases/`: submit a drop-off, the waiting list, search, one drop-off, rejection,
-loads (with each load's firing record and history), firing notes and their search, the
+correcting a test tick and note, loads (with each load's firing record and history), firing notes and their search, the
 firing log, settings, the daily close, counts, emails needing attention), the email composer
 and its templates (`mail/`), the AWS adapters (`adapters/aws/`: DynamoDB records,
 counters and rate limiter, the S3 photo store, the SES mailer, Cognito staff tokens,
@@ -72,8 +72,8 @@ What the domain code settles, beyond the stories:
 
 | Part | Who uses it | Stories |
 | --- | --- | --- |
-| **Drop-off form**: public, no sign-in, phone-friendly, reached by the studio's QR code; shows the new ID (`AC-1`, `AC-2`, …) at once | Anyone dropping off | #2 |
-| **Staff console**: the waiting list, search, loads (with each load's firing record and notes), rejections, the firing log, the notes search, settings and their history, weekly counts | Ceramics staff (the `ceramics` staff group) | #3, #4, #5, #6, #7, #17, #42 |
+| **Drop-off form**: public, no sign-in, phone-friendly, reached by the studio's QR code; shows the new ID (`AC-1`, `AC-2`, …) at once | Anyone dropping off | #2, #77 |
+| **Staff console**: the waiting list, search, loads (with each load's firing record and notes), rejections, the firing log, the notes search, settings and their history, weekly counts | Ceramics staff (the `ceramics` staff group) | #3, #4, #5, #6, #7, #17, #42, #77, #78, #79 |
 | **Emails**: received, ready for pickup (after firing), needs attention (rejected); each with the drop-off's photos in the email, from the sending address set in the console | The person who dropped off | #2, #4, #5, #6 |
 | **Photo storage**: 1 to 6 photos per drop-off, private in S3, seen only through the console | Ceramics staff | #2, #3 |
 | **Closing**: once the pickup window has passed, a drop-off closes and its personal details and photos are deleted | Nobody sees it run | #7 |
@@ -82,19 +82,35 @@ What the domain code settles, beyond the stories:
 ### The domain, as the stories describe it
 
 - A **drop-off** has an ID, the person's name, email and phone, a number of pieces
-  (1 to 50), a firing type (bisque or glaze), a glaze type (glaze only), and 1 to 6
-  photos. It is *waiting*, then in a load, *fired*, or *rejected* (with a reason and an
-  optional message; undoable the same day), and finally *closed*, which keeps the ID,
+  (1 to 50), a firing type (bisque or glaze), a glaze type (glaze only), 1 to 6
+  photos, and whether the whole drop-off is a test. It is *waiting*, then in a load,
+  *fired*, or *rejected* (with a reason and an optional message; undoable the same day), and finally *closed*, which keeps the ID,
   dates, firing type, pieces, load and reason and deletes everything personal. A waiting
-  drop-off made by mistake (or as a test) can be *deleted* by staff after they type its
-  ID: like a close, but at once and with no email, its details and photos are deleted
+  drop-off made by mistake (or only to try the form) can be *deleted* by staff after they
+  type its ID: like a close, but at once and with no email, its details and photos are deleted
   and it leaves every list and count, while its ID still finds it. A drop-off still
   waiting after 60 days shows as overdue.
+- A **test drop-off** (#77) is one the person ticked "This is a test" for on the form; the
+  tick covers every piece in it. It can carry a note of what is being tested, up to 500
+  characters; a drop-off that isn't a test has none. The server refuses a note holding
+  something shaped like an email address or a phone number, with the check firing notes
+  use (`domain/plain_text.py`). The close keeps the tick and the note, and deleting the
+  drop-off clears the note at once
+  ([decision 0011](decisions/0011-a-test-drop-offs-note-is-kept-past-the-close.md)). The
+  ID page and the received email say "Test: Yes", never the note. The console shows a
+  "Test" tag beside the drop-off's ID in the waiting list, the search results, a load's
+  waiting list and contents, and on its own page; the note is on the last two, closed
+  drop-offs included. The tick is separate from a load's test firing: neither sets nor
+  checks the other. Staff can correct the tick and the note on the drop-off's page (#78)
+  in every state but deleted, with the form's rules; unticking deletes the note. The page
+  says which staff username last changed them and when. The text replaced is kept nowhere
+  in the record, and the correction changes nothing else and emails no one.
 - A **load** is a kiln, a firing type and a date. It goes *loading → firing → fired*;
   drop-offs are added and removed while it is loading; while it is firing, a missed
   drop-off can still be added, one at a time and after a confirm, with a history line;
-  a fired load and its drop-offs can't change. A load started by mistake (or for a
-  test) can be deleted while it is loading or firing, after staff type its ID to
+  a fired load and its drop-offs can't change, except a drop-off's test tick and
+  note. A load started by mistake (or only to
+  try the console) can be deleted while it is loading or firing, after staff type its ID to
   confirm: its drop-offs go back to waiting, and the load is kept, marked *deleted*
   with who did it and when, but shown nowhere again (a soft delete, so the functions
   need no `DeleteItem` right). Every fired drop-off belongs to exactly one load. With
@@ -149,7 +165,13 @@ What the domain code settles, beyond the stories:
   retired, not deleted. A firing type can carry a **default program** that fills each
   new load's record, and a kiln its **firing counts** (since new elements and all time,
   as of when they were set), which "New elements fitted…" resets, after a confirm, so its
-  next firing is number 1.
+  next firing is number 1. A clay body has a **status**, approved or not approved
+  (#79): chosen when it is added, "Not set" for those listed before, and changed at any
+  time. It shows beside the name in a note's tag boxes and in the notes search's
+  filter, and blocks nothing. It is not a note's ruling (that is what one note says of
+  one firing, and no status changes it) and not retiring (a clay that isn't approved
+  stays in the list, and a retired one keeps its status). It is shown to staff only:
+  never on the public form, in an email or on the kiln schedule (#9).
 
 ## The shape of the code
 
@@ -175,9 +197,9 @@ The console's pages follow two patterns. Colours say what a control is: Asmbly p
 an action, ceramics pink for where things stand, red only for delete. And "read, then
 Edit": a page shows facts as plain text, and one Edit per row or block swaps that part
 for its form on the server with `?edit=<what>` (a load's details, firing record, notes
-or a step's time and who: `LoadEdit` in `web/console/loads.py`; a kiln's or firing
-type's row: the `edit` query of `web/console/settings.py`). Cancel and Save swap it
-back. There is no JavaScript for it and no `<details>` in the console. Settings are one
+or a step's time and who: `LoadEdit` in `web/console/loads.py`; a kiln's, firing
+type's or clay body's row: the `edit` query of `web/console/settings.py`). Cancel and
+Save swap it back. There is no JavaScript for it and no `<details>` in the console. Settings are one
 page per section at `/console/settings/<section>` (`kilns`, `firing-types`,
 `glaze-types`, `reasons`, `cones`, `clay-bodies`, `emails`, `history`; `Section` in
 `web/console/settings.py`), and a load's page shows the waiting list beside the load
@@ -220,6 +242,10 @@ A later choice that changes one of these needs a new decision record.
 setting, and a limit per recipient address, with an alarm on the mailer's send volume;
 both are built, planned in
 [harden-outgoing-email](../.implementation_plans/harden-outgoing-email/README.md).
+[Decision 0011](decisions/0011-a-test-drop-offs-note-is-kept-past-the-close.md)
+(proposed) keeps what a test drop-off is testing after the close, shown to staff only;
+the form, the console and staff's corrections have it, planned in
+[test-pieces-and-clay-approval](../.implementation_plans/test-pieces-and-clay-approval/README.md).
 [Decision 0010](decisions/0010-the-form-starts-from-a-snapstart-snapshot.md)
 (proposed) adds to the hosting: the HTTP API invokes the form's function through a
 `live` alias in both environments, and in prod the function starts from a Lambda

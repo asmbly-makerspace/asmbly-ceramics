@@ -20,6 +20,7 @@ from asmbly_ceramics.domain.limits import (
     DEVICE_LIMIT,
     PHOTO_MAX_BYTES,
     RECIPIENT_LIMIT,
+    TEST_NOTE_MAX,
     RateLimit,
 )
 from asmbly_ceramics.domain.photos import PhotoRefusal
@@ -32,8 +33,16 @@ from asmbly_ceramics.use_cases.limits import RECEIVED_CAP_KEY
 from asmbly_ceramics.web.errors import TRY_AGAIN
 from asmbly_ceramics.web.fields import MESSAGES, PHOTO_MESSAGES, field_messages, message_for
 from asmbly_ceramics.web.security import RECEIVED_COOKIE, sign, verify
-from tests.domain.builders import TEST_EMAIL, TEST_NAME, TEST_PHONE, TEST_PHONE_DIGITS, an_address
+from tests.domain.builders import (
+    TEST_DROP_OFF_NOTE,
+    TEST_EMAIL,
+    TEST_NAME,
+    TEST_PHONE,
+    TEST_PHONE_DIGITS,
+    an_address,
+)
 from tests.web.conftest import ADDRESS, PHOTO, SAME_ORIGIN, SITE, Site, set_cap
+from tests.web.test_logging import holds
 
 NAME = MESSAGES["name.required"]
 EMAIL = MESSAGES["email.invalid"]
@@ -125,6 +134,127 @@ def test_each_missing_or_bad_field_shows_its_message_and_saves_nothing(
     assert all_drop_offs(site) == []
     assert site.world.records.emails_in(set(EmailStatus)) == []
     assert site.world.photos.kept_count(DropOffId(1)) == 0
+
+
+def test_a_test_drop_off_is_stored_with_its_note(site: Site) -> None:
+    answer = site.submit(site.details(test="1", test_note=f"{TEST_DROP_OFF_NOTE}\r\non two tiles "))
+    assert answer.status_code == 303
+    assert "note" not in answer.headers["location"]
+    [drop_off] = all_drop_offs(site)
+    assert drop_off.test is True
+    assert drop_off.test_note == f"{TEST_DROP_OFF_NOTE}\non two tiles"
+
+
+def test_the_note_is_optional(site: Site) -> None:
+    assert site.submit(site.details(test="1", test_note="  ")).status_code == 303
+    [drop_off] = all_drop_offs(site)
+    assert (drop_off.test, drop_off.test_note) == (True, None)
+
+
+def test_an_unticked_drop_off_stores_no_note(site: Site) -> None:
+    assert site.submit(site.details(test_note=TEST_DROP_OFF_NOTE)).status_code == 303
+    [drop_off] = all_drop_offs(site)
+    assert (drop_off.test, drop_off.test_note) == (False, None)
+
+
+@pytest.mark.parametrize("value", ["", "0", "on", "true", "11", " 1"])
+def test_another_value_of_the_box_is_not_a_test(site: Site, value: str) -> None:
+    assert site.submit(site.details(test=value, test_note=TEST_DROP_OFF_NOTE)).status_code == 303
+    [drop_off] = all_drop_offs(site)
+    assert (drop_off.test, drop_off.test_note) == (False, None)
+
+
+@pytest.mark.parametrize(
+    ("note", "kind"),
+    [
+        (TEST_DROP_OFF_NOTE + "x" * TEST_NOTE_MAX, "too_long"),
+        (f"{TEST_DROP_OFF_NOTE} ask {TEST_EMAIL}", "personal"),
+        (f"{TEST_DROP_OFF_NOTE} call {TEST_PHONE}", "personal"),
+        (TEST_DROP_OFF_NOTE + "\x07", "plain"),
+    ],
+    ids=["too_long", "personal-email", "personal-phone", "plain"],
+)
+def test_a_refused_note_keeps_everything(site: Site, note: str, kind: str) -> None:
+    photo = site.world.uploaded(PHOTO)[0]
+    fields = site.details(
+        test="1", test_note=note, firing_type="glaze", glaze_type="house-dip-glaze", slot=[photo]
+    )
+
+    answer = site.submit(fields)
+
+    assert answer.status_code == 400
+    assert "location" not in answer.headers
+    page = html.unescape(answer.text)
+    assert message_next_to(answer.text, "test_note") == MESSAGES[f"test_note.{kind}"]
+    assert "There is 1 problem with your drop-off." in page
+    assert '<a href="#test_note">' in page
+    assert '<div class="field field-invalid" id="test-note-field">' in page
+    assert 'aria-describedby="test_note-hint test_note-error" aria-invalid="true">' in page
+    assert 'name="test" value="1" checked' in page
+    assert f">{note}</textarea>" in page
+    for name in ("name", "email", "phone", "pieces", "submission"):
+        assert f'value="{fields[name]}"' in page, name
+    for chosen in ("glaze", "house-dip-glaze"):
+        assert f'value="{chosen}" checked' in page, chosen
+    assert f'name="slot" value="{photo}"' in page
+    assert all_drop_offs(site) == []
+    assert site.world.records.emails_in(set(EmailStatus)) == []
+
+    again = site.submit({**fields, "test_note": TEST_DROP_OFF_NOTE})  # the same token and photo
+    assert again.status_code == 303
+    [drop_off] = all_drop_offs(site)
+    assert drop_off.test_note == TEST_DROP_OFF_NOTE
+
+
+def test_the_note_s_messages_name_it_and_say_what_to_do() -> None:
+    """Each shows in the summary, away from its field, and in the console's edit form."""
+    for kind in ("plain", "too_long"):
+        assert "note on what is being tested" in MESSAGES[f"test_note.{kind}"]
+    assert "Delete the note and type it again." in MESSAGES["test_note.plain"]
+    assert f"{TEST_NOTE_MAX} characters or fewer" in MESSAGES["test_note.too_long"]
+
+
+def test_a_note_is_kept_when_another_field_is_refused(site: Site) -> None:
+    page = site.submit(site.details(test="1", test_note=TEST_DROP_OFF_NOTE, name="")).text
+    assert 'name="test" value="1" checked' in page
+    assert f">{TEST_DROP_OFF_NOTE}</textarea>" in page
+    assert 'id="test_note-error"' not in page
+
+
+def test_the_note_is_shown_escaped_on_the_refused_form(site: Site) -> None:
+    markup = "</textarea><script>alert(1)</script>"
+    answer = site.submit(site.details(test="1", test_note=markup, name=""))
+    assert answer.status_code == 400
+    assert "<script>alert(1)" not in answer.text
+    assert "&lt;/textarea&gt;&lt;script&gt;alert(1)&lt;/script&gt;</textarea>" in answer.text
+
+
+def test_a_full_note_of_four_byte_characters_fits_the_body_limit(site: Site) -> None:
+    note = "\N{AMPHORA}" * TEST_NOTE_MAX
+    slots = list(site.world.uploaded(*[PHOTO] * 6))
+    answer = site.submit(site.details(test="1", test_note=note, slot=slots, name="\N{AMPHORA}" * 100))
+    assert answer.status_code == 303
+    [drop_off] = all_drop_offs(site)
+    assert drop_off.test_note == note
+
+
+def test_the_id_page_says_test_yes_and_never_the_note(site: Site) -> None:
+    site.submit(site.details())
+    assert "<dt>Test</dt>" not in received_page(site)
+    site.submit(site.details(test="1", test_note=TEST_DROP_OFF_NOTE))
+    page = received_page(site)
+    assert "<dt>Test</dt><dd>Yes</dd>" in page
+    assert TEST_DROP_OFF_NOTE not in page
+
+
+def test_a_note_is_never_logged(site: Site, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    refused = site.submit(site.details(test="1", test_note=f"{TEST_DROP_OFF_NOTE} {TEST_EMAIL}"))
+    kept = site.submit(site.details(test="1", test_note=TEST_DROP_OFF_NOTE))
+    assert (refused.status_code, kept.status_code) == (400, 303)
+    assert "test_note" in [vars(r).get("fields") for r in caplog.records]  # the field's name only
+    for record in caplog.records:
+        assert not holds(record, TEST_DROP_OFF_NOTE), record.getMessage()
 
 
 def test_a_retired_firing_or_glaze_type_is_refused(site: Site) -> None:
@@ -485,6 +615,9 @@ def test_every_message_key_has_a_message() -> None:
         "firing_type.unknown",
         "glaze_type.unknown",
         "glaze_type.not_allowed",
+        "test_note.plain",
+        "test_note.too_long",
+        "test_note.personal",
         "photos.count",
         "form.expired",
     }

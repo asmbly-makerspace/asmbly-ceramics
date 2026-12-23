@@ -9,6 +9,7 @@ import dataclasses
 import logging
 from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
+from typing import Any
 
 import pytest
 
@@ -51,6 +52,7 @@ from asmbly_ceramics.use_cases.submit import SubmitDropOff, SubmitRequest, Submi
 from tests.domain.builders import (
     NOW,
     STAFF,
+    TEST_DROP_OFF_NOTE,
     TEST_EMAIL,
     TEST_NAME,
     TEST_PHONE,
@@ -88,6 +90,8 @@ def a_request(
     pieces: str = "3",
     firing_type: str = "bisque",
     glaze_type: str | None = None,
+    test: bool = False,
+    test_note: str = "",
 ) -> SubmitRequest:
     return SubmitRequest(
         name=name,
@@ -100,6 +104,8 @@ def a_request(
         submission_token=token,
         device=device,
         source_address=source_address,
+        test=test,
+        test_note=test_note,
     )
 
 
@@ -172,6 +178,46 @@ def test_submit_stores_the_drop_off_its_received_email_and_the_submission_togeth
     assert submission is not None
     assert submission.expires_at == NOW + SUBMISSION_LIFETIME
     assert world.photos.kept_count(ac1) == 4  # two photos, two sizes each
+
+
+def test_a_test_is_stored_with_its_note_and_the_submission_has_only_the_tick(world: World) -> None:
+    result = world.submit(a_request(world, test=True, test_note=f" {TEST_DROP_OFF_NOTE}\r\n"))
+    assert result.view.test is True
+    drop_off = world.records.drop_off(result.view.id)
+    assert drop_off is not None
+    assert (drop_off.test, drop_off.test_note) == (True, TEST_DROP_OFF_NOTE)
+    submission = world.records.submission(result.token_hash)
+    assert submission is not None
+    assert submission.test is True
+    assert world.received(result.token_hash) == result.view  # the ID page, read again
+    repeated = world.submit(a_request(world, test=True, test_note=TEST_DROP_OFF_NOTE))
+    assert (repeated.repeated, repeated.view) == (True, result.view)
+
+
+def test_an_unticked_note_is_dropped(world: World) -> None:
+    note = an_address("someone")  # refused if it were checked
+    result = world.submit(a_request(world, test=False, test_note=note))
+    assert result.view.test is False
+    drop_off = world.records.drop_off(result.view.id)
+    assert drop_off is not None
+    assert (drop_off.test, drop_off.test_note) == (False, None)
+
+
+def test_a_refused_note_stores_nothing_keeps_the_uploads_and_counts_no_recipient(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="asmbly_ceramics")
+    note = TEST_DROP_OFF_NOTE + " Ask " + an_address("someone")
+    slots = world.uploaded(PHOTO, PHOTO_2)
+    for number in range(1, RECIPIENT_LIMIT.limit + 1):
+        request = a_request(world, slots, token=a_token(number), test=True, test_note=note)
+        assert refused(world, request) == {"test_note": "test_note.personal"}
+    assert_nothing_stored(world)
+    assert world.photos.upload_count() == 2
+    assert {event["fields"] for event in events(caplog, "drop_off_refused")} == {"test_note"}
+    # The recipient's limit is untouched: the same person's next drop-offs are all taken.
+    for number in range(11, 11 + RECIPIENT_LIMIT.limit):
+        assert world.submit(a_request(world, token=a_token(number))).repeated is False
 
 
 def test_a_glaze_drop_off_keeps_the_glaze_types_name(world: World) -> None:
@@ -853,10 +899,12 @@ def test_refused_drop_offs_keep_a_recipient_refused_while_they_go_on(world: Worl
         ({"glaze_type": "house-dip-glaze"}, {"glaze_type": "glaze_type.not_allowed"}),
         ({"firing_type": "glaze"}, {"glaze_type": "glaze_type.required"}),
         ({"firing_type": "glaze", "glaze_type": "lustre"}, {"glaze_type": "glaze_type.unknown"}),
+        ({"test": True, "test_note": "n" * 501}, {"test_note": "test_note.too_long"}),
+        ({"test": True, "test_note": "New\x00glaze"}, {"test_note": "test_note.plain"}),
     ],
 )
 def test_each_bad_field_is_refused_and_nothing_is_stored(
-    world: World, overrides: dict[str, str], expected: dict[str, str]
+    world: World, overrides: dict[str, Any], expected: dict[str, str]
 ) -> None:
     slots = world.uploaded(PHOTO, PHOTO_2)
     assert refused(world, a_request(world, slots, **overrides)) == expected
@@ -1375,6 +1423,7 @@ def test_the_request_repr_holds_no_personal_detail(world: World) -> None:
         assert value not in text
     result = world.submit(request)
     assert result.token_hash not in repr(result)
+    assert TEST_DROP_OFF_NOTE not in repr(a_request(world, test=True, test_note=TEST_DROP_OFF_NOTE))
 
 
 def test_nothing_logged_by_submit_holds_personal_details(

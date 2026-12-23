@@ -9,6 +9,9 @@ from asmbly_ceramics.domain.dropoff import (
     DropOff,
     DropOffState,
     can_be_deleted,
+    can_change_test,
+    change_test,
+    checked_test_note,
     delete_drop_off,
     new_drop_off,
     normalized_recipient,
@@ -17,12 +20,13 @@ from asmbly_ceramics.domain.dropoff import (
     undo_rejection,
 )
 from asmbly_ceramics.domain.ids import DropOffId, ItemId
-from asmbly_ceramics.domain.limits import MESSAGE_MAX, NAME_MAX, STUDIO_TZ
+from asmbly_ceramics.domain.limits import MESSAGE_MAX, NAME_MAX, STUDIO_TZ, TEST_NOTE_MAX
 from asmbly_ceramics.domain.photos import PhotoRef
 from asmbly_ceramics.domain.studio import CatalogItem, CatalogList, ItemStatus, Studio, retire_item
 from tests.domain.builders import (
     NOW,
     STAFF,
+    TEST_DROP_OFF_NOTE,
     TEST_EMAIL,
     TEST_MESSAGE,
     TEST_NAME,
@@ -223,6 +227,151 @@ def test_a_drop_off_repr_holds_no_personal_detail() -> None:
         assert_no_personal_detail(str(value))
     assert "AC-1" not in repr(rejected)  # the dataclass repr shows DropOffId(number=1)
     assert "DropOffId(number=1)" in repr(rejected)
+
+
+# A test drop-off and its note (#77)
+
+
+def test_details_default_to_not_a_test() -> None:
+    assert (details().test, details().test_note) == (False, None)
+    drop_off = a_drop_off()
+    assert (drop_off.test, drop_off.test_note) == (False, None)
+
+
+def test_a_test_keeps_its_note_cleaned() -> None:
+    checked = details(test=True, test_note="  Cone 6.\r\nTwo coats.\u200b ")
+    assert (checked.test, checked.test_note) == (True, "Cone 6.\nTwo coats.")
+    drop_off = new_drop_off(AC1, checked, photo_refs(AC1), NOW)
+    assert (drop_off.test, drop_off.test_note) == (True, "Cone 6.\nTwo coats.")
+
+
+def test_a_test_with_no_note_is_taken() -> None:
+    checked = details(test=True)
+    assert (checked.test, checked.test_note) == (True, None)
+
+
+@pytest.mark.parametrize("note", ["", " \r\n\t ", "\u200b"])
+def test_a_blank_note_is_none(note: str) -> None:
+    checked = details(test=True, test_note=note)
+    assert (checked.test, checked.test_note) == (True, None)
+
+
+def test_an_unticked_note_is_dropped_unchecked() -> None:
+    note = an_address("someone") + "\x00" + "n" * TEST_NOTE_MAX
+    checked = details(test=False, test_note=note)
+    assert (checked.test, checked.test_note) == (False, None)
+    assert checked_test_note(False, note) == (None, None)
+
+
+TEST_NOTE_REFUSALS = [
+    ("a control character", "New\x00glaze", "test_note.plain"),
+    ("501 characters", "n" * (TEST_NOTE_MAX + 1), "test_note.too_long"),
+    ("an email address", "Ask " + an_address("someone"), "test_note.personal"),
+    ("a phone number", "Call " + TEST_PHONE, "test_note.personal"),
+]
+
+
+@pytest.mark.parametrize(
+    ("note", "key"), [r[1:] for r in TEST_NOTE_REFUSALS], ids=[r[0] for r in TEST_NOTE_REFUSALS]
+)
+def test_each_note_refusal_has_its_key(note: str, key: str) -> None:
+    caught = refusal(test=True, test_note=note)
+    assert caught.errors == {"test_note": key}
+    assert note not in repr(caught) + str(caught)
+    assert checked_test_note(True, note) == (None, key)  # a refused note is never handed back
+
+
+def test_the_longest_note_is_accepted() -> None:
+    assert details(test=True, test_note="n" * TEST_NOTE_MAX).test_note == "n" * TEST_NOTE_MAX
+
+
+def test_a_note_refusal_comes_with_the_others() -> None:
+    assert refusal(name="", photo_count=0, test=True, test_note="n" * (TEST_NOTE_MAX + 1)).errors == {
+        "name": "name.required",
+        "photos": "photos.count",
+        "test_note": "test_note.too_long",
+    }
+
+
+def test_the_note_is_in_no_repr() -> None:
+    drop_off = a_drop_off(test=True, test_note=TEST_DROP_OFF_NOTE)
+    assert drop_off.test_note == TEST_DROP_OFF_NOTE
+    for value in (details(test=True, test_note=TEST_DROP_OFF_NOTE), drop_off):
+        assert "iron wash" not in repr(value) + str(value)
+        assert "test=True" in repr(value)
+
+
+def test_rejecting_and_undoing_keep_the_tick_and_the_note() -> None:
+    drop_off = a_drop_off(test=True, test_note=TEST_DROP_OFF_NOTE)
+    rejected = reject(drop_off, a_reason(), TEST_MESSAGE, STAFF, NOW)
+    assert (rejected.test, rejected.test_note) == (True, TEST_DROP_OFF_NOTE)
+    assert undo_rejection(rejected, NOW) == drop_off
+
+
+def test_deleting_clears_the_note_and_keeps_the_tick() -> None:
+    deleted = delete_drop_off(a_drop_off(test=True, test_note=TEST_DROP_OFF_NOTE), STAFF, NOW)
+    assert (deleted.test, deleted.test_note) == (True, None)
+
+
+# Correcting the tick and the note (#78)
+
+LATER = NOW + timedelta(days=40)
+NEW_NOTE = "A second made-up slip, one coat."
+CHANGEABLE = [state for state in DropOffState if state is not DropOffState.DELETED]
+
+
+@pytest.mark.parametrize("state", CHANGEABLE)
+def test_every_state_but_deleted_takes_a_new_note_and_nothing_else_changes(state: DropOffState) -> None:
+    drop_off = a_drop_off(state=state, test=True, test_note=TEST_DROP_OFF_NOTE)
+    assert can_change_test(drop_off)
+    changed = change_test(drop_off, test=True, note=f"  {NEW_NOTE}\r\n", by="alex", at=LATER)
+    assert changed == replace(drop_off, test_note=NEW_NOTE, test_changed_by="alex", test_changed_at=LATER)
+    values = [getattr(changed, name) for name in DropOff.__dataclass_fields__]
+    assert TEST_DROP_OFF_NOTE not in values  # the replaced text is kept nowhere
+    assert NEW_NOTE not in repr(changed)
+
+
+@pytest.mark.parametrize("state", CHANGEABLE)
+def test_ticking_and_unticking_in_every_state_but_deleted(state: DropOffState) -> None:
+    drop_off = a_drop_off(state=state)
+    ticked = change_test(drop_off, test=True, note="", by="alex", at=LATER)
+    assert ticked == replace(drop_off, test=True, test_changed_by="alex", test_changed_at=LATER)
+    noted = change_test(ticked, test=True, note=NEW_NOTE, by="alex", at=LATER)
+    # Unticked, whatever note was sent is dropped unchecked, and the stored one goes.
+    unticked = change_test(noted, test=False, note=TEST_EMAIL, by="kiln.lead", at=LATER)
+    assert unticked == replace(drop_off, test_changed_by="kiln.lead", test_changed_at=LATER)
+
+
+def test_a_deleted_drop_off_s_test_can_t_change() -> None:
+    deleted = a_drop_off(12, DropOffState.DELETED, test=True)
+    assert not can_change_test(deleted)
+    with pytest.raises(errors.DropOffNotEditable) as caught:
+        change_test(deleted, test=False, note="", by="alex", at=LATER)
+    assert caught.value.message == "AC-12 was deleted: it can't be changed now."
+
+
+@pytest.mark.parametrize(
+    ("note", "key"), [r[1:] for r in TEST_NOTE_REFUSALS], ids=[r[0] for r in TEST_NOTE_REFUSALS]
+)
+def test_a_corrected_note_follows_the_form_s_rules(note: str, key: str) -> None:
+    with pytest.raises(errors.InvalidDetails) as caught:
+        change_test(a_drop_off(), test=True, note=note, by="alex", at=LATER)
+    assert caught.value.errors == {"test_note": key}
+    assert note not in repr(caught.value) + str(caught.value)
+
+
+def test_a_change_that_changes_nothing_isn_t_stamped() -> None:
+    a_test = a_drop_off(test=True, test_note=TEST_DROP_OFF_NOTE)
+    assert change_test(a_test, test=True, note=f"{TEST_DROP_OFF_NOTE}\r\n", by="alex", at=LATER) is a_test
+    other = a_drop_off()
+    assert change_test(other, test=False, note=NEW_NOTE, by="alex", at=LATER) is other
+
+
+def test_changing_a_test_needs_the_staff_username_and_an_aware_time() -> None:
+    with pytest.raises(ValueError, match="staff username"):
+        change_test(a_drop_off(), test=True, note="", by="", at=NOW)
+    with pytest.raises(ValueError, match="aware"):
+        change_test(a_drop_off(), test=True, note="", by="alex", at=NOW.replace(tzinfo=None))
 
 
 # A new drop-off

@@ -21,11 +21,13 @@ from asmbly_ceramics.domain.firing import FiringRecord, Program, Speed
 from asmbly_ceramics.domain.ids import ItemId
 from asmbly_ceramics.domain.limits import NUMBERS_DATE_MARGIN, NUMBERS_READ_AHEAD, STUDIO_TZ
 from asmbly_ceramics.domain.load import Load, LoadStatus
-from asmbly_ceramics.domain.studio import CatalogList, ItemStatus, KilnCounts, Studio
+from asmbly_ceramics.domain.notes import Ruling
+from asmbly_ceramics.domain.studio import Approval, CatalogList, ItemStatus, KilnCounts, Studio
 from asmbly_ceramics.ports.errors import RecordsUnavailable
 from asmbly_ceramics.ports.records import BadCursor, Conflict, Put, Update
 from asmbly_ceramics.ports.staff import StaffMember
-from tests.domain.builders import NOW, STAFF, a_load, a_sending_address, an_address
+from asmbly_ceramics.use_cases.notes import NoteInput
+from tests.domain.builders import NOW, STAFF, TEST_NOTE_TEXT, a_load, a_sending_address, an_address
 from tests.use_cases.conftest import World
 from tests.use_cases.flows import ATHENA, BISQUE, STAFF_EMAIL, STAFF_MEMBER, dropped_off, loaded
 
@@ -559,3 +561,72 @@ def test_record_new_elements_unknown_kiln_and_conflict(world: World) -> None:
     with pytest.raises(Conflict):
         world.record_new_elements(HELIOS, stale, STAFF_MEMBER)
     assert world.studio().item(KILNS, HELIOS).counts is None
+
+
+# A clay body's status (#79)
+
+CLAYS = CatalogList.CLAY_BODIES
+CINCO = ItemId("cinco-blanco")
+
+
+def test_adding_a_clay_body_stores_its_status_and_none_adds_nothing(world: World) -> None:
+    before = world.studio()
+
+    def add(approval: Approval | None) -> Studio:
+        return world.add_item(
+            CLAYS,
+            "Speckled Buff",
+            needs_glaze_type=False,
+            needs_message=False,
+            approval=approval,
+            version=before.version,
+            staff=STAFF_MEMBER,
+        )
+
+    commits = len(world.records.commits)
+    with pytest.raises(InvalidSetting):
+        add(None)
+    assert world.studio() == before
+    assert len(world.records.commits) == commits
+    add(Approval.NOT_APPROVED)
+    assert world.studio().clay_bodies[-1].approval is Approval.NOT_APPROVED
+
+
+def test_set_clay_approval_saves_logs_and_records_history(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    stale = world.studio().version
+    caplog.set_level(logging.INFO)
+    saved = world.set_clay_approval(CINCO, Approval.APPROVED, stale, STAFF_MEMBER)
+
+    assert world.studio() == saved
+    assert saved.item(CLAYS, CINCO).approval is Approval.APPROVED
+    change = world.view_studio().history[0]
+    assert (change.what, change.by, change.at) == ("Clay body Cinco Blanco: Not set → Approved", STAFF, NOW)
+    [event] = events(caplog, "settings_changed")
+    assert (event["list"], event["item"], event["user"]) == ("clay_bodies", "cinco-blanco", STAFF)
+
+    commits = len(world.records.commits)
+    assert world.set_clay_approval(CINCO, Approval.APPROVED, saved.version, STAFF_MEMBER) == saved
+    with pytest.raises(Conflict):
+        world.set_clay_approval(CINCO, Approval.NOT_APPROVED, stale, STAFF_MEMBER)
+    with pytest.raises(UnknownItem):
+        world.set_clay_approval(ATHENA, Approval.APPROVED, saved.version, STAFF_MEMBER)
+    with pytest.raises(InvalidSetting):
+        world.set_clay_approval(CINCO, None, saved.version, STAFF_MEMBER)
+    assert len(world.records.commits) == commits
+    assert len(events(caplog, "settings_changed")) == 1
+
+
+def test_a_status_changes_no_saved_note(world: World) -> None:
+    load = loaded(world)
+    note = NoteInput(TEST_NOTE_TEXT, (), (CINCO,), Ruling.ALLOWED)
+    world.write_note(load, note, STAFF_MEMBER)
+    before = world.records.notes_for(load)
+
+    world.set_clay_approval(CINCO, Approval.NOT_APPROVED, world.studio().version, STAFF_MEMBER)
+
+    assert world.records.notes_for(load) == before
+    assert (before[0].clay_bodies, before[0].ruling) == ((CINCO,), Ruling.ALLOWED)
+    world.write_note(load, note, STAFF_MEMBER)  # one that isn't approved is still tagged
+    assert len(world.records.notes_for(load)) == 2

@@ -2,7 +2,7 @@
 
 It reads only the `Submission` item, which carries this summary, so the public form never
 reads a drop-off item, and `ReceivedView` has no field a name, email, phone or photo
-could go in.
+could go in, nor a test's note (decision 0011): only that it is a test.
 """
 
 from dataclasses import dataclass
@@ -22,6 +22,7 @@ class ReceivedView:
     firing_type: str  # the item's name when submitted
     glaze_type: str | None
     created_at: datetime  # the page shows it in Austin time
+    test: bool = False  # the drop-off is a test (#77)
 
 
 def received_view(submission: Submission) -> ReceivedView:
@@ -31,6 +32,7 @@ def received_view(submission: Submission) -> ReceivedView:
         firing_type=submission.firing_type,
         glaze_type=submission.glaze_type,
         created_at=submission.created_at,
+        test=submission.test,
     )
 
 

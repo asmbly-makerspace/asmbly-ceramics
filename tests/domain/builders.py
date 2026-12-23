@@ -60,6 +60,7 @@ TEST_NAME = "Test Person"
 TEST_EMAIL = an_address("test.person")
 TEST_PHONE = " ".join(["(512)", "555", "01" + "00"])
 TEST_PHONE_DIGITS = "512" + "555" + "0100"
+TEST_DROP_OFF_NOTE = "House dip glaze over iron wash, two coats."
 TEST_MESSAGE = "Leave the base unglazed, then drop it off again."
 
 
@@ -82,6 +83,8 @@ class DetailsArgs(TypedDict, total=False):
     glaze_type: str | None
     photo_count: int
     studio: Studio
+    test: bool
+    test_note: str
 
 
 def details(**overrides: Unpack[DetailsArgs]) -> DropOffDetails:
@@ -95,6 +98,8 @@ def details(**overrides: Unpack[DetailsArgs]) -> DropOffDetails:
         "glaze_type": None,
         "photo_count": 2,
         "studio": a_studio(),
+        "test": False,
+        "test_note": "",
     }
     arguments.update(overrides)
     return DropOffDetails.create(
@@ -106,6 +111,8 @@ def details(**overrides: Unpack[DetailsArgs]) -> DropOffDetails:
         glaze_type=arguments["glaze_type"],
         photo_count=arguments["photo_count"],
         studio=arguments["studio"],
+        test=arguments["test"],
+        test_note=arguments["test_note"],
     )
 
 
@@ -120,10 +127,12 @@ def a_drop_off(
     at: datetime = NOW,
     load: int = 1,
     reason: str = "other",
+    test: bool = False,
+    test_note: str = "",
 ) -> DropOff:
     """A drop-off in `state`, as the domain's moves would have left it."""
     id = DropOffId(number)
-    drop_off = new_drop_off(id, details(), photo_refs(id), at)
+    drop_off = new_drop_off(id, details(test=test, test_note=test_note), photo_refs(id), at)
     match state:
         case DropOffState.WAITING:
             return drop_off
@@ -136,7 +145,10 @@ def a_drop_off(
                 drop_off, state=state, rejection=Rejection(ItemId(reason), TEST_MESSAGE, STAFF, at)
             )
         case DropOffState.CLOSED:
-            return close(a_drop_off(number, DropOffState.REJECTED, at=at, reason=reason), at)
+            rejected = a_drop_off(
+                number, DropOffState.REJECTED, at=at, reason=reason, test=test, test_note=test_note
+            )
+            return close(rejected, at)
         case DropOffState.DELETED:
             return delete_drop_off(drop_off, STAFF, at)
 

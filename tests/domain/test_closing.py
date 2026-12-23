@@ -11,6 +11,7 @@ from asmbly_ceramics.domain.limits import STUDIO_TZ, UNSENT_EMAIL_CLOSE_AFTER
 from tests.domain.builders import (
     NOW,
     STAFF,
+    TEST_DROP_OFF_NOTE,
     TEST_MESSAGE,
     a_drop_off,
     a_sent_ready_email,
@@ -140,6 +141,13 @@ def test_close_a_fired_drop_off_keeps_its_load_and_dates() -> None:
     )
     assert (closed.load_id, closed.fired_at, closed.created_at, closed.version) == (LoadId(4), NOW, NOW, 3)
     assert (closed.pieces, closed.firing_type) == (fired.pieces, fired.firing_type)
+
+
+@pytest.mark.parametrize("state", [DropOffState.FIRED, DropOffState.REJECTED])
+def test_close_keeps_a_tests_tick_and_note(state: DropOffState) -> None:
+    closed = close(a_drop_off(12, state, test=True, test_note=TEST_DROP_OFF_NOTE), NOW + DAYS)
+    assert (closed.test, closed.test_note) == (True, TEST_DROP_OFF_NOTE)
+    assert (closed.contact, closed.photos) == (None, ())
 
 
 @pytest.mark.parametrize(

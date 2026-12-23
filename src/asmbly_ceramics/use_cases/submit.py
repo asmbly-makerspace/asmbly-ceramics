@@ -49,6 +49,8 @@ class SubmitRequest:
     submission_token: str = field(repr=False)  # the token the form page carried
     device: str = field(repr=False)  # the raw device cookie
     source_address: str = field(repr=False)  # the last X-Forwarded-For value
+    test: bool = False  # the whole drop-off is a test (#77)
+    test_note: str = field(default="", repr=False)  # raw text; dropped unless `test`
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,6 +120,8 @@ class SubmitDropOff:
                 glaze_type=request.glaze_type,
                 photo_count=len(slots),
                 studio=studio,
+                test=request.test,
+                test_note=request.test_note,
             )
         except InvalidDetails as refused:
             errors.update(refused.errors)
@@ -188,6 +192,7 @@ class SubmitDropOff:
                 glaze_type=glaze_type,
                 created_at=now,
                 expires_at=now + SUBMISSION_LIFETIME,
+                test=details.test,
             )
             try:
                 self._records.commit(

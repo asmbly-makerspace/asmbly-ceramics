@@ -3,7 +3,8 @@
 Runs the form's submit (accepted and refused), the waiting list, a search by name, one
 drop-off's view, a rejection's preview, the rejection and its undo, and an add to a
 firing load and its firing, with made-up details, and checks every captured record's
-message and every attribute on it, extras included.
+message and every attribute on it, extras included. The drop-offs are tests, so their
+notes (#77) are checked too.
 """
 
 import logging
@@ -16,11 +17,13 @@ from asmbly_ceramics.domain.firing import record_values
 from asmbly_ceramics.domain.ids import DropOffId, ItemId
 from asmbly_ceramics.domain.load import Step
 from asmbly_ceramics.ports.staff import StaffMember
+from asmbly_ceramics.use_cases.correct_drop_off import CorrectRequest
 from asmbly_ceramics.use_cases.firing_log import FiringKind
 from asmbly_ceramics.use_cases.reject import RejectRequest, UndoRequest
 from tests.domain.builders import (
     NOW,
     STAFF,
+    TEST_DROP_OFF_NOTE,
     TEST_EMAIL,
     TEST_MESSAGE,
     TEST_NAME,
@@ -40,7 +43,10 @@ def test_nothing_logged_holds_personal_details(world: World, caplog: pytest.LogC
 
     with pytest.raises(InvalidDetails):
         world.submit(a_request(world, token=a_token(2), email="not an address", phone="12"))
-    submitted = world.submit(a_request(world))
+    refused_note = "Refused wording, ask " + an_address("someone")
+    with pytest.raises(InvalidDetails):
+        world.submit(a_request(world, token=a_token(3), test=True, test_note=refused_note))
+    submitted = world.submit(a_request(world, test=True, test_note=TEST_DROP_OFF_NOTE))
     id = submitted.view.id
     assert id == DropOffId(1)
 
@@ -52,6 +58,10 @@ def test_nothing_logged_holds_personal_details(world: World, caplog: pytest.LogC
     world.preview(request, lambda ref: f"/console/drop-offs/{ref.drop_off_id}/photos/{ref.index}")
     world.reject(request)
     world.undo(UndoRequest(id, version=2, staff=staff))
+    with pytest.raises(InvalidDetails):
+        world.correct(CorrectRequest(id, True, refused_note, version=3, staff=staff))
+    corrected_note = "Corrected wording, two dips"
+    world.correct(CorrectRequest(id, True, corrected_note, version=3, staff=staff))
     load = world.start_load(ItemId("athena"), ItemId("bisque"), None, staff, test=True)
     world.start_firing(load.id, load.version, staff)
     late = world.add_to_load(load.id, id, confirmed=True, staff=staff, while_firing=True)
@@ -67,6 +77,12 @@ def test_nothing_logged_holds_personal_details(world: World, caplog: pytest.LogC
         STAFF_EMAIL,
         TOKEN,
         a_token(2),
+        a_token(3),
+        TEST_DROP_OFF_NOTE,
+        "iron wash",
+        refused_note,
+        "Refused wording",
+        corrected_note,
         DEVICE,
         SOURCE_ADDRESS,
         "test pers",
@@ -77,6 +93,7 @@ def test_nothing_logged_holds_personal_details(world: World, caplog: pytest.LogC
         "drop_off_submitted",
         "drop_off_rejected",
         "rejection_undone",
+        "drop_off_corrected",
         "added_to_load",
         "load_fired",
     } <= set(events)

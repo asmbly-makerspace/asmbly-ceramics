@@ -17,7 +17,7 @@ from tests.use_cases.conftest import World
 TOKEN = "made-up-submission-token-abcdefgh"
 
 
-def store_submission(world: World, glaze_type: str | None = "House dip glaze") -> str:
+def store_submission(world: World, glaze_type: str | None = "House dip glaze", *, test: bool = False) -> str:
     token_hash = world.hasher.submission(TOKEN)
     world.records.commit(
         [
@@ -30,6 +30,7 @@ def store_submission(world: World, glaze_type: str | None = "House dip glaze") -
                     glaze_type=glaze_type,
                     created_at=NOW,
                     expires_at=NOW + SUBMISSION_LIFETIME,
+                    test=test,
                 )
             )
         ]
@@ -45,6 +46,7 @@ def test_received_view_has_no_contact_fields() -> None:
         "firing_type",
         "glaze_type",
         "created_at",
+        "test",
     ]
 
 
@@ -56,6 +58,10 @@ def test_received_summary_returns_the_submissions_summary(world: World) -> None:
     assert stored is not None
     assert received_view(stored) == view
     assert str(view.id) == "AC-12"
+
+
+def test_received_summary_says_a_test_is_one(world: World) -> None:
+    assert world.received(store_submission(world, test=True)).test is True
 
 
 def test_received_summary_reads_only_the_submission(world: World) -> None:

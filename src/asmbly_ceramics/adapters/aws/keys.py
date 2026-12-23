@@ -20,8 +20,12 @@ a note also have a `version` number. Times are UTC with
 fixed microseconds and a `Z` (`2026-11-13T18:30:00.000000Z`), so they sort as strings;
 a load's date is `YYYY-MM-DD`. A drop-off's personal details are their own top-level
 attributes (`contact_name`, `contact_email`, `contact_phone`, `rejection_message`), and an
-item is always written whole, so a closed drop-off's item holds none of them (#7). An
-email's `type` and `status` are top-level strings, for phase 7's stream filter.
+item is always written whole, so a closed drop-off's item holds none of them (#7). Its
+`test` is stored only when true, and `test_note`, which the close keeps (decision 0011),
+only with a note; an item written before #77 has neither and reads as not a test.
+`test_changed_by` and `test_changed_at` are stored once staff correct either (#78), and
+the text they replaced is in no attribute. A submission has the same `test`, never the
+note. An email's `type` and `status` are top-level strings, for phase 7's stream filter.
 
 A load's firing record (#42) is a `record` map of the fields that are set, left out when
 none is; a cone reading is a number or the string `none`, the cost a number of cents. The
@@ -30,7 +34,8 @@ filter as a kiln's is. `test` is stored only when true. An item written before #
 with the defaults: not a test, no firing stamps, an empty record.
 
 The studio item holds each list as a list of maps. A firing type's map has a
-`default_program` map and a kiln's a `counts` map only when set. A studio stored before
+`default_program` map, a kiln's a `counts` map and a clay body's an `approval` string
+(#79) only when set; a clay body without one reads "Not set". A studio stored before
 #42 and #17 has no `cones` or `clay_bodies` and reads with the starting lists. A studio
 stored before #30 has no `received_emails_per_day` and reads 300.
 
@@ -65,6 +70,7 @@ from asmbly_ceramics.domain.studio import (
     STARTING_CLAY_BODIES,
     STARTING_CONES,
     STARTING_RECEIVED_EMAILS_PER_DAY,
+    Approval,
     CatalogItem,
     ItemStatus,
     KilnCounts,
@@ -333,6 +339,7 @@ def _attributes(entity: Item) -> dict[str, object]:
                 "pieces": entity.pieces,
                 "firing_type": entity.firing_type,
                 "glaze_type": entity.glaze_type,
+                "test": True if entity.test else None,
                 "created_at": iso(entity.created_at),
                 "expires_at": iso(entity.expires_at),
                 # DynamoDB deletes it some time after this (typically within days), so a
@@ -358,6 +365,10 @@ def _drop_off(d: DropOff) -> dict[str, object]:
         "closed_at": _iso_or_none(d.closed_at),
         "deleted_by": d.deleted_by,
         "deleted_at": _iso_or_none(d.deleted_at),
+        "test": True if d.test else None,
+        "test_note": d.test_note,
+        "test_changed_by": d.test_changed_by,
+        "test_changed_at": _iso_or_none(d.test_changed_at),
     }
     if any(ref.drop_off_id != d.id for ref in d.photos):
         raise ValueError(f"{d.id}'s photos must be its own")
@@ -439,8 +450,9 @@ def _stored_reading(reading: ConeReading | None) -> object:
 
 
 def _catalog_item(item: CatalogItem) -> dict[str, object]:
-    """A list item's map. `default_program` (a firing type's) and `counts` (a kiln's) are
-    there only when set: DynamoDB's serializer would store a None inside a map as a null."""
+    """A list item's map. `default_program` (a firing type's), `counts` (a kiln's) and
+    `approval` (a clay body's) are there only when set: DynamoDB's serializer would store
+    a None inside a map as a null."""
     stored: dict[str, object] = {
         "id": item.id,
         "name": item.name,
@@ -456,6 +468,8 @@ def _catalog_item(item: CatalogItem) -> dict[str, object]:
             "all_time": item.counts.all_time,
             "as_of": iso(item.counts.as_of),
         }
+    if item.approval is not None:
+        stored["approval"] = item.approval.value
     return stored
 
 
@@ -553,6 +567,7 @@ def from_item(item: Mapping[str, Any]) -> Item:
                 glaze_type=values.get("glaze_type"),
                 created_at=parse_iso(values["created_at"]),
                 expires_at=parse_iso(values["expires_at"]),
+                test=values.get("test", False) is True,
             )
         case _:
             raise ValueError("not an entity's item")
@@ -575,6 +590,7 @@ def _to_drop_off(values: dict[str, Any]) -> DropOff:
         )
     load_id = values.get("load_id")
     glaze_type = values.get("glaze_type")
+    test = values.get("test", False) is True
     return DropOff(
         id=id,
         contact=contact,
@@ -590,6 +606,10 @@ def _to_drop_off(values: dict[str, Any]) -> DropOff:
         closed_at=_time_or_none(values.get("closed_at")),
         deleted_by=values.get("deleted_by"),
         deleted_at=_time_or_none(values.get("deleted_at")),
+        test=test,
+        test_note=values.get("test_note") if test else None,
+        test_changed_by=values.get("test_changed_by"),
+        test_changed_at=_time_or_none(values.get("test_changed_at")),
         version=values["version"],
     )
 
@@ -680,7 +700,8 @@ def _catalog(items: list[dict[str, Any]]) -> tuple[CatalogItem, ...]:
 
 
 def _to_catalog_item(i: dict[str, Any]) -> CatalogItem:
-    """A list item's map; one stored before #42 has no `default_program` or `counts`."""
+    """A list item's map; one stored before #42 has no `default_program` or `counts`,
+    and one stored before #79 no `approval`."""
     refused = ValueError(f"the studio's item {i['id']} doesn't parse")
     stored_program = i.get("default_program")
     return CatalogItem(
@@ -691,7 +712,23 @@ def _to_catalog_item(i: dict[str, Any]) -> CatalogItem:
         needs_message=i["needs_message"],
         default_program=_default_program(i["id"], stored_program, refused),
         counts=_kiln_counts(i["id"], i.get("counts")),
+        approval=_approval(i["id"], i.get("approval")),
     )
+
+
+def _approval(item_id: str, stored: object) -> Approval | None:
+    """A clay body's stored status, or None when none is stored. One this code doesn't
+    know is logged as `unexpected_item` by the clay body's ID and read as None ("Not
+    set"), like a bad default program, so it costs that status, not the whole studio."""
+    if stored is None:
+        return None
+    try:
+        if not isinstance(stored, str):
+            raise ValueError("the status isn't a string")
+        return Approval(stored)
+    except ValueError:
+        log_event("unexpected_item", level=logging.ERROR, error_code="UnexpectedItem", item=item_id)
+        return None
 
 
 def _kiln_counts(item_id: str, stored: object) -> KilnCounts | None:

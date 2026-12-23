@@ -42,7 +42,15 @@ from asmbly_ceramics.ports.records import (
     Update,
 )
 from tests.adapters.conftest import TABLE
-from tests.domain.builders import NOW, STAFF, a_drop_off, a_load, a_sending_address, a_studio
+from tests.domain.builders import (
+    NOW,
+    STAFF,
+    TEST_DROP_OFF_NOTE,
+    a_drop_off,
+    a_load,
+    a_sending_address,
+    a_studio,
+)
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb.client import DynamoDBClient
@@ -102,6 +110,21 @@ def test_records_update_with_stale_version_raises_conflict_naming_the_id(records
     stored = records.drop_off(DropOffId(1))
     assert stored is not None
     assert (stored.pieces, stored.version) == (5, 2)
+
+
+def test_records_keep_a_tests_tick_and_note_through_an_update(records: Records) -> None:
+    a_test = a_drop_off(1, test=True, test_note=TEST_DROP_OFF_NOTE)
+    records.commit([Put(a_test), Put(a_drop_off(2)), Put(replace(a_submission(), test=True))])
+    stored = records.drop_off(DropOffId(1))
+    assert stored == replace(a_test, version=1)
+    records.commit([Update(replace(stored, pieces=5))])
+    assert records.drop_off(DropOffId(1)) == replace(a_test, pieces=5, version=2)
+    other = records.drop_off(DropOffId(2))
+    assert other is not None
+    assert (other.test, other.test_note) == (False, None)
+    submission = records.submission(TOKEN_HASH)
+    assert submission is not None
+    assert submission.test is True
 
 
 def test_records_update_of_a_missing_item_conflicts(records: Records) -> None:

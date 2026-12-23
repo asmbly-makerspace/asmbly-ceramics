@@ -16,6 +16,7 @@ from asmbly_ceramics.domain.errors import NoStaffEmail, TestEmailFailed
 from asmbly_ceramics.domain.ids import ItemId
 from asmbly_ceramics.domain.load import LoadStatus, numbers_window, suggest_numbers
 from asmbly_ceramics.domain.studio import (
+    Approval,
     CatalogList,
     ItemStatus,
     SettingChange,
@@ -27,6 +28,7 @@ from asmbly_ceramics.domain.studio import (
     record_new_elements,
     restore_item,
     retire_item,
+    set_clay_approval,
     set_default_program,
     set_kiln_counts,
 )
@@ -143,10 +145,12 @@ class AddCatalogItem(_StudioChange):
         *,
         needs_glaze_type: bool,
         needs_message: bool,
+        approval: Approval | None = None,
         version: int,
         staff: StaffMember,
     ) -> Studio:
-        """`InvalidSetting`, `DuplicateItem`, `Conflict`."""
+        """`approval` is a clay body's status (#79), which only a clay body has and needs.
+        `InvalidSetting`, `DuplicateItem`, `Conflict`."""
         current = self._studio()
         new, change = add_item(
             current,
@@ -156,6 +160,7 @@ class AddCatalogItem(_StudioChange):
             self._now(),
             needs_glaze_type=needs_glaze_type,
             needs_message=needs_message,
+            approval=approval,
         )
         added = new.items(which)[-1]
         return _save(self._records, current, version, new, [change], staff, (which, added.id))
@@ -203,6 +208,20 @@ class SetDefaultProgram(_StudioChange):
         new, change = set_default_program(current, firing_type, values, staff.username, self._now())
         changes = [] if change is None else [change]
         item = (CatalogList.FIRING_TYPES, firing_type)
+        return _save(self._records, current, version, new, changes, staff, item)
+
+
+class SetClayApproval(_StudioChange):
+    def __call__(
+        self, clay_body: ItemId, approval: Approval | None, version: int, staff: StaffMember
+    ) -> Studio:
+        """The clay body's status (#79); no note, ruling or retirement changes with it.
+        `UnknownItem`, `InvalidSetting` (none chosen), `Conflict`. The same status again
+        commits and logs nothing."""
+        current = self._studio()
+        new, change = set_clay_approval(current, clay_body, approval, staff.username, self._now())
+        changes = [] if change is None else [change]
+        item = (CatalogList.CLAY_BODIES, clay_body)
         return _save(self._records, current, version, new, changes, staff, item)
 
 

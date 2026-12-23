@@ -4,8 +4,8 @@ The pickup window counts from the ready email for a fired drop-off (epic #1) and
 the rejected email for a rejected one (#20), once that email is sent. Closing keeps
 what the weekly counts need (the ID, dates, firing type, glaze type, pieces, load and
 reason) and drops the name, email, phone, the rejection's message and the photos'
-refs; the caller deletes the photos themselves through the `PhotoStore` port in the
-same run.
+refs. A test drop-off keeps its tick and note (decision 0011). The caller deletes
+the photos themselves through the `PhotoStore` port in the same run.
 """
 
 from dataclasses import replace
@@ -109,7 +109,8 @@ def is_due_to_close(drop_off: DropOff, email: Email | None, studio_window_days: 
 
 
 def close(drop_off: DropOff, at: datetime) -> DropOff:
-    """A fired or rejected drop-off, closed: its personal details and photo refs gone."""
+    """A fired or rejected drop-off, closed: its personal details and photo refs gone. A
+    test's tick and note stay (decision 0011)."""
     _check_aware(at)
     if drop_off.state not in (DropOffState.FIRED, DropOffState.REJECTED):
         raise ValueError(f"{drop_off.id} is {drop_off.state.label}: only a fired or rejected drop-off closes")

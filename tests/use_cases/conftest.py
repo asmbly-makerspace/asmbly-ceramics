@@ -20,6 +20,7 @@ from asmbly_ceramics.adapters.memory.secrets import MemorySecrets
 from asmbly_ceramics.adapters.memory.staff_tokens import MemoryStaffTokens
 from asmbly_ceramics.mail.compose import JinjaComposer
 from asmbly_ceramics.use_cases.close import CloseFinished
+from asmbly_ceramics.use_cases.correct_drop_off import CorrectDropOff
 from asmbly_ceramics.use_cases.counts import WeeklyCounts
 from asmbly_ceramics.use_cases.delete_drop_off import DeleteDropOff
 from asmbly_ceramics.use_cases.emails import EmailsNeedingAttention, RetryEmail, SendPendingEmail
@@ -60,6 +61,7 @@ from asmbly_ceramics.use_cases.settings import (
     RestoreCatalogItem,
     RetireCatalogItem,
     SendTestEmail,
+    SetClayApproval,
     SetDefaultProgram,
     SetKilnCounts,
     ViewStudio,
@@ -97,6 +99,7 @@ class World:
     find: FindDropOffs
     view: ViewDropOff
     view_photo: ViewPhoto
+    correct: CorrectDropOff
     delete_drop_off: DeleteDropOff
     preview: PreviewRejection
     reject: RejectDropOff
@@ -134,6 +137,7 @@ class World:
     delete_item: DeleteCatalogItem
     set_default_program: SetDefaultProgram
     set_kiln_counts: SetKilnCounts
+    set_clay_approval: SetClayApproval
     record_new_elements: RecordNewElements
     close: CloseFinished
     counts: WeeklyCounts
@@ -180,6 +184,7 @@ def world() -> World:
         find=FindDropOffs(records, clock, studio),
         view=ViewDropOff(records, clock, studio),
         view_photo=ViewPhoto(records, photos),
+        correct=CorrectDropOff(records, clock),
         delete_drop_off=DeleteDropOff(records, photos, clock),
         preview=PreviewRejection(records, clock, studio, composer),
         reject=RejectDropOff(records, clock, studio),
@@ -217,6 +222,7 @@ def world() -> World:
         delete_item=DeleteCatalogItem(records, clock, studio),
         set_default_program=SetDefaultProgram(records, clock, studio),
         set_kiln_counts=SetKilnCounts(records, clock, studio),
+        set_clay_approval=SetClayApproval(records, clock, studio),
         record_new_elements=RecordNewElements(records, clock, studio),
         close=CloseFinished(records, photos, clock, studio),
         counts=WeeklyCounts(records, clock, studio),

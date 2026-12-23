@@ -1,9 +1,12 @@
 """A drop-off: what the public form sends (#2), its rejection and the same-day undo (#5),
-and deleting one made by mistake or as a test.
+correcting its test tick and note (#78), and deleting one made by mistake or only to try
+the form.
 
 Everything the form sends is hostile until `DropOffDetails.create` has checked it, on the
 server, every field at once. The person's name, email, phone and a rejection's message
-are personal details: they never appear in a `repr`, an error or a message key.
+are personal details: they never appear in a `repr`, an error or a message key. Nor does
+a test drop-off's note (#77): it is kept for good (decision 0011), so one holding
+something shaped like an email address or a phone number is refused.
 """
 
 import re
@@ -16,6 +19,7 @@ from typing import Self
 
 from asmbly_ceramics.domain.errors import (
     DropOffNotDeletable,
+    DropOffNotEditable,
     InvalidDetails,
     ItemRetired,
     MessageRequired,
@@ -36,8 +40,10 @@ from asmbly_ceramics.domain.limits import (
     PIECES_MAX,
     PIECES_MIN,
     STUDIO_TZ,
+    TEST_NOTE_MAX,
 )
 from asmbly_ceramics.domain.photos import PHOTO_COUNT_KEY, PhotoRef, is_photo_count
+from asmbly_ceramics.domain.plain_text import TextRefusal, check_plain_text
 from asmbly_ceramics.domain.studio import CatalogItem, CatalogList, ItemStatus, Studio, is_valid_email
 
 # What a phone number may be typed with: ASCII digits, spaces and + - . ( ).
@@ -45,6 +51,12 @@ _PHONE_TYPED = re.compile(r"[0-9 +\-.()]+", flags=re.ASCII)
 # Pieces as ASCII digits only; the length bound comes before int().
 _PIECES = re.compile(r"[0-9]{1,3}", flags=re.ASCII)
 _MESSAGE_ALLOWED_CONTROLS = frozenset("\n\t")
+# The key of each refusal of a test's note; an empty note isn't one, the note is optional.
+_TEST_NOTE_KEYS = {
+    TextRefusal.PLAIN: "test_note.plain",
+    TextRefusal.TOO_LONG: "test_note.too_long",
+    TextRefusal.PERSONAL: "test_note.personal",
+}
 
 
 class DropOffState(StrEnum):
@@ -53,7 +65,7 @@ class DropOffState(StrEnum):
     FIRED = "fired"
     REJECTED = "rejected"
     CLOSED = "closed"
-    DELETED = "deleted"  # made by mistake or as a test: its details and photos gone at once
+    DELETED = "deleted"  # made by mistake or to try the form: its details and photos gone at once
 
     @property
     def label(self) -> str:
@@ -82,6 +94,8 @@ class DropOffDetails:
     pieces: int
     firing_type: ItemId
     glaze_type: ItemId | None
+    test: bool = False  # the whole drop-off is a test (#77)
+    test_note: str | None = field(default=None, repr=False)  # what is being tested
 
     @classmethod
     def create(
@@ -95,6 +109,8 @@ class DropOffDetails:
         glaze_type: str | None,
         photo_count: int,
         studio: Studio,
+        test: bool = False,
+        test_note: str = "",
     ) -> Self:
         """Check every field at once; raise `InvalidDetails` with every bad field's key."""
         errors: dict[str, str] = {}
@@ -152,6 +168,10 @@ class DropOffDetails:
         if not is_photo_count(photo_count):
             errors["photos"] = PHOTO_COUNT_KEY
 
+        note, note_key = checked_test_note(test, test_note)
+        if note_key is not None:
+            errors["test_note"] = note_key
+
         if errors or firing is None:  # no firing type always comes with its error
             raise InvalidDetails(errors)
         return cls(
@@ -159,7 +179,23 @@ class DropOffDetails:
             pieces=count,
             firing_type=firing.id,
             glaze_type=glaze.id if glaze is not None else None,
+            test=test,
+            test_note=note,
         )
+
+
+def checked_test_note(test: bool, note: str) -> tuple[str | None, str | None]:
+    """The note to store and, when it is refused, its message key (then the note is
+    `None`). A drop-off that isn't a test has no note, whatever was sent: it is dropped
+    unchecked. A test's note is optional: one that is empty once cleaned is `None`."""
+    if not test:
+        return None, None
+    clean, refusal = check_plain_text(note, TEST_NOTE_MAX)
+    if refusal is None:
+        return clean, None
+    if refusal is TextRefusal.EMPTY:
+        return None, None
+    return None, _TEST_NOTE_KEYS[refusal]
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,6 +214,12 @@ class DropOff:
     closed_at: datetime | None = None
     deleted_by: str | None = None  # staff username
     deleted_at: datetime | None = None
+    # The person said the whole drop-off is a test, and what they are testing (#77): a note
+    # only when `test`. Both stay after the close (decision 0011). Not a load's `test`.
+    test: bool = False
+    test_note: str | None = field(default=None, repr=False)
+    test_changed_by: str | None = None  # the staff username that last corrected either (#78)
+    test_changed_at: datetime | None = None
     version: int = 0
 
 
@@ -198,6 +240,8 @@ def new_drop_off(id: DropOffId, details: DropOffDetails, photos: Sequence[PhotoR
         photos=photos,
         created_at=at,
         state=DropOffState.WAITING,
+        test=details.test,
+        test_note=details.test_note,
     )
 
 
@@ -260,6 +304,33 @@ def undo_rejection(drop_off: DropOff, at: datetime) -> DropOff:
     return replace(drop_off, state=DropOffState.WAITING, rejection=None)
 
 
+def can_change_test(drop_off: DropOff) -> bool:
+    """`change_test` accepts `drop_off`: every state but deleted (#78), closed and in a
+    fired load included."""
+    return drop_off.state is not DropOffState.DELETED
+
+
+def change_test(drop_off: DropOff, *, test: bool, note: str, by: str, at: datetime) -> DropOff:
+    """The test tick and note replaced, stamped with who did it and when (#78). Nothing
+    else changes: this is the one thing about a fired load's drop-offs that can. The
+    replaced note is kept nowhere, so staff can remove a personal detail for good, and
+    unticking drops the note. The same drop-off back, not stamped, when neither changes.
+
+    `DropOffNotEditable` once deleted; `InvalidDetails` for a note the form would refuse.
+    """
+    _check_aware(at)
+    if not by:
+        raise ValueError("changing a test needs the staff username")
+    if not can_change_test(drop_off):
+        raise DropOffNotEditable(drop_off.id)
+    clean, key = checked_test_note(test, note)
+    if key is not None:
+        raise InvalidDetails({"test_note": key})
+    if (test, clean) == (drop_off.test, drop_off.test_note):
+        return drop_off
+    return replace(drop_off, test=test, test_note=clean, test_changed_by=by, test_changed_at=at)
+
+
 def can_be_deleted(drop_off: DropOff) -> bool:
     """`delete_drop_off` accepts `drop_off`: it is waiting (in no load, not fired, not rejected)."""
     return drop_off.state is DropOffState.WAITING
@@ -274,9 +345,10 @@ def require_deletable(drop_off: DropOff) -> None:
 
 
 def delete_drop_off(drop_off: DropOff, by: str, at: datetime) -> DropOff:
-    """Delete a waiting drop-off made by mistake or as a test. Like a close (#7) its
-    name, email, phone and photo refs go, but at once and with no email; the record
-    stays, marked deleted with who did it and when, so a slip with its ID still finds it.
+    """Delete a waiting drop-off made by mistake or only to try the form. Like a close
+    (#7) its name, email, phone and photo refs go, but at once and with no email. Unlike
+    a close, a test's note goes too (decision 0011) and only its tick is kept. The record stays,
+    marked deleted with who did it and when, so a slip with its ID still finds it.
 
     `DropOffNotDeletable` unless it is waiting (`require_deletable`).
     """
@@ -285,7 +357,13 @@ def delete_drop_off(drop_off: DropOff, by: str, at: datetime) -> DropOff:
         raise ValueError("deleting a drop-off needs the staff username")
     require_deletable(drop_off)
     return replace(
-        drop_off, state=DropOffState.DELETED, contact=None, photos=(), deleted_by=by, deleted_at=at
+        drop_off,
+        state=DropOffState.DELETED,
+        contact=None,
+        photos=(),
+        test_note=None,
+        deleted_by=by,
+        deleted_at=at,
     )
 
 

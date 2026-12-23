@@ -1,4 +1,4 @@
-"""Deleting a drop-off made by mistake or as a test, against the fakes: what is stored,
+"""Deleting a drop-off made by mistake or only to try the form, against the fakes: what is stored,
 deleted, cancelled, sent and logged."""
 
 import logging
@@ -14,9 +14,18 @@ from asmbly_ceramics.domain.studio import CatalogList
 from asmbly_ceramics.ports.errors import PhotosUnavailable, RecordsUnavailable
 from asmbly_ceramics.ports.records import Conflict, Update
 from asmbly_ceramics.use_cases.reject import RejectRequest
-from tests.domain.builders import NOW, STAFF, TEST_EMAIL, TEST_MESSAGE, TEST_NAME, TEST_PHONE_DIGITS
+from tests.domain.builders import (
+    NOW,
+    STAFF,
+    TEST_DROP_OFF_NOTE,
+    TEST_EMAIL,
+    TEST_MESSAGE,
+    TEST_NAME,
+    TEST_PHONE_DIGITS,
+)
 from tests.use_cases.conftest import World
 from tests.use_cases.flows import STAFF_MEMBER, dropped_off, email_of, loaded, send_all
+from tests.use_cases.test_submit import a_request
 
 AC_1, AC_2 = DropOffId(1), DropOffId(2)
 
@@ -56,6 +65,13 @@ def test_delete_erases_details_and_photos_at_once_and_cancels_the_unsent_email(
         assert TEST_NAME not in str(vars(line))
         assert TEST_EMAIL not in str(vars(line))
         assert TEST_PHONE_DIGITS not in str(vars(line))
+
+
+def test_deleting_a_test_removes_its_note_at_once(world: World) -> None:
+    id = world.submit(a_request(world, test=True, test_note=TEST_DROP_OFF_NOTE)).view.id
+    assert stored(world, id).test_note == TEST_DROP_OFF_NOTE
+    delete(world, id)
+    assert (stored(world, id).test, stored(world, id).test_note) == (True, None)
 
 
 def test_a_failed_received_email_is_cancelled_too(world: World) -> None:

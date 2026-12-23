@@ -25,6 +25,7 @@ from asmbly_ceramics.ports.secrets import SecretName
 from asmbly_ceramics.ports.staff import StaffTokens
 from asmbly_ceramics.settings import Settings, StaffSignIn
 from asmbly_ceramics.use_cases.close import CloseFinished
+from asmbly_ceramics.use_cases.correct_drop_off import CorrectDropOff
 from asmbly_ceramics.use_cases.counts import WeeklyCounts
 from asmbly_ceramics.use_cases.delete_drop_off import DeleteDropOff
 from asmbly_ceramics.use_cases.emails import EmailsNeedingAttention, RetryEmail, SendPendingEmail
@@ -65,6 +66,7 @@ from asmbly_ceramics.use_cases.settings import (
     RestoreCatalogItem,
     RetireCatalogItem,
     SendTestEmail,
+    SetClayApproval,
     SetDefaultProgram,
     SetKilnCounts,
     ViewStudio,
@@ -142,9 +144,9 @@ def build_console_services(
     clients: ConsoleClients | None = None,
     staff_tokens: StaffTokens | None = None,
 ) -> tuple[ConsoleServices, WebSettings]:
-    """The console's use cases (#3 to #7, #17 and #42). Its role reads `session-key` only. The only
-    email it sends itself is the test email, to the signed-in staff member; every other
-    email goes through the outbox. It refuses to start when a `STAFF_*` variable is
+    """The console's use cases (#3 to #7, #17, #42, #78 and #79). Its role reads `session-key` only.
+    The only email it sends itself is the test email, to the signed-in staff member; every
+    other email goes through the outbox. It refuses to start when a `STAFF_*` variable is
     empty, or the session key can't be read or is shorter than 32 bytes."""
     settings = settings or Settings.from_environment()
     staff = staff or StaffSignIn.from_environment()
@@ -171,6 +173,7 @@ def build_console_services(
         preview_rejection=PreviewRejection(records, clock, studio, JinjaComposer()),
         reject_drop_off=RejectDropOff(records, clock, studio),
         undo_rejection=UndoRejection(records, clock),
+        correct_drop_off=CorrectDropOff(records, clock),
         delete_drop_off=DeleteDropOff(records, photos, clock),
         retry_email=RetryEmail(records, clock),
         emails_needing_attention=EmailsNeedingAttention(records, clock),
@@ -203,6 +206,7 @@ def build_console_services(
         restore_item=RestoreCatalogItem(records, clock, studio),
         delete_item=DeleteCatalogItem(records, clock, studio),
         set_default_program=SetDefaultProgram(records, clock, studio),
+        set_clay_approval=SetClayApproval(records, clock, studio),
         set_kiln_counts=SetKilnCounts(records, clock, studio),
         record_new_elements=RecordNewElements(records, clock, studio),
         weekly_counts=WeeklyCounts(records, clock, studio),

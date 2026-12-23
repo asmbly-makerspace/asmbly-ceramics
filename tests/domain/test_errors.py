@@ -15,6 +15,7 @@ EXPECTED: list[tuple[errors.DomainError, str]] = [
     (errors.NotFound(L4), "Load L-4 doesn't exist."),
     (errors.NotFound(N12), "Note N-12 doesn't exist."),
     (errors.NotWaiting(AC12, "fired"), "AC-12 isn't waiting: it is fired."),
+    (errors.DropOffNotEditable(AC12), "AC-12 was deleted: it can't be changed now."),
     (
         errors.DropOffNotDeletable(AC12, "in load"),
         "AC-12 is in load: only a waiting drop-off can be deleted.",

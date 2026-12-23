@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from asmbly_ceramics.adapters.aws import keys
-from asmbly_ceramics.domain.dropoff import DropOffState
+from asmbly_ceramics.domain.dropoff import DropOffState, change_test
 from asmbly_ceramics.domain.email import EmailKind, claim, mark_sent, new_email, rejection_occasion
 from asmbly_ceramics.domain.firing import EMPTY_RECORD, NO_CONE, FiringRecord, Program, Speed
 from asmbly_ceramics.domain.ids import DropOffId, ItemId, LoadId, NoteId
@@ -17,6 +17,7 @@ from asmbly_ceramics.domain.notes import FiringNote, edit_note, remove_note
 from asmbly_ceramics.domain.studio import (
     STARTING_CLAY_BODIES,
     STARTING_CONES,
+    Approval,
     CatalogList,
     SettingChange,
     Studio,
@@ -29,6 +30,7 @@ from asmbly_ceramics.ports.records import Item, Submission
 from tests.domain.builders import (
     NOW,
     STAFF,
+    TEST_DROP_OFF_NOTE,
     TEST_EMAIL,
     TEST_MESSAGE,
     TEST_NAME,
@@ -68,6 +70,11 @@ def every_kind() -> list[Item]:
         replace(ready, version=4),
         new_email(DropOffId(2), EmailKind.REJECTED, NOW, rejection_occasion(NOW)),
         a_submission(),
+        replace(a_submission(), test=True),
+        replace(a_drop_off(21, test=True, test_note=TEST_DROP_OFF_NOTE), version=1),
+        replace(a_drop_off(22, DropOffState.CLOSED, test=True, test_note=TEST_DROP_OFF_NOTE), version=5),
+        replace(a_drop_off(23, test=True), version=1),
+        change_test(a_drop_off(24, test=True), test=False, note="", by="alex", at=NOW),
         an_event(4, "Started firing"),
         replace(a_note(12, a_load(4)), version=2),
     ]
@@ -120,6 +127,57 @@ def test_a_submission_expires_by_ttl_and_holds_no_contact() -> None:
     assert item["ttl"] == {"N": str(int((NOW + timedelta(days=1)).timestamp()))}
     assert item["PK"] == {"S": "SUBMISSION#made-up-token-hash"}
     assert not {"contact_name", "contact_email", "contact_phone"} & set(item)
+
+
+def test_a_test_drop_off_stores_its_tick_and_note_and_another_stores_neither() -> None:
+    a_test = a_drop_off(12, test=True, test_note=TEST_DROP_OFF_NOTE)
+    item = keys.to_item(a_test, keys.item_key(a_test), 1)
+    assert (item["test"], item["test_note"]) == ({"BOOL": True}, {"S": TEST_DROP_OFF_NOTE})
+    assert not [n for n in ("PK", "SK", "GSI1PK", "GSI1SK") if TEST_DROP_OFF_NOTE in item[n]["S"]]
+    without_note = a_drop_off(12, test=True)
+    item = keys.to_item(without_note, keys.item_key(without_note), 1)
+    assert item["test"] == {"BOOL": True}
+    assert "test_note" not in item
+    other = a_drop_off(12)
+    # As an item stored before #77 is, which `test_keys_round_trip_every_item_kind` reads back.
+    assert not {"test", "test_note"} & set(keys.to_item(other, keys.item_key(other), 1))
+
+
+@pytest.mark.parametrize("state", [state for state in DropOffState if state is not DropOffState.DELETED])
+def test_a_corrected_test_keeps_every_other_attribute_and_not_the_old_text(state: DropOffState) -> None:
+    """Its index keys, contact, photos and closing time included (#78)."""
+    before = a_drop_off(12, state, test=True, test_note=TEST_DROP_OFF_NOTE)
+    after = change_test(before, test=True, note="One made-up coat.", by="alex", at=NOW)
+    old = keys.to_item(before, keys.item_key(before), 1)
+    new = keys.to_item(after, keys.item_key(after), 1)
+    assert not {"test_changed_by", "test_changed_at"} & set(old)
+    assert new == old | {
+        "test_note": {"S": "One made-up coat."},
+        "test_changed_by": {"S": "alex"},
+        "test_changed_at": {"S": keys.iso(NOW)},
+    }
+    assert TEST_DROP_OFF_NOTE not in str(new)
+    removed = change_test(after, test=False, note="", by="alex", at=NOW)
+    item = keys.to_item(removed, keys.item_key(removed), 1)
+    assert not {"test", "test_note"} & set(item)
+    assert "made-up coat" not in str(item)
+
+
+@pytest.mark.parametrize("stored", [None, {"BOOL": False}, {"S": "true"}, {"N": "1"}])
+def test_a_note_without_the_tick_is_ignored(stored: Any) -> None:
+    drop_off = a_drop_off(12)
+    item = keys.to_item(drop_off, keys.item_key(drop_off), 1) | {"test_note": {"S": "Stray."}}
+    if stored is not None:
+        item["test"] = stored
+    assert keys.from_item(item) == replace(drop_off, version=1)
+
+
+def test_a_submission_holds_the_tick_never_a_note() -> None:
+    submission = replace(a_submission(), test=True)
+    item = keys.to_item(submission, keys.item_key(submission), None)
+    assert item["test"] == {"BOOL": True}
+    assert "test_note" not in item
+    assert "test" not in keys.to_item(a_submission(), keys.item_key(a_submission()), None)
 
 
 def test_times_sort_as_strings_with_fixed_microseconds() -> None:
@@ -322,7 +380,9 @@ def a_full_studio() -> Studio:
     studio, _ = starting_studio(a_sending_address(), NOW)
     studio, _ = set_kiln_counts(studio, ItemId("helios"), "97", "251", "kiln-tech", NOW)
     studio, _ = add_item(studio, CatalogList.CONES, "^04", "kiln-tech", NOW)
-    studio, _ = add_item(studio, CatalogList.CLAY_BODIES, "Speckled Buff", "kiln-tech", NOW)
+    studio, _ = add_item(
+        studio, CatalogList.CLAY_BODIES, "Speckled Buff", "kiln-tech", NOW, approval=Approval.NOT_APPROVED
+    )
     studio, _ = set_default_program(studio, ItemId("glaze"), {"cone": "item-04"}, "kiln-tech", NOW)
     return replace(studio, version=3)
 
@@ -363,6 +423,7 @@ def test_old_studio_item_reads_starting_lists() -> None:
     assert isinstance(old, Studio)
     assert old.cones == STARTING_CONES
     assert old.clay_bodies == STARTING_CLAY_BODIES
+    assert all(i.approval is None for i in old.clay_bodies)
     assert all(i.counts is None for i in old.kilns)
     assert all(i.default_program is None for i in old.firing_types)
 
@@ -491,3 +552,39 @@ def test_note_with_no_ruling() -> None:
     parsed = keys.from_item(item)
     assert isinstance(parsed, FiringNote)
     assert parsed.ruling is None
+
+
+def test_a_clay_body_s_status_is_stored_only_when_set() -> None:
+    item = keys.to_item(a_full_studio(), keys.studio_key(), 3)
+    clays = {i["M"]["id"]["S"]: i["M"] for i in item["clay_bodies"]["L"]}
+    assert clays["speckled-buff"]["approval"] == {"S": "not_approved"}
+    assert "approval" not in clays["cinco-blanco"]
+    assert "approval" not in item["cones"]["L"][0]["M"]
+
+
+def test_a_clay_body_stored_before_the_status_reads_as_not_set() -> None:
+    studio = a_full_studio()
+    item = keys.to_item(studio, keys.studio_key(), studio.version)
+    for listed in item["clay_bodies"]["L"]:
+        listed["M"].pop("approval", None)
+    old = keys.from_item(item)
+    assert isinstance(old, Studio)
+    assert [i.name for i in old.clay_bodies] == [i.name for i in studio.clay_bodies]
+    assert all(i.approval is None for i in old.clay_bodies)
+
+
+@pytest.mark.parametrize("approval", [{"S": "perhaps"}, {"S": ""}, {"N": "1"}, {"L": []}])
+def test_an_unknown_clay_status_reads_as_not_set_and_is_logged(
+    approval: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="asmbly_ceramics")
+    studio = a_full_studio()
+    item = keys.to_item(studio, keys.studio_key(), studio.version)
+    item["clay_bodies"]["L"][-1]["M"]["approval"] = approval
+    read = keys.from_item(item)
+    speckled = replace(studio.clay_bodies[-1], approval=None)
+    assert read == replace(studio, clay_bodies=(*studio.clay_bodies[:-1], speckled))
+    [record] = [r for r in caplog.records if getattr(r, "event", "") == "unexpected_item"]
+    assert record.levelno == logging.ERROR
+    assert getattr(record, "item", None) == "speckled-buff"
+    assert getattr(record, "error_code", None) == "UnexpectedItem"

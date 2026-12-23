@@ -33,6 +33,7 @@ def console_routes() -> list[BaseRoute]:
     catalog = "/console/settings/{list}"
     firing_type = "/console/settings/firing-types/{item}"
     kiln = "/console/settings/kilns/{item}"
+    clay_body = "/console/settings/clay-bodies/{item}"
     return [
         Route("/console", waiting.waiting_page, methods=["GET"]),
         Route("/console/search", waiting.search, methods=["POST"]),
@@ -43,6 +44,7 @@ def console_routes() -> list[BaseRoute]:
         Route(drop_off + "/reject/preview", dropoffs.preview, methods=["POST"]),
         Route(drop_off + "/reject", dropoffs.reject, methods=["POST"]),
         Route(drop_off + "/undo-reject", dropoffs.undo, methods=["POST"]),
+        Route(drop_off + "/test", dropoffs.correct_test, methods=["POST"]),
         Route(drop_off + "/delete", dropoffs.delete, methods=["POST"]),
         Route(drop_off + "/emails/{kind}/retry", dropoffs.retry, methods=["POST"]),
         Route("/console/loads", loads.loads_page, methods=["GET"]),
@@ -73,6 +75,7 @@ def console_routes() -> list[BaseRoute]:
         Route("/console/settings/test-email", settings.send_test_email, methods=["POST"]),
         Route(firing_type + "/program", settings.set_default_program, methods=["POST"]),
         Route(kiln + "/counts", settings.set_kiln_counts, methods=["POST"]),
+        Route(clay_body + "/approval", settings.set_clay_approval, methods=["POST"]),
         Route(kiln + "/new-elements", settings.record_new_elements, methods=["POST"]),
         Route(catalog + "/add", settings.add_item, methods=["POST"]),
         Route(catalog + "/retire", settings.retire_item, methods=["POST"]),

@@ -1,4 +1,5 @@
 {% extends "console/layout.html" %}
+{% from "console/_test_tag.html" import test_tag %}
 {% block title %}Waiting to fire{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -67,7 +68,7 @@
   {% set d = row.drop_off %}
     <tr>
       <td>{% if d.photos %}<img class="thumb" src="/console/drop-offs/{{ d.id }}/photos/1/thumb" alt="Photo of {{ d.id }}" width="56" height="56" loading="lazy">{% endif %}</td>
-      <td class="mono"><a class="row-link" href="/console/drop-offs/{{ d.id }}">{{ d.id }}</a></td>
+      <td class="mono"><a class="row-link" href="/console/drop-offs/{{ d.id }}">{{ d.id }}</a>{{ test_tag(d) }}</td>
       <td>{{ d.contact.name if d.contact else "—" }}</td>
       <td>{{ d.pieces }}</td>
       <td><span class="tag">{{ row.firing_type }}</span></td>

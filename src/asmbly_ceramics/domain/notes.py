@@ -10,8 +10,6 @@ like an email address or a phone number, and no message quotes it. The close (#7
 never touches a note.
 """
 
-import re
-import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -20,41 +18,21 @@ from typing import Literal
 
 from asmbly_ceramics.domain.errors import InvalidNote, LoadNotNotable, NotFound
 from asmbly_ceramics.domain.ids import ItemId, LoadId, NoteId
-from asmbly_ceramics.domain.limits import NOTE_TAGS_MAX, NOTE_TEXT_MAX, PHONE_DIGITS_MIN
+from asmbly_ceramics.domain.limits import NOTE_TAGS_MAX, NOTE_TEXT_MAX
 from asmbly_ceramics.domain.load import Load, LoadStatus
+from asmbly_ceramics.domain.plain_text import TextRefusal, check_plain_text
 from asmbly_ceramics.domain.studio import CatalogItem, CatalogList, ItemStatus, Studio, kind_name, kinds_name
-
-_ALLOWED_CONTROLS = frozenset("\n\t")
-# What people put between a phone number's digit groups, after `_for_phone_check`: any
-# number of spaces, dots, dashes, slashes, colons, underscores and brackets.
-_SEP = r"[ .\-/:_()]*"
-# A clock time (`10:30`, `9:05:12`) is never part of a phone number: it is cut out first.
-# Only an hour of one or two digits counts, so `NNNNNNNNNN:N` stays a phone number.
-_CLOCK_TIME = re.compile(r"(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)", flags=re.ASCII)
-_PHONE_SHAPES = re.compile(
-    "|".join(
-        (
-            # A North American number, 3-3-4, with an optional leading 1. Its area code and
-            # exchange start with 2 to 9, and an area code is never N00 or N11 (toll-free
-            # N00 numbers are left out on purpose), so a ramp of 200, 250 and 1000 degrees
-            # is kept. A ramp shaped 3-3-4 (three numbers of 3, 3 and 4 digits, with spaces
-            # or slashes between) is refused as a phone number would be: a decision. Written
-            # with units or commas it is kept.
-            rf"(?<!\d)(?:1{_SEP})?[2-9](?!00|11)\d\d{_SEP}[2-9]\d\d{_SEP}\d{{4}}(?!\d)",
-            # One unbroken group of as many digits as the drop-off form's shortest phone.
-            rf"\d{{{PHONE_DIGITS_MIN},}}",
-            # A leading +, then that many digits, however they are grouped.
-            rf"\+{_SEP}\d(?:{_SEP}\d){{{PHONE_DIGITS_MIN - 1},}}",
-        )
-    ),
-    flags=re.ASCII,
-)
-_MINUS = "\u2212"  # the minus sign, a math symbol rather than a dash (Pd)
 
 TEXT_REQUIRED = "Write the note."
 TEXT_PLAIN = "Write the note as plain text."
 TEXT_TOO_LONG = f"The note is longer than {NOTE_TEXT_MAX:,} characters."
 TEXT_PERSONAL = "Notes can't hold an email address or phone number."
+_TEXT_MESSAGES = {
+    TextRefusal.EMPTY: TEXT_REQUIRED,
+    TextRefusal.PLAIN: TEXT_PLAIN,
+    TextRefusal.TOO_LONG: TEXT_TOO_LONG,
+    TextRefusal.PERSONAL: TEXT_PERSONAL,
+}
 
 
 class Ruling(StrEnum):
@@ -261,70 +239,8 @@ def _check_items(studio: Studio, which: CatalogList, tags: Sequence[ItemId], kep
 
 def _check_text(text: str) -> tuple[str, str | None]:
     """The cleaned text and the refusal's message, or None when it is fine."""
-    clean = "".join(_plain(c) for c in text.replace("\r\n", "\n").replace("\r", "\n"))
-    clean = unicodedata.normalize("NFC", clean.strip())
-    if not clean:
-        return clean, TEXT_REQUIRED
-    if any(unicodedata.category(c) == "Cc" and c not in _ALLOWED_CONTROLS for c in clean):
-        return clean, TEXT_PLAIN
-    if len(clean) > NOTE_TEXT_MAX:
-        return clean, TEXT_TOO_LONG
-    folded = _for_phone_check(clean)
-    if _holds_email_address(folded) or _holds_phone_number(folded):
-        return clean, TEXT_PERSONAL
-    return clean, None
-
-
-def _plain(c: str) -> str:
-    """`c` as the note keeps it: a line or paragraph separator (Zl, Zp) as a newline, and
-    an invisible character (format, private use, unassigned, surrogate: Cf, Co, Cn, Cs)
-    dropped, as a drop-off's name drops them, so a zero-width space, soft hyphen, word
-    joiner or bidi override never hides a phone number or reorders what staff read. A
-    control character (Cc) is kept here, for `_check_text` to refuse."""
-    category = unicodedata.category(c)
-    if category in ("Zl", "Zp"):
-        return "\n"
-    if category.startswith("C") and category != "Cc":
-        return ""
-    return c
-
-
-def _holds_email_address(text: str) -> bool:
-    """Something shaped like `\\S+@\\S+\\.\\S+` in `text` (`_for_phone_check`'s copy, so a
-    fullwidth or small `@` and a fullwidth dot count), found in one pass per word: that
-    regex backtracks for seconds on a text of 2,000 `@`."""
-    for word in text.split():
-        at = word.find("@", 1)
-        if at != -1 and "." in word[at + 2 : -1]:
-            return True
-    return False
-
-
-def _holds_phone_number(text: str) -> bool:
-    """Something shaped like a phone number (`check_note_text`) in `text`
-    (`_for_phone_check`'s copy), clock times cut out."""
-    return _PHONE_SHAPES.search(_CLOCK_TIME.sub(";", text)) is not None
-
-
-def _for_phone_check(text: str) -> str:
-    """A copy of `text` written as a phone check reads it: NFKC (fullwidth digits and
-    brackets, a non-breaking space, a fullwidth or small `@`), then every other decimal
-    digit as its ASCII digit, every dash as `-` and every space, tab or newline as ` `, so
-    a number split over lines is still one. Never stored."""
-    return "".join(_ascii_for_phone(c) for c in unicodedata.normalize("NFKC", text))
-
-
-def _ascii_for_phone(c: str) -> str:
-    if c.isascii():
-        return " " if c in "\t\n" else c
-    if c.isdecimal():
-        return str(unicodedata.decimal(c))
-    category = unicodedata.category(c)
-    if category == "Pd" or c == _MINUS:
-        return "-"
-    if category == "Zs":
-        return " "
-    return c
+    clean, refusal = check_plain_text(text, NOTE_TEXT_MAX)
+    return clean, None if refusal is None else _TEXT_MESSAGES[refusal]
 
 
 def _check_change(by: str, at: datetime) -> None:

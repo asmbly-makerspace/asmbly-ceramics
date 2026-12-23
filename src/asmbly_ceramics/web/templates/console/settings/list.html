@@ -12,19 +12,25 @@
     <a class="chip" href="{{ retired_href }}"{% if not active %} aria-current="true"{% endif %}>Retired · {{ retired_count }}</a>
   </nav>
   {% if add_open %}
+  {% import "console/settings/_item_forms.html" as add_forms with context %}
   {% set error_id = "add-" ~ slug ~ "-error" %}
+  {% set approval_error = form.error if form.error_field == "approval" else none %}
+  {% set name_error = none if approval_error else form.error %}
   <section class="edit-panel" id="add" aria-label="Add {{ catalog.noun }}">
     <form method="post" action="/console/settings/{{ slug }}/add">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="version" value="{{ studio.version }}">
-      <div class="field{% if form.error %} field-invalid{% endif %}">
+      <div class="field{% if name_error %} field-invalid{% endif %}">
         <label for="add-{{ slug }}">Name</label>
-        {% if form.error %}<p class="field-error" id="{{ error_id }}">{{ form.error }}</p>{% endif %}
-        <input type="text" id="add-{{ slug }}" name="name" value="{{ form.name }}" maxlength="{{ name_max }}" autocomplete="off" autofocus{% if form.error %} aria-describedby="{{ error_id }}"{% endif %}>
+        {% if name_error %}<p class="field-error" id="{{ error_id }}">{{ name_error }}</p>{% endif %}
+        <input type="text" id="add-{{ slug }}" name="name" value="{{ form.name }}" maxlength="{{ name_max }}" autocomplete="off"{% if not approval_error %} autofocus{% endif %}{% if name_error %} aria-describedby="{{ error_id }}"{% endif %}>
       </div>
       {% if catalog.flag %}
       {% set flag_field, flag_label = catalog.flag %}
       <label class="choice"><input type="checkbox" name="{{ flag_field }}" value="1"{% if form.flag %} checked{% endif %}> <span>{{ flag_label }}</span></label>
+      {% endif %}
+      {% if catalog.needs_approval %}
+      {{ add_forms.approval_choice("add-" ~ slug ~ "-approval", form.approval, approval_error, focus=approval_error) }}
       {% endif %}
       <div class="actions">
         <button type="submit">Add {{ catalog.noun }}</button>

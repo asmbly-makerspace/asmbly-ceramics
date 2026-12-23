@@ -20,11 +20,12 @@ from asmbly_ceramics.domain.limits import (
     PHOTOS_MIN,
     PIECES_MAX,
     PIECES_MIN,
+    TEST_NOTE_MAX,
 )
 from asmbly_ceramics.domain.photos import PHOTO_COUNT_KEY, PhotoRefusal
 from asmbly_ceramics.use_cases.submit import SubmitRequest
 
-FORM_FIELDS = ("name", "email", "phone", "pieces", "firing_type", "glaze_type")
+FORM_FIELDS = ("name", "email", "phone", "pieces", "firing_type", "glaze_type", "test", "test_note")
 MAX_MB = PHOTO_MAX_BYTES // (1024 * 1024)
 TOO_MANY_VALUES = 64  # far more than the form sends: a body of junk names is refused early
 
@@ -42,6 +43,18 @@ MESSAGES: Mapping[str, str] = MappingProxyType(
         "glaze_type.required": "Choose the glaze you used.",
         "glaze_type.unknown": "Choose the glaze you used.",
         "glaze_type.not_allowed": "This firing type doesn't take a glaze. Clear the glaze choice.",
+        # The test note's messages show on the public form and in the console's edit form.
+        "test_note.plain": (
+            "The note on what is being tested has a hidden character we can't keep. "
+            "Delete the note and type it again."
+        ),
+        "test_note.too_long": (
+            f"Shorten the note on what is being tested to {TEST_NOTE_MAX} characters or fewer."
+        ),
+        "test_note.personal": (
+            "Leave out email addresses and phone numbers: staff keep this note. "
+            "If you typed temperatures, add units, like 200 F."
+        ),
         PHOTO_COUNT_KEY: f"Add {PHOTOS_MIN} to {PHOTOS_MAX} photos.",
         FORM_EXPIRED_KEY: (
             "Something went wrong. Please submit again. If this keeps happening, allow cookies for this site."
@@ -121,6 +134,8 @@ def submit_request(form: PostedForm, *, device: str, source_address: str) -> Sub
         submission_token=form.submission,
         device=device,
         source_address=source_address,
+        test=form.values["test"] == "1",  # "This is a test" ticked; anything else is not a test
+        test_note=form.values["test_note"],
     )
 
 

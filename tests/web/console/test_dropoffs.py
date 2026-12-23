@@ -16,10 +16,18 @@ from asmbly_ceramics.domain.studio import CatalogList
 from asmbly_ceramics.ports.composer import cid
 from asmbly_ceramics.ports.errors import PhotosUnavailable
 from asmbly_ceramics.ports.records import CommitOutcomeUnknown
-from asmbly_ceramics.web.console.dropoffs import Panel
-from tests.domain.builders import STAFF, TEST_EMAIL, TEST_MESSAGE, TEST_NAME, TEST_PHONE_DIGITS
+from asmbly_ceramics.web.console.dropoffs import Correction, Panel
+from asmbly_ceramics.web.fields import MESSAGES
+from tests.domain.builders import (
+    STAFF,
+    TEST_DROP_OFF_NOTE,
+    TEST_EMAIL,
+    TEST_MESSAGE,
+    TEST_NAME,
+    TEST_PHONE_DIGITS,
+)
 from tests.use_cases.flows import STAFF_MEMBER, email_of, fired, loaded, pending, send_all
-from tests.web.console.conftest import Console
+from tests.web.console.conftest import TEST_TAG, Console
 
 AC_1 = DropOffId(1)
 PAGE = "/console/drop-offs/AC-1"
@@ -464,7 +472,278 @@ def test_the_reject_panel_s_repr_holds_no_message() -> None:
     assert TEST_MESSAGE not in str(panel)
 
 
-# --- deleting a drop-off made by mistake or as a test ----------------------------------------
+# --- a test drop-off (#77) -------------------------------------------------------------------
+
+
+def section_of_test(page: str) -> str:
+    return page.split('<section class="panel" id="test"')[1].split("</section>")[0]
+
+
+def test_the_page_tags_a_test_and_shows_its_note_escaped(console: Console) -> None:
+    note = f"{TEST_DROP_OFF_NOTE}\n<script>alert(1)</script> https://example.org"
+    console.drop_off(1, test=True, test_note=note)
+    console.sign_in()
+
+    page = console.get(PAGE).text
+
+    assert f'<h2 class="drop-off-title mono">AC-1 {TEST_TAG}</h2>' in page
+    section = section_of_test(page)
+    assert "<dt>Test</dt><dd>Yes</dd>" in section
+    assert f'<dt>What is being tested</dt><dd class="note-text">{html.escape(note)}</dd>' in section
+    assert "<script>alert" not in page
+    assert "<a " not in section.split("</dl>")[0]  # no link is made from what a stranger typed
+
+
+def test_the_page_says_no_note_or_not_a_test(console: Console) -> None:
+    console.drop_off(1, test=True)
+    console.drop_off(2)
+    console.sign_in()
+
+    assert "<dt>What is being tested</dt><dd>No note</dd>" in section_of_test(console.get(PAGE).text)
+    ordinary = console.get("/console/drop-offs/AC-2").text
+    assert "<dt>Test</dt><dd>No</dd>" in section_of_test(ordinary)
+    assert "What is being tested" not in ordinary
+    assert TEST_TAG not in ordinary
+    assert '<h2 class="drop-off-title mono">AC-2</h2>' in ordinary
+
+
+def test_a_closed_test_drop_off_keeps_its_tag_and_note(console: Console) -> None:
+    console.drop_off(1, test=True, test_note=TEST_DROP_OFF_NOTE)
+    console.sign_in()
+    fired(console.world, AC_1)
+    send_all(console.world)
+    console.world.clock.advance(timedelta(days=40))
+    assert console.world.close().closed == (AC_1,)
+
+    page = console.get(PAGE).text
+
+    assert TEST_NAME not in page
+    assert TEST_TAG in page
+    assert TEST_DROP_OFF_NOTE in section_of_test(page)
+
+
+def test_a_deleted_test_drop_off_shows_no_note(console: Console) -> None:
+    console.drop_off(1, test=True, test_note=TEST_DROP_OFF_NOTE)
+    console.sign_in()
+    assert delete(console, "AC-1").status_code == 303
+
+    page = console.get(PAGE).text
+
+    assert TEST_DROP_OFF_NOTE not in page
+    assert TEST_TAG in page
+    assert "<dt>Test</dt><dd>Yes</dd>" in section_of_test(page)
+    assert "What is being tested" not in page
+
+
+def test_delete_does_not_tell_staff_to_delete_test_pieces(console: Console) -> None:
+    console.drop_off(1, test=True, test_note=TEST_DROP_OFF_NOTE)
+    console.sign_in()
+    panel = delete(console).text.split('id="confirm-delete"')[1].split("</section>")[0]
+    assert "photos are deleted now, with the note of what is being tested, and no one" in panel
+    assert "Only for a drop-off made by mistake or only to try the form, never for real test pieces." in panel
+
+
+# --- staff correct the tick and the note (#78) -------------------------------------------------
+
+NEW_NOTE = "A second made-up slip,\none coat."
+HINT = "Unticking this deletes the note when you save."
+EDIT = f'href="{PAGE}?edit=test#edit-test"'
+
+
+@pytest.fixture
+def a_test(console: Console) -> Console:
+    console.drop_off(1, test=True, test_note=TEST_DROP_OFF_NOTE)
+    console.sign_in()
+    return console
+
+
+def correct(
+    console: Console, *, test: bool = True, note: str = NEW_NOTE, version: str | None = None
+) -> httpx2.Response:
+    data = {"test_note": note, "version": version or console.version(AC_1)}
+    return console.post(f"{PAGE}/test", data | ({"test": "1"} if test else {}))
+
+
+def stored_test(console: Console) -> tuple[bool, str | None]:
+    drop_off = console.world.records.drop_off(AC_1)
+    assert drop_off is not None
+    return drop_off.test, drop_off.test_note
+
+
+def test_edit_swaps_the_test_section_for_its_form_and_cancel_goes_back(a_test: Console) -> None:
+    read = section_of_test(a_test.get(PAGE).text)
+    assert EDIT in read
+    assert "<form" not in read
+    assert "Changed by" not in read
+
+    form = section_of_test(a_test.get(f"{PAGE}?edit=test").text)
+    assert f'action="{PAGE}/test"' in form
+    assert 'name="test" value="1" checked' in form
+    assert 'maxlength="500"' in form
+    assert f">{TEST_DROP_OFF_NOTE}</textarea>" in form
+    assert HINT in form
+    assert f'<a class="cancel" href="{PAGE}#test">Cancel</a>' in form
+    assert EDIT not in form
+
+
+def test_the_note_s_field_shows_only_while_the_box_is_ticked(a_test: Console) -> None:
+    """With no script: a style rule on the tick's field and the note's, right after it. A
+    note typed without the tick would be dropped, and the page would still say saved."""
+    form = section_of_test(a_test.get(f"{PAGE}?edit=test").text)
+    fields = form.split('<div class="field">')[1:]
+    assert ['id="edit-test"' in fields[0], 'id="edit-test-note"' in fields[1]] == [True, True]
+    styles = a_test.get("/static/app.css").text
+    assert ".console #test .field:has(#edit-test:not(:checked)) + .field { display: none; }" in styles
+
+
+def test_the_form_warns_of_a_deleted_note_only_when_there_is_one(ready: Console) -> None:
+    form = section_of_test(ready.get(f"{PAGE}?edit=test").text)
+    assert 'name="test" value="1" aria' not in form
+    assert "checked" not in form
+    assert HINT not in form
+
+
+@pytest.mark.parametrize("value", ["tests", "", "1", "<b>made-up"])
+def test_an_unknown_edit_is_ignored_and_never_echoed(a_test: Console, value: str) -> None:
+    page = a_test.get(f"{PAGE}?edit={value}").text
+    assert "<form" not in section_of_test(page)
+    assert "made-up" not in page
+
+
+def test_a_correction_shows_everywhere_and_says_who_and_when(a_test: Console) -> None:
+    a_test.world.clock.advance(timedelta(days=60))
+    answer = correct(a_test)
+    assert answer.status_code == 303
+    assert answer.headers["location"] == f"{PAGE}?done=test-saved#test"
+
+    page = a_test.get(f"{PAGE}?done=test-saved").text
+    section = html.unescape(section_of_test(page))
+    assert "AC-1's test details are saved. No one was emailed." in section
+    assert f'<dd class="note-text">{NEW_NOTE}</dd>' in section
+    assert f"Changed by {STAFF}, Tue Jan 12, 2027, 12:30 PM" in section
+    assert TEST_DROP_OFF_NOTE not in page
+    loaded(a_test.world, AC_1)
+    load = a_test.get("/console/loads/L-1").text
+    assert NEW_NOTE in load
+    assert TEST_DROP_OFF_NOTE not in load
+
+    assert correct(a_test, test=False).status_code == 303
+    assert stored_test(a_test) == (False, None)
+    for path in (PAGE, "/console/loads/L-1"):
+        page = a_test.get(path).text
+        assert TEST_TAG not in page, path
+        assert "made-up slip" not in page, path
+
+
+@pytest.mark.parametrize("reached", ["in_load", "fired", "rejected", "closed"])
+def test_a_correction_works_in_every_later_state_and_emails_no_one(a_test: Console, reached: str) -> None:
+    world = a_test.world
+    if reached == "rejected":
+        reject(a_test)
+    elif reached == "in_load":
+        loaded(world, AC_1)
+    else:
+        fired(world, AC_1)
+    send_all(world)
+    if reached == "closed":
+        world.clock.advance(timedelta(days=40))
+        world.close()
+    assert state(a_test).value == reached
+    assert EDIT in a_test.get(PAGE).text
+    emails, sent = world.records.emails_for(AC_1), len(world.mailer.sent)
+
+    assert correct(a_test).status_code == 303
+
+    assert stored_test(a_test) == (True, NEW_NOTE)
+    assert state(a_test).value == reached
+    send_all(world)
+    assert (world.records.emails_for(AC_1), len(world.mailer.sent)) == (emails, sent)
+
+
+@pytest.mark.parametrize(
+    ("note", "kind"),
+    [
+        (f"<b>Slip</b>, ask {TEST_EMAIL}", "personal"),
+        ("n" * 501, "too_long"),
+        ("New\x07glaze", "plain"),
+    ],
+    ids=["personal", "too_long", "plain"],
+)
+def test_a_refused_note_says_why_and_keeps_what_was_typed(a_test: Console, note: str, kind: str) -> None:
+    shown = a_test.version(AC_1)
+    answer = correct(a_test, note=note)
+    assert answer.status_code == 400
+    section = section_of_test(answer.text)
+    message = html.escape(MESSAGES[f"test_note.{kind}"]).replace("&#x27;", "&#39;")
+    assert f'<p class="field-error" id="edit-test-note-error">{message}</p>' in section
+    assert 'aria-describedby="edit-test-note-hint edit-test-note-error" aria-invalid="true"' in section
+    assert f">{html.escape(note)}</textarea>" in section
+    assert 'name="test" value="1" checked' in section
+    assert f'name="version" value="{shown}"' in section
+    assert "<b>Slip" not in answer.text
+    assert stored_test(a_test) == (True, TEST_DROP_OFF_NOTE)
+
+
+def test_a_stale_correction_overwrites_nothing_and_shows_both(a_test: Console) -> None:
+    shown = a_test.version(AC_1)
+    correct(a_test, note="Someone else changed this.")
+
+    answer = correct(a_test, version=shown)
+
+    assert answer.status_code == 409
+    assert "AC-1 changed while you were looking. Check it and try again." in answer.text
+    section = section_of_test(answer.text)
+    assert '<dd class="note-text">Someone else changed this.</dd>' in section
+    assert f">{NEW_NOTE}</textarea>" in section
+    assert stored_test(a_test) == (True, "Someone else changed this.")
+
+    [version] = re.findall(r'name="version" value="(\d+)"', section)
+    assert correct(a_test, version=version).status_code == 303
+    assert stored_test(a_test) == (True, NEW_NOTE)
+
+
+def test_a_deleted_drop_off_offers_no_edit_and_refuses_one(a_test: Console) -> None:
+    shown = a_test.version(AC_1)
+    assert delete(a_test, "AC-1").status_code == 303
+    page = a_test.get(f"{PAGE}?edit=test&done=test-saved").text
+    assert "<form" not in section_of_test(page)
+    assert EDIT not in page
+    assert "test details are saved" not in page
+
+    stale = correct(a_test, version=shown)
+    assert stale.status_code == 409
+    now = correct(a_test)
+    assert now.status_code == 400
+    assert "AC-1 was deleted: it can&#39;t be changed now." in now.text
+    for answer in (stale, now):
+        assert "<form" not in section_of_test(answer.text)
+    assert stored_test(a_test) == (True, None)
+
+
+def test_a_correction_that_may_not_have_landed_says_so(a_test: Console) -> None:
+    a_test.world.records.fail_next_commit_with = CommitOutcomeUnknown("RequestTimeout")
+    answer = correct(a_test)
+    assert answer.status_code == 503
+    assert "That may or may not have been saved." in answer.text
+    assert "made-up slip" not in answer.text
+
+
+def test_a_correction_of_no_drop_off_or_without_the_token_is_refused(a_test: Console) -> None:
+    missing = a_test.post("/console/drop-offs/AC-9/test", {"version": "1"})
+    assert missing.status_code == 404
+    assert "There&#39;s no drop-off AC-9." in missing.text
+    fields = {"test_note": NEW_NOTE, "version": a_test.version(AC_1)}
+    assert a_test.post(f"{PAGE}/test", fields, csrf=False).status_code == 403
+    assert a_test.post(f"{PAGE}/test", {"test_note": NEW_NOTE}).status_code == 400  # no version
+    assert stored_test(a_test) == (True, TEST_DROP_OFF_NOTE)
+
+
+def test_a_correction_s_repr_holds_no_note() -> None:
+    assert NEW_NOTE not in repr(Correction(True, 1, NEW_NOTE))
+    assert "made-up" not in str(Correction(True, 1, NEW_NOTE))
+
+
+# --- deleting a drop-off made by mistake or only to try the form ----------------------------------------
 
 
 def delete(console: Console, typed: str | None = None, *, version: str | None = None) -> httpx2.Response:

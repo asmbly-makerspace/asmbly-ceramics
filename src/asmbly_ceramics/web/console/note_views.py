@@ -12,7 +12,7 @@ from typing import Any
 from asmbly_ceramics.domain.ids import ItemId, NoteId
 from asmbly_ceramics.domain.limits import NOTE_TAGS_MAX, NOTE_TEXT_MAX
 from asmbly_ceramics.domain.notes import FiringNote, Ruling, taggable_items
-from asmbly_ceramics.domain.studio import CatalogList, Studio
+from asmbly_ceramics.domain.studio import CatalogItem, CatalogList, Studio, approval_label
 from asmbly_ceramics.mail.compose import austin_time
 from asmbly_ceramics.use_cases.notes import NoteRow
 
@@ -68,13 +68,21 @@ class NoteForm:
         )
 
 
+def choice_label(which: CatalogList, item: CatalogItem) -> str:
+    """An item's name in a note's tag boxes and in the search's filters: a clay body's with
+    its status now (#79), "Cinco Blanco · Not approved", and a retired item marked so. A
+    saved note's card shows the name alone: the status isn't the note's."""
+    name = item.name
+    if which is CatalogList.CLAY_BODIES:
+        name = f"{name} · {approval_label(item.approval)}"
+    return f"{name} (retired)" if item.retired else name
+
+
 def _tag_choices(studio: Studio, which: CatalogList, kept: Sequence[ItemId]) -> list[dict[str, Any]]:
     """`taggable_items`: the active items, then any retired one the note already carries,
     marked so."""
     items = taggable_items(studio, which, kept)
-    return [
-        {"id": item.id, "name": f"{item.name} (retired)" if item.retired else item.name} for item in items
-    ]
+    return [{"id": item.id, "name": choice_label(which, item)} for item in items]
 
 
 def form_context(studio: Studio, form: NoteForm, note: FiringNote | None = None) -> dict[str, Any]:

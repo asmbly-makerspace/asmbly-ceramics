@@ -26,6 +26,7 @@ number.
 | [0008](decisions/0008-the-form-caps-received-emails-per-day-and-per-recipient.md) | Proposed: adds to 0002: the form queues at most 300 received emails a day per environment (a studio setting) and 3 drop-offs per recipient a day (under a keyed hash of the normalized address), refuses past either with one friendly sentence, and an alarm goes off at 100 emails the mailer sends in a clock hour |
 | [0009](decisions/0009-the-upload-script-is-tested-with-nodes-own-test-runner.md) | Proposed: adds to 0002: the drop-off form's upload script is tested with Node's built-in test runner on a hand-written DOM stub, started by pytest; no npm package, no build step, no CI change; Node 20 or later is a development requirement, and the test fails, never skips, without it |
 | [0010](decisions/0010-the-form-starts-from-a-snapstart-snapshot.md) | Proposed: adds to 0002: the drop-off form's function starts from a Lambda SnapStart snapshot in prod only, reached through a `live` alias that the HTTP API invokes in both environments; only the live version is kept; the form reads its keys per request, so the snapshot holds no key; the console stays without SnapStart; the icons and static files are served by the app with long cache headers |
+| [0011](decisions/0011-a-test-drop-offs-note-is-kept-past-the-close.md) | Proposed: adds to 0001 and 0007: what a test drop-off is testing, typed on the public form, is kept after the close; the server refuses text shaped like an email address or a phone number, staff can remove it, and it is in no email, public page or log |
 
 ## Runbooks
 
@@ -47,3 +48,5 @@ record, the firing log and firing notes (#42, #17) are in
 The console's rework (colour roles, a load's steps and timeline, the waiting tray,
 settings by section, a late add to a firing load) is in
 [console-ui-rework](../.implementation_plans/console-ui-rework/README.md).
+Marking a drop-off as a test, and clay bodies as approved or not (#77, #78, #79), are in
+[test-pieces-and-clay-approval](../.implementation_plans/test-pieces-and-clay-approval/README.md).

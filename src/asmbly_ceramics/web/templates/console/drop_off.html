@@ -1,11 +1,12 @@
 {% extends "console/layout.html" %}
+{% from "console/_test_tag.html" import test_tag %}
 {% block title %}{{ drop_off.id }}{% endblock %}
 {% block content %}
 {% if notice %}<div class="notice" role="status"><p>{{ notice }}</p></div>{% endif %}
 {% if problem %}<div class="notice notice-error" role="alert"><h2>{{ problem }}</h2></div>{% endif %}
 <div class="drop-off-head">
   <div class="head-row">
-    <h2 class="drop-off-title mono">{{ drop_off.id }}</h2>
+    <h2 class="drop-off-title mono">{{ drop_off.id }}{{ test_tag(drop_off) }}</h2>
     {% if can_delete and not confirm_delete %}
     <form method="post" action="/console/drop-offs/{{ drop_off.id }}/delete" class="inline-form head-delete">
       <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -25,7 +26,7 @@
 {% if confirm_delete %}
 <section class="panel panel-danger" id="confirm-delete" aria-labelledby="confirm-delete-title">
   <h3 id="confirm-delete-title">Delete {{ drop_off.id }}?</h3>
-  <p><strong>This can't be undone.</strong> The name, email, phone number and photos are deleted now, and no one is emailed about it. It leaves the waiting list and the weekly counts. Only for a drop-off made by mistake or as a test.</p>
+  <p><strong>This can't be undone.</strong> The name, email, phone number and photos are deleted now{% if drop_off.test_note %}, with the note of what is being tested{% endif %}, and no one is emailed about it. It leaves the waiting list and the weekly counts. Only for a drop-off made by mistake or only to try the form, never for real test pieces.</p>
   <p>Its number isn't used again; a slip with {{ drop_off.id }} still finds it, marked deleted.</p>
   <form method="post" action="/console/drop-offs/{{ drop_off.id }}/delete">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -72,6 +73,47 @@
   </dl>
 </section>
 </div>
+
+{# What the person ticked and typed (#77), in every state; a deleted drop-off's note is
+   gone. Edit swaps it for the form (`?edit=test`, #78), in every state but deleted. After
+   someone else's change, what is stored now stays above what was typed. #}
+{% set c = correction %}
+<section class="panel" id="test" aria-labelledby="test-title">
+  <h3 id="test-title">Test</h3>
+  {% if test_notice %}<div class="notice" role="status"><p>{{ test_notice }}</p></div>{% endif %}
+  {% if not c or c.stored_differs %}
+  {% if c %}<p>What is saved now:</p>{% endif %}
+  <dl class="summary">
+    <dt>Test</dt><dd>{{ "Yes" if drop_off.test else "No" }}</dd>
+    {% if drop_off.test and not deleted %}
+    <dt>What is being tested</dt><dd{% if drop_off.test_note %} class="note-text"{% endif %}>{{ drop_off.test_note or "No note" }}</dd>
+    {% endif %}
+  </dl>
+  {% if test_changed_on %}<p class="note-meta">Changed by {{ drop_off.test_changed_by }}, {{ test_changed_on }}</p>{% endif %}
+  {% endif %}
+  {% if c %}
+  <form method="post" action="/console/drop-offs/{{ drop_off.id }}/test" class="edit-panel">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="version" value="{{ c.version }}">
+    <div class="field">
+      <label class="choice" for="edit-test"><input type="checkbox" id="edit-test" name="test" value="1"{% if c.test %} checked{% endif %}{% if drop_off.test_note %} aria-describedby="edit-test-hint"{% endif %}{% if not c.error and not problem %} autofocus{% endif %}> <span>This is a test</span></label>
+      {% if drop_off.test_note %}<p class="hint" id="edit-test-hint">Unticking this deletes the note when you save.</p>{% endif %}
+    </div>
+    <div class="field{% if c.error %} field-invalid{% endif %}">
+      <label for="edit-test-note">What is being tested (optional)</label>
+      <p class="hint" id="edit-test-note-hint">Up to {{ test_note_max }} characters, kept only for a test. Leave out names and contact details.</p>
+      {% if c.error %}<p class="field-error" id="edit-test-note-error">{{ c.error }}</p>{% endif %}
+      <textarea id="edit-test-note" name="test_note" rows="3" maxlength="{{ test_note_max }}" autocomplete="off" aria-describedby="edit-test-note-hint{% if c.error %} edit-test-note-error{% endif %}"{% if c.error %} aria-invalid="true" autofocus{% endif %}>{{ c.note }}</textarea>
+    </div>
+    <div class="actions">
+      <button type="submit">Save</button>
+      <a class="cancel" href="/console/drop-offs/{{ drop_off.id }}#test">Cancel</a>
+    </div>
+  </form>
+  {% elif can_change_test %}
+  <p class="read-edit"><a href="/console/drop-offs/{{ drop_off.id }}?edit=test#edit-test">Edit<span class="visually-hidden"> whether it is a test, and what is being tested</span></a></p>
+  {% endif %}
+</section>
 
 <section class="emails panel">
   <h3>Emails</h3>

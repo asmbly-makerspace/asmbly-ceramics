@@ -1,0 +1,337 @@
+{
+  "plan_name": "test-pieces-and-clay-approval",
+  "run": "77-test-pieces-and-clay-approval",
+  "issue": 77,
+  "feature_branch": "claude/admiring-allen-mxvnn4",
+  "worktree": null,
+  "status": "in-progress",
+  "stage": "briefing",
+  "selected_phases": [
+    "1",
+    "2",
+    "3",
+    "4"
+  ],
+  "environment": {
+    "uv": "ready",
+    "jq": true,
+    "github": "gh (REST only)",
+    "sam": false,
+    "aws_read": false
+  },
+  "plan_sha": "b7996b221b552ba696a494800d313881cddc46a2",
+  "phases": [
+    {
+      "id": "phase-1-a-drop-off-can-be-a-test",
+      "number": "1",
+      "title": "A drop-off can be a test, with a note",
+      "domain": [
+        "app",
+        "docs"
+      ],
+      "depends_on": [],
+      "status": "done",
+      "base_sha": "b7996b221b552ba696a494800d313881cddc46a2",
+      "review_rounds": 1,
+      "cold_review": "clean",
+      "closes": [],
+      "refs": [
+        77
+      ],
+      "squashed_sha": "4fe21ff69e0ce8132b6eddeb9c4c9a8f17694bf8"
+    },
+    {
+      "id": "phase-2-the-form-asks-and-the-console-shows",
+      "number": "2",
+      "title": "The form asks, and the console shows it",
+      "domain": [
+        "web",
+        "docs"
+      ],
+      "depends_on": [
+        "1"
+      ],
+      "status": "done",
+      "base_sha": "4fe21ff69e0ce8132b6eddeb9c4c9a8f17694bf8",
+      "review_rounds": 3,
+      "cold_review": "clean",
+      "closes": [
+        77
+      ],
+      "refs": [],
+      "notes": "small review notes fixed in phase 3; existing bug: after Back, glaze choices stay hidden",
+      "squashed_sha": "2f6d7feeaccd8441a59b6e034d22e79ea05985d6"
+    },
+    {
+      "id": "phase-3-staff-correct-the-test-tick-and-note",
+      "number": "3",
+      "title": "Staff correct the test tick and note",
+      "domain": [
+        "app",
+        "web",
+        "docs"
+      ],
+      "depends_on": [
+        "2"
+      ],
+      "status": "done",
+      "base_sha": "2f6d7feeaccd8441a59b6e034d22e79ea05985d6",
+      "review_rounds": 1,
+      "cold_review": "clean",
+      "closes": [
+        78
+      ],
+      "refs": [
+        77
+      ],
+      "squashed_sha": "2e263a0de37265453c8791f82c66ebb8057aae5e"
+    },
+    {
+      "id": "phase-4-clay-bodies-approved-or-not",
+      "number": "4",
+      "title": "Clay bodies are approved or not approved",
+      "domain": [
+        "app",
+        "web",
+        "docs"
+      ],
+      "depends_on": [],
+      "status": "done",
+      "base_sha": "2e263a0de37265453c8791f82c66ebb8057aae5e",
+      "review_rounds": 1,
+      "cold_review": "clean",
+      "closes": [
+        79
+      ],
+      "refs": [
+        78
+      ],
+      "squashed_sha": "c92acc1160614b985a281921ed5bffd72b18b2ea"
+    }
+  ],
+  "gate": {
+    "base_sha": "c92acc1160614b985a281921ed5bffd72b18b2ea",
+    "result": "clean",
+    "squashed_sha": null,
+    "test_count": 4473,
+    "coverage": "99.44%",
+    "steps_skipped": [
+      {
+        "step": "sam validate/build",
+        "reason": "sam not installed; CI runs it"
+      }
+    ]
+  },
+  "final_review": {
+    "base_sha": "c92acc1160614b985a281921ed5bffd72b18b2ea",
+    "result": "clean",
+    "squashed_sha": null
+  },
+  "docs": {
+    "base_sha": "c92acc1",
+    "squashed_sha": "b55ef75"
+  },
+  "qa": {
+    "base_sha": "b55ef75",
+    "squashed_sha": "7a3f8dd",
+    "closes": [
+      77,
+      78,
+      79
+    ],
+    "refs": [
+      1
+    ]
+  },
+  "pr": {
+    "number": 80,
+    "result": null,
+    "rounds": []
+  },
+  "events": [
+    {
+      "ts": "2026-12-23T14:54:59Z",
+      "type": "run_start"
+    },
+    {
+      "ts": "2026-12-23T14:54:59Z",
+      "type": "env_missing",
+      "tools": [
+        "sam",
+        "aws read"
+      ]
+    },
+    {
+      "ts": "2026-12-23T14:54:59Z",
+      "type": "decision",
+      "topic": "branch",
+      "choice": "use the session branch, not feat/<run>",
+      "reason": "the session may push to no other branch"
+    },
+    {
+      "ts": "2026-12-23T14:54:59Z",
+      "type": "decision",
+      "topic": "review-lead",
+      "choice": "a different model",
+      "reason": "the model its file names is not available to this account"
+    },
+    {
+      "ts": "2026-12-23T15:02:52Z",
+      "type": "planned"
+    },
+    {
+      "ts": "2026-12-23T15:02:52Z",
+      "type": "decision",
+      "topic": "note kept past close",
+      "choice": "decision record 0011, proposed",
+      "reason": "0007 covers staff notes only"
+    },
+    {
+      "ts": "2026-12-23T15:02:52Z",
+      "type": "decision",
+      "topic": "deploy or revert",
+      "choice": "accept that old code saving a drop-off drops its tick and note, and saving settings drops clay statuses",
+      "reason": "minutes long; staff can re-enter"
+    },
+    {
+      "ts": "2026-12-23T15:02:52Z",
+      "type": "phase_start",
+      "phase": "1"
+    },
+    {
+      "ts": "2026-12-23T15:13:49Z",
+      "type": "cold_review",
+      "phase": "1",
+      "verdicts": [
+        "APPROVED",
+        "CLEAR"
+      ],
+      "block": 0,
+      "warn": 3
+    },
+    {
+      "ts": "2026-12-23T15:13:49Z",
+      "type": "decision",
+      "topic": ".claude/agents and prep skill wording",
+      "choice": "left unchanged; listed for the maintainer",
+      "reason": "changing the reviewers own rules is the maintainers call"
+    },
+    {
+      "ts": "2026-12-23T15:13:49Z",
+      "type": "phase_done",
+      "phase": "1"
+    },
+    {
+      "ts": "2026-12-23T15:13:52Z",
+      "type": "squash",
+      "unit": "phase-1",
+      "sha": "4fe21ff69e0ce8132b6eddeb9c4c9a8f17694bf8"
+    },
+    {
+      "ts": "2026-12-23T15:13:52Z",
+      "type": "phase_start",
+      "phase": "2"
+    },
+    {
+      "ts": "2026-12-23T15:28:54Z",
+      "type": "cold_review",
+      "phase": "2",
+      "verdicts": [
+        "APPROVED",
+        "CLEAR"
+      ],
+      "block": 0,
+      "warn": 1
+    },
+    {
+      "ts": "2026-12-23T15:28:54Z",
+      "type": "phase_done",
+      "phase": "2"
+    },
+    {
+      "ts": "2026-12-23T15:28:56Z",
+      "type": "squash",
+      "unit": "phase-2",
+      "sha": "2f6d7feeaccd8441a59b6e034d22e79ea05985d6"
+    },
+    {
+      "ts": "2026-12-23T15:28:56Z",
+      "type": "phase_start",
+      "phase": "3"
+    },
+    {
+      "ts": "2026-12-23T15:47:01Z",
+      "type": "cold_review",
+      "phase": "3",
+      "verdicts": [
+        "APPROVED",
+        "CLEAR"
+      ],
+      "block": 0,
+      "warn": 1
+    },
+    {
+      "ts": "2026-12-23T15:47:01Z",
+      "type": "phase_done",
+      "phase": "3"
+    },
+    {
+      "ts": "2026-12-23T15:47:05Z",
+      "type": "squash",
+      "unit": "phase-3",
+      "sha": "2e263a0de37265453c8791f82c66ebb8057aae5e"
+    },
+    {
+      "ts": "2026-12-23T15:47:05Z",
+      "type": "phase_start",
+      "phase": "4"
+    },
+    {
+      "ts": "2026-12-23T16:05:29Z",
+      "type": "cold_review",
+      "phase": "4",
+      "verdicts": [
+        "APPROVED",
+        "CLEAR"
+      ],
+      "block": 0,
+      "warn": 0
+    },
+    {
+      "ts": "2026-12-23T16:05:29Z",
+      "type": "phase_done",
+      "phase": "4"
+    },
+    {
+      "ts": "2026-12-23T16:05:33Z",
+      "type": "squash",
+      "unit": "phase-4",
+      "sha": "c92acc1160614b985a281921ed5bffd72b18b2ea"
+    },
+    {
+      "ts": "2026-12-23T16:14:57Z",
+      "type": "gate_result",
+      "result": "clean",
+      "known_failures": "3 [awk], #68"
+    },
+    {
+      "ts": "2026-12-23T16:14:57Z",
+      "type": "final_review",
+      "verdicts": [
+        "APPROVED",
+        "CLEAR"
+      ],
+      "block": 0,
+      "warn": 0
+    },
+    {
+      "ts": "2026-12-23T16:14:57Z",
+      "type": "qa_written"
+    },
+    {
+      "ts": "2026-12-23T16:14:57Z",
+      "type": "pr_opened",
+      "pr": 80
+    }
+  ]
+}

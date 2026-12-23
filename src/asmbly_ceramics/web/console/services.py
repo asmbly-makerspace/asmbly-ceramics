@@ -1,11 +1,12 @@
-"""What the console's pages call: the use cases of #3 to #7, #17 and #42, the staff sign-in and the
-session key."""
+"""What the console's pages call: the use cases of #3 to #7, #17, #42, #78 and #79, the
+staff sign-in and the session key."""
 
 from dataclasses import dataclass
 
 from asmbly_ceramics.ports.clock import Clock
 from asmbly_ceramics.ports.secrets import Secrets
 from asmbly_ceramics.ports.staff import StaffTokens
+from asmbly_ceramics.use_cases.correct_drop_off import CorrectDropOff
 from asmbly_ceramics.use_cases.counts import WeeklyCounts
 from asmbly_ceramics.use_cases.delete_drop_off import DeleteDropOff
 from asmbly_ceramics.use_cases.emails import EmailsNeedingAttention, RetryEmail
@@ -44,6 +45,7 @@ from asmbly_ceramics.use_cases.settings import (
     RestoreCatalogItem,
     RetireCatalogItem,
     SendTestEmail,
+    SetClayApproval,
     SetDefaultProgram,
     SetKilnCounts,
     ViewStudio,
@@ -69,6 +71,7 @@ class ConsoleServices:
     preview_rejection: PreviewRejection
     reject_drop_off: RejectDropOff
     undo_rejection: UndoRejection
+    correct_drop_off: CorrectDropOff  # the test tick and note only (#78)
     delete_drop_off: DeleteDropOff
     retry_email: RetryEmail
     emails_needing_attention: EmailsNeedingAttention
@@ -106,6 +109,7 @@ class ConsoleServices:
     delete_item: DeleteCatalogItem
     set_default_program: SetDefaultProgram  # the settings page's programs, counts and new elements (#42)
     set_kiln_counts: SetKilnCounts
+    set_clay_approval: SetClayApproval  # a clay body's status (#79)
     record_new_elements: RecordNewElements
     # Weekly counts (#7)
     weekly_counts: WeeklyCounts

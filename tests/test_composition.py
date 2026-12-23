@@ -36,6 +36,7 @@ from asmbly_ceramics.use_cases.notes import (
     SearchNotes,
     WriteNote,
 )
+from asmbly_ceramics.use_cases.settings import SetClayApproval
 from asmbly_ceramics.web.app import WebServices, create_app
 from asmbly_ceramics.web.security import RECEIVED_COOKIE
 from tests.test_settings import ENVIRONMENT
@@ -234,6 +235,7 @@ def test_console_services_build_on_stubbed_clients_reading_only_the_session_key(
     assert isinstance(services.correct_step_time, CorrectStepTime)
     assert isinstance(services.change_step_by, ChangeStepBy)
     assert isinstance(services.staff_choices, StaffChoices)
+    assert isinstance(services.set_clay_approval, SetClayApproval)
     assert isinstance(services.firing_log, FiringLog)
     note_use_cases = (WriteNote, EditNote, RemoveNote, LoadNotes, SearchNotes, NoteCounts)
     note_services = (
