@@ -12,7 +12,7 @@ import pytest
 from asmbly_ceramics.domain.ids import ItemId, LoadId, NoteId
 from asmbly_ceramics.domain.limits import NOTE_TAGS_MAX, NOTE_TEXT_MAX
 from asmbly_ceramics.domain.notes import TEXT_PERSONAL, TEXT_REQUIRED, FiringNote, Ruling
-from asmbly_ceramics.domain.studio import CatalogList
+from asmbly_ceramics.domain.studio import Approval, CatalogList
 from asmbly_ceramics.ports.records import CommitOutcomeUnknown
 from asmbly_ceramics.use_cases.loads import ViewLoad
 from asmbly_ceramics.use_cases.notes import NoteInput, SearchNotes
@@ -820,3 +820,70 @@ def test_note_posts_need_the_csrf_token(staff: Console) -> None:
         assert staff.post(path, data, csrf=False).status_code == 403, path
     assert [note.id for note in staff.world.records.notes_for(L_1)] == [N_1]
     assert stored(staff).text == TEST_NOTE_TEXT
+
+
+# --- a clay body's status beside its name (#79) -----------------------------------------------
+
+
+def set_statuses(console: Console) -> None:
+    """Cinco Blanco approved, Buffalo Wallow not, Cone 5 Porcelain not set."""
+    world = console.world
+    for clay, approval in ((CINCO, Approval.APPROVED), (BUFFALO, Approval.NOT_APPROVED)):
+        world.set_clay_approval(clay, approval, world.studio().version, STAFF_MEMBER)
+
+
+CHOICES = ["Buffalo Wallow · Not approved", "Cinco Blanco · Approved", "Cone 5 Porcelain · Not set"]
+
+
+def clay_boxes(answer: httpx2.Response) -> list[str]:
+    return re.findall(r'name="clay_bodies"[^>]*> <span>([^<]+)</span>', html.unescape(answer.text))
+
+
+def clay_filter(answer: httpx2.Response) -> list[str]:
+    select = html.unescape(answer.text).split('name="clay">')[1].split("</select>")[0]
+    return re.findall(r"<option[^>]*>([^<]+)</option>", select)[1:]  # after "Any clay body"
+
+
+def test_the_status_shows_in_the_tag_boxes_and_the_search_filter(staff: Console) -> None:
+    a_load(staff)
+    set_statuses(staff)
+    assert clay_boxes(staff.get("/console/loads/L-1")) == CHOICES
+    a_note(staff)
+    assert clay_boxes(staff.get("/console/loads/L-1/notes/N-1/edit")) == CHOICES
+    search = staff.get(SEARCH)
+    assert clay_filter(search) == CHOICES
+    assert "House dip glaze ·" not in search.text  # a glaze type has no status
+
+
+def test_a_retired_clay_is_marked_after_its_status(staff: Console) -> None:
+    a_load(staff)
+    set_statuses(staff)
+    a_note(staff)
+    world = staff.world
+    world.retire_item(CatalogList.CLAY_BODIES, CINCO, world.studio().version, STAFF_MEMBER)
+    retired = "Cinco Blanco · Approved (retired)"
+    assert retired in clay_boxes(staff.get("/console/loads/L-1/notes/N-1/edit"))
+    assert retired in clay_filter(staff.get(SEARCH))
+
+
+def test_a_clay_not_approved_is_tagged_and_a_saved_card_never_shows_the_status(staff: Console) -> None:
+    a_load(staff)
+    set_statuses(staff)
+    assert staff.post(NOTES, fields(ruling="allowed", clay_bodies=[BUFFALO])).status_code == 303
+    before = stored(staff)
+
+    def cards() -> list[str]:
+        return [
+            staff.get(page).text.split('id="note-N-1"')[1].split("</li>")[0]
+            for page in ("/console/loads/L-1", SEARCH)
+        ]
+
+    shown = cards()
+    for card in shown:
+        assert "Clay: Buffalo Wallow</span>" in card
+        assert "pproved" not in card
+
+    world = staff.world
+    world.set_clay_approval(BUFFALO, Approval.APPROVED, world.studio().version, STAFF_MEMBER)
+    assert cards() == shown
+    assert stored(staff) == before

@@ -59,8 +59,9 @@ has the reasons.
   there.
 - **Kilns, firing types, glaze types, rejection reasons, the pickup window and hours, and
   the sending address are data** that staff manage in the console (#6), not code. So are
-  the cones, the clay bodies, each firing type's default program and each kiln's firing
-  counts (#42), and the daily cap on received emails (300 to start, Settings › Emails and pickup).
+  the cones, the clay bodies and whether each is approved (#79), each firing type's
+  default program and each kiln's firing counts (#42), and the daily cap on
+  received emails (300 to start, Settings › Emails and pickup).
 - **Firing notes** (#17) are text staff write on a load, kept with it and never deleted
   by the close. They hold no personal details: the server refuses one holding something
   shaped like an email address or a phone number. A note's text is never logged and
@@ -98,9 +99,9 @@ the deploy are recorded in
   if it must, an adapter, without reworking the others.
 - **Settings as data.** Nothing a story calls a setting is a constant in the code: the
   studio's lists (kilns, firing types, glaze types, rejection reasons, cones, clay
-  bodies), the default programs, the kilns' firing counts, the pickup window and hours,
-  the sending address, and the daily cap on received emails. The limit per recipient
-  address (3 a day) is a rule in `domain/limits.py`, not a setting
+  bodies), each clay body's status (approved or not, #79), the default programs, the
+  kilns' firing counts, the pickup window and hours, the sending address, and
+  the daily cap on received emails. The limit per recipient address (3 a day) is a rule in `domain/limits.py`, not a setting
   ([decision 0008](docs/decisions/0008-the-form-caps-received-emails-per-day-and-per-recipient.md)).
 
 ## Done means verified

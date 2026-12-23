@@ -165,7 +165,13 @@ What the domain code settles, beyond the stories:
   retired, not deleted. A firing type can carry a **default program** that fills each
   new load's record, and a kiln its **firing counts** (since new elements and all time,
   as of when they were set), which "New elements fitted…" resets, after a confirm, so its
-  next firing is number 1.
+  next firing is number 1. A clay body has a **status**, approved or not approved
+  (#79): chosen when it is added, "Not set" for those listed before, and changed at any
+  time. It shows beside the name in a note's tag boxes and in the notes search's
+  filter, and blocks nothing. It is not a note's ruling (that is what one note says of
+  one firing, and no status changes it) and not retiring (a clay that isn't approved
+  stays in the list, and a retired one keeps its status). It is shown to staff only:
+  never on the public form, in an email or on the kiln schedule (#9).
 
 ## The shape of the code
 
@@ -191,9 +197,9 @@ The console's pages follow two patterns. Colours say what a control is: Asmbly p
 an action, ceramics pink for where things stand, red only for delete. And "read, then
 Edit": a page shows facts as plain text, and one Edit per row or block swaps that part
 for its form on the server with `?edit=<what>` (a load's details, firing record, notes
-or a step's time and who: `LoadEdit` in `web/console/loads.py`; a kiln's or firing
-type's row: the `edit` query of `web/console/settings.py`). Cancel and Save swap it
-back. There is no JavaScript for it and no `<details>` in the console. Settings are one
+or a step's time and who: `LoadEdit` in `web/console/loads.py`; a kiln's, firing
+type's or clay body's row: the `edit` query of `web/console/settings.py`). Cancel and
+Save swap it back. There is no JavaScript for it and no `<details>` in the console. Settings are one
 page per section at `/console/settings/<section>` (`kilns`, `firing-types`,
 `glaze-types`, `reasons`, `cones`, `clay-bodies`, `emails`, `history`; `Section` in
 `web/console/settings.py`), and a load's page shows the waiting list beside the load

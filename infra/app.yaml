@@ -477,10 +477,11 @@ Resources:
               Effect: Allow
               Action: dynamodb:Query
               Resource: !Sub '${RecordsTable.Arn}/index/*'
-            # A rejection, its undo, a retried email, a load and its drop-offs, the
-            # ready emails "Fired" queues, the studio and its history, and a load's
-            # events and notes (in its LOAD#L-n partition): each a transactional Put of
-            # the whole item under its version check (phase 4's commit).
+            # A rejection, its undo, a corrected test tick and note (#78), a retried
+            # email, a load and its drop-offs, the ready emails "Fired" queues, the
+            # studio and its history, and a load's events and notes (in its LOAD#L-n
+            # partition): each a transactional Put of the whole item under its version
+            # check (phase 4's commit).
             - Sid: WriteRecords
               Effect: Allow
               Action: dynamodb:PutItem

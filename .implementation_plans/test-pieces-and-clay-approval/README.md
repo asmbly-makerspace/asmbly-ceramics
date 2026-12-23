@@ -89,7 +89,7 @@ One pull request landing all four phases says `Closes #77`, `Closes #78` and
 | [1](phase-1-a-drop-off-can-be-a-test.md) | A drop-off can be a test, with a note | app, docs | L | [~] In progress |
 | [2](phase-2-the-form-asks-and-the-console-shows.md) | The form asks, and the console shows it | web, docs | L | [~] In progress |
 | [3](phase-3-staff-correct-the-test-tick-and-note.md) | Staff correct the test tick and note | app, web, docs | L | [~] In progress |
-| [4](phase-4-clay-bodies-approved-or-not.md) | Clay bodies are approved or not approved | app, web, docs | L | [ ] Pending |
+| [4](phase-4-clay-bodies-approved-or-not.md) | Clay bodies are approved or not approved | app, web, docs | L | [~] In progress |
 
 ## Dependencies
 

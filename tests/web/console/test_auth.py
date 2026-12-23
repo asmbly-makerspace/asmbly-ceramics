@@ -72,6 +72,7 @@ POSTS = [
     "/console/settings/kilns/delete",
     "/console/settings/firing-types/bisque/program",
     "/console/settings/kilns/athena/counts",
+    "/console/settings/clay-bodies/cinco-blanco/approval",
     "/console/settings/kilns/athena/new-elements",
     "/console/sign-out",
 ]
@@ -458,7 +459,7 @@ def test_every_console_route_is_in_the_checked_lists() -> None:
     checked = {
         p.replace("L-1/emails/{id}/", "L-1/emails/{drop_off}/").replace("L-1", "{load}") for p in checked
     }
-    checked = {p.replace("/bisque/", "/{item}/").replace("/athena/", "/{item}/") for p in checked}
+    checked = {re.sub(r"/(bisque|athena|cinco-blanco)/", "/{item}/", p) for p in checked}
     checked = {p if "{item}" in p else p.replace("/settings/kilns/", "/settings/{list}/") for p in checked}
     checked = {p.replace("/settings/cones", "/settings/{section}") for p in checked}
     checked = {p.replace("/steps/fired/", "/steps/{step}/").replace("/N-1/", "/{note}/") for p in checked}

@@ -61,6 +61,7 @@ from asmbly_ceramics.use_cases.settings import (
     RestoreCatalogItem,
     RetireCatalogItem,
     SendTestEmail,
+    SetClayApproval,
     SetDefaultProgram,
     SetKilnCounts,
     ViewStudio,
@@ -136,6 +137,7 @@ class World:
     delete_item: DeleteCatalogItem
     set_default_program: SetDefaultProgram
     set_kiln_counts: SetKilnCounts
+    set_clay_approval: SetClayApproval
     record_new_elements: RecordNewElements
     close: CloseFinished
     counts: WeeklyCounts
@@ -220,6 +222,7 @@ def world() -> World:
         delete_item=DeleteCatalogItem(records, clock, studio),
         set_default_program=SetDefaultProgram(records, clock, studio),
         set_kiln_counts=SetKilnCounts(records, clock, studio),
+        set_clay_approval=SetClayApproval(records, clock, studio),
         record_new_elements=RecordNewElements(records, clock, studio),
         close=CloseFinished(records, photos, clock, studio),
         counts=WeeklyCounts(records, clock, studio),

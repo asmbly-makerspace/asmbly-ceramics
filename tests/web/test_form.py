@@ -4,9 +4,10 @@ import html
 import re
 
 from asmbly_ceramics.domain.limits import TEST_NOTE_MAX
-from asmbly_ceramics.domain.studio import CatalogList
+from asmbly_ceramics.domain.studio import Approval, CatalogList
 from asmbly_ceramics.web.security import DEVICE_COOKIE, DEVICE_COOKIE_MAX_AGE
 from tests.domain.builders import STAFF
+from tests.use_cases.flows import STAFF_MEMBER
 from tests.web.conftest import Site
 
 
@@ -20,6 +21,19 @@ def test_the_form_lists_the_active_firing_and_glaze_types(site: Site) -> None:
     assert ">House dip glaze<" in page
     assert "Commercial glaze" not in page
     assert STAFF not in page
+
+
+def test_the_public_form_shows_no_clay_status(site: Site) -> None:
+    world = site.world
+    for clay, approval in zip(world.studio().clay_bodies, (*Approval, *Approval), strict=False):
+        world.set_clay_approval(clay.id, approval, world.studio().version, STAFF_MEMBER)
+    answer = site.submit(site.details())
+    assert answer.status_code == 303
+    for page in (site.client.get("/"), site.client.get(answer.headers["location"])):
+        assert page.status_code == 200
+        assert "pproved" not in page.text
+        for clay in world.studio().clay_bodies:
+            assert clay.name not in page.text
 
 
 def test_the_form_s_body_has_no_console_class(site: Site) -> None:

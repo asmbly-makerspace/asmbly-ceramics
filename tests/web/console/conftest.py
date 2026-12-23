@@ -83,6 +83,7 @@ def console_services(world: World) -> ConsoleServices:
         delete_item=world.delete_item,
         set_default_program=world.set_default_program,
         set_kiln_counts=world.set_kiln_counts,
+        set_clay_approval=world.set_clay_approval,
         record_new_elements=world.record_new_elements,
         weekly_counts=world.counts,
     )

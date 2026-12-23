@@ -14,7 +14,7 @@ from asmbly_ceramics.domain.dropoff import Contact, DropOff, DropOffState, Rejec
 from asmbly_ceramics.domain.ids import DropOffId, ItemId
 from asmbly_ceramics.domain.limits import STUDIO_TZ
 from asmbly_ceramics.domain.photos import PhotoRef
-from asmbly_ceramics.domain.studio import ItemStatus, Studio
+from asmbly_ceramics.domain.studio import Approval, ItemStatus, Studio
 from asmbly_ceramics.mail.compose import FOOTER, JinjaComposer, austin_time, pickup_by
 from asmbly_ceramics.ports.composer import ComposedEmail, Composer, cid, outgoing
 from tests.domain.builders import (
@@ -65,6 +65,15 @@ def all_emails(drop_off: DropOff | None = None, studio: Studio | None = None) ->
 def test_jinja_composer_is_a_composer() -> None:
     composer: Composer = COMPOSER
     assert composer is COMPOSER
+
+
+def test_no_email_names_a_clay_body_or_its_status() -> None:
+    studio = a_studio()
+    clays = tuple(replace(clay, approval=Approval.NOT_APPROVED) for clay in studio.clay_bodies)
+    for kind, email in all_emails(studio=replace(studio, clay_bodies=clays)).items():
+        for part in (email.subject, email.text, email.html):
+            assert "pproved" not in part, kind
+            assert all(clay.name not in part for clay in clays), kind
 
 
 def test_each_email_has_its_subject_with_the_id() -> None:

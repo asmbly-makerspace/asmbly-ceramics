@@ -10,12 +10,14 @@ from asmbly_ceramics.domain.limits import EMAIL_MAX, HOURS_TEXT_MAX, ITEM_NAME_M
 from asmbly_ceramics.domain.studio import (
     STARTING_CLAY_BODIES,
     STARTING_CONES,
+    Approval,
     CatalogList,
     ItemStatus,
     KilnCounts,
     SettingChange,
     Studio,
     add_item,
+    approval_label,
     can_delete_item,
     change_email_settings,
     check_sending_address,
@@ -30,6 +32,7 @@ from asmbly_ceramics.domain.studio import (
     record_new_elements,
     restore_item,
     retire_item,
+    set_clay_approval,
     set_default_program,
     set_kiln_counts,
     starting_studio,
@@ -519,14 +522,20 @@ def test_cone_ids_from_caret_names() -> None:
 
 
 @pytest.mark.parametrize(
-    ("which", "kind"), [(CatalogList.CONES, "cone"), (CatalogList.CLAY_BODIES, "clay body")]
+    ("which", "kind", "approval", "line"),
+    [
+        (CatalogList.CONES, "cone", None, "Added cone Speckled"),
+        (CatalogList.CLAY_BODIES, "clay body", Approval.APPROVED, "Added clay body Speckled: Approved"),
+    ],
 )
-def test_add_retire_delete_cone_and_clay_body(which: CatalogList, kind: str) -> None:
-    studio, added = add_item(a_studio(), which, "Speckled", STAFF, LATER)
-    assert added.what == f"Added {kind} Speckled"
+def test_add_retire_delete_cone_and_clay_body(
+    which: CatalogList, kind: str, approval: Approval | None, line: str
+) -> None:
+    studio, added = add_item(a_studio(), which, "Speckled", STAFF, LATER, approval=approval)
+    assert added.what == line
     item = ItemId("speckled")
     with pytest.raises(errors.DuplicateItem):
-        add_item(studio, which, "speckled", STAFF, LATER)
+        add_item(studio, which, "speckled", STAFF, LATER, approval=approval)
     studio, retired = retire_item(studio, which, item, STAFF, LATER)
     assert retired.what == f"Retired {kind} Speckled"
     with pytest.raises(errors.ItemInUse):
@@ -682,3 +691,78 @@ def test_describe_program_names_a_cone_it_does_not_know_by_its_id() -> None:
 )
 def test_kind_names(which: CatalogList, one: str, many: str) -> None:
     assert (kind_name(which), kinds_name(which)) == (one, many)
+
+
+# A clay body's status (#79)
+
+CINCO = ItemId("cinco-blanco")
+
+
+def approval_of(studio: Studio, clay: ItemId = CINCO) -> Approval | None:
+    return studio.item(CatalogList.CLAY_BODIES, clay).approval
+
+
+def test_approval_labels() -> None:
+    assert [approval_label(each) for each in (*Approval, None)] == ["Approved", "Not approved", "Not set"]
+
+
+def test_the_starting_clay_bodies_have_no_status() -> None:
+    assert [item.approval for item in a_studio().clay_bodies] == [None, None, None]
+
+
+def test_adding_a_clay_body_needs_a_status() -> None:
+    with pytest.raises(errors.InvalidSetting) as refused:
+        add_item(a_studio(), CatalogList.CLAY_BODIES, "Speckled Buff", STAFF, LATER)
+    assert (refused.value.field, refused.value.message) == ("approval", "Choose Approved or Not approved.")
+
+
+@pytest.mark.parametrize(
+    ("approval", "label"), [(Approval.APPROVED, "Approved"), (Approval.NOT_APPROVED, "Not approved")]
+)
+def test_adding_a_clay_body_with_a_status(approval: Approval, label: str) -> None:
+    studio, change = add_item(
+        a_studio(), CatalogList.CLAY_BODIES, "Speckled Buff", STAFF, LATER, approval=approval
+    )
+    assert approval_of(studio, ItemId("speckled-buff")) is approval
+    assert change == SettingChange(LATER, STAFF, f"Added clay body Speckled Buff: {label}")
+
+
+@pytest.mark.parametrize("which", [each for each in CatalogList if each is not CatalogList.CLAY_BODIES])
+def test_no_other_list_takes_a_status(which: CatalogList) -> None:
+    with pytest.raises(ValueError, match="clay body"):
+        add_item(a_studio(), which, "Speckled", STAFF, LATER, approval=Approval.APPROVED)
+
+
+def test_set_clay_approval_and_history() -> None:
+    before = a_studio()
+    studio, change = set_clay_approval(before, CINCO, Approval.APPROVED, STAFF, LATER)
+    assert change == SettingChange(LATER, STAFF, "Clay body Cinco Blanco: Not set → Approved")
+    assert approval_of(studio) is Approval.APPROVED
+    others = [item for item in studio.clay_bodies if item.id != CINCO]
+    assert others == [item for item in before.clay_bodies if item.id != CINCO]
+    assert set_clay_approval(studio, CINCO, Approval.APPROVED, STAFF, LATER) == (studio, None)
+    _, change = set_clay_approval(studio, CINCO, Approval.NOT_APPROVED, STAFF, LATER)
+    assert change is not None
+    assert change.what == "Clay body Cinco Blanco: Approved → Not approved"
+
+
+def test_set_clay_approval_refuses_an_unknown_clay_and_no_choice() -> None:
+    with pytest.raises(errors.UnknownItem):
+        set_clay_approval(a_studio(), ItemId("athena"), None, STAFF, LATER)
+    with pytest.raises(errors.InvalidSetting) as refused:
+        set_clay_approval(a_studio(), CINCO, None, STAFF, LATER)
+    assert refused.value.field == "approval"
+    with pytest.raises(ValueError, match="username"):
+        set_clay_approval(a_studio(), CINCO, Approval.APPROVED, "", LATER)
+
+
+def test_a_status_is_separate_from_retiring() -> None:
+    studio, _ = set_clay_approval(a_studio(), CINCO, Approval.NOT_APPROVED, STAFF, LATER)
+    assert not studio.item(CatalogList.CLAY_BODIES, CINCO).retired  # still in the list
+    studio, _ = retire_item(studio, CatalogList.CLAY_BODIES, CINCO, STAFF, LATER)
+    assert approval_of(studio) is Approval.NOT_APPROVED
+    studio, change = set_clay_approval(studio, CINCO, Approval.APPROVED, STAFF, LATER)
+    assert change is not None
+    assert studio.item(CatalogList.CLAY_BODIES, CINCO).retired  # a retired one's can change
+    studio, _ = restore_item(studio, CatalogList.CLAY_BODIES, CINCO, STAFF, LATER)
+    assert approval_of(studio) is Approval.APPROVED

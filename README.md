@@ -45,8 +45,8 @@ reworked from
 [.implementation_plans/console-ui-rework/](.implementation_plans/console-ui-rework/README.md):
 purple for actions and pink for state, a load's steps and timeline, the waiting tray
 beside the load, one settings page per section, and a firing load that takes a missed
-drop-off after a confirm (#4). Test drop-offs, and staff correcting them (#77, #78), are
-being built from
+drop-off after a confirm (#4). Test drop-offs, staff correcting them, and clay bodies
+marked approved or not (#77, #78, #79) are being built from
 [.implementation_plans/test-pieces-and-clay-approval/](.implementation_plans/test-pieces-and-clay-approval/README.md).
 
 | Story | What changes for people |
@@ -63,6 +63,7 @@ being built from
 | #42 | Staff keep a firing record on each load, and read each kiln's firing log |
 | #77 | Someone says their drop-off is a test and what they are testing, and staff see it |
 | #78 | Staff correct whether a drop-off is a test and what its note says |
+| #79 | Staff mark each clay body approved or not approved, and see it when they tag or search notes |
 
 What was decided is in epic #1; the reasons are in
 [decision 0001](docs/decisions/0001-the-ceramics-studio-has-its-own-repository.md), and

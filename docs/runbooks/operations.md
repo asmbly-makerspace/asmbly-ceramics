@@ -43,10 +43,14 @@ with made-up drop-offs only, before staff rely on prod:
 4. A note with a glaze type, a clay body and a ruling is written on a load, edited and
    removed. The notes search finds it by glaze type, and the firing log's notes column
    counts it.
+5. Settings › Clay bodies takes a status for one clay body: the change history names the
+   clay, the old and new status, and who, and the status shows beside its name in a
+   note's tags and in the notes search.
 
 **Undo:** revert, as below. Event and note items already written stay in the table,
 unread. A revert that predates the studio's new lists drops them on the next settings
-save; staff set any they changed again.
+save; staff set any they changed again. So does one that predates the clay bodies'
+statuses (#79) with every status.
 
 ## Roll back a change
 
@@ -248,7 +252,7 @@ by drop-off ID only; never open a drop-off's details with the CLI.
 | no alarm: the form's `drop_off_refused` with `reason=recipient_limit` (INFO) | the form's log group; the line holds no address and no hash, by design | one address was given three times in 24 hours (decision 0008), so the form turned the fourth away; refused attempts count too, so someone who keeps sending to one address keeps it refused. Nothing in the console lifts it: it lifts once 24 hours pass with fewer than three attempts to that address. Rotating `hash-key` resets the hashed counts, this one among them, as each of the form's instances is replaced (a cold start, a restore from the snapshot counting as one, or a deploy that changes the form function; until then a warm instance keeps the old key and counts split), and never the daily cap; it has the side effects in [the bootstrap runbook](aws-bootstrap.md#6-the-apps-keys) (open ID pages expire, a resent form makes a second drop-off), so do it only when the studio is closed. Meanwhile staff take the person's drop-off by hand, outside the system (it gets no ID and no emails) |
 | `mailer-dead-letters` | the mailer's log group around the alarm's time (`mailer_crashed` with the drop-off's ID, and beside it any `email_claim_unknown` with `outcome` `not_held` or `unreadable`: the claim's commit outcome was unknown) | the email stays pending, or stays sending when a claim landed after the mailer read it again or couldn't be read; either shows in the console once stuck; fix the cause, then staff retry it |
 | `function-errors` | the function's log group around the alarm's time | a deploy's bad version: roll back |
-| `close-errors` | the close's log group, `close_failed` lines (a drop-off's ID and an error code) or `close_aborted` (a code) | Lambda runs it again (closing is idempotent), and the next daily run tries every drop-off still due, so fix the cause; a drop-off that keeps failing keeps its details past #7's close until it is fixed |
+| `close-errors` | the close's log group, `close_failed` lines (a drop-off's ID and an error code) or `close_aborted` (a code) | Lambda runs it again (closing is idempotent), and the next daily run tries every drop-off still due, so fix the cause; a lone `Conflict` in `close_failed` is a console edit racing the close (#78), and the next run closes that drop-off; a drop-off that keeps failing keeps its details past #7's close until it is fixed |
 | `close-dead-letters` | the close's log group around the alarm's time; the dead-letter queue `asmbly-ceramics-<env>-close-dlq`'s message count (`aws sqs get-queue-attributes`) | the run gave up after its retries, or the scheduler couldn't invoke the close: fix the cause; the next daily run closes what is due |
 | `api-5xx` | the API's access log group (`/aws/apigateway/asmbly-ceramics-<env>`) and the form's and console's log groups | as for `function-errors`; with no errors logged, many people at once may have used up the form's 25 or the console's 25 reserved executions (the console's thumbnails are each a request; API Gateway answers for it). The access log tells them apart: see [Reading the API's access log](#reading-the-apis-access-log) |
 

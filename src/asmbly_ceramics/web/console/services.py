@@ -45,6 +45,7 @@ from asmbly_ceramics.use_cases.settings import (
     RestoreCatalogItem,
     RetireCatalogItem,
     SendTestEmail,
+    SetClayApproval,
     SetDefaultProgram,
     SetKilnCounts,
     ViewStudio,
@@ -108,6 +109,7 @@ class ConsoleServices:
     delete_item: DeleteCatalogItem
     set_default_program: SetDefaultProgram  # the settings page's programs, counts and new elements (#42)
     set_kiln_counts: SetKilnCounts
+    set_clay_approval: SetClayApproval  # a clay body's status (#79)
     record_new_elements: RecordNewElements
     # Weekly counts (#7)
     weekly_counts: WeeklyCounts

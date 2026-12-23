@@ -1,9 +1,10 @@
 """The studio's settings (#6), one section at a time at `/console/settings/<section>`: the
 studio's lists (each with its active and retired items, and kilns' firing counts and new
-elements and firing types' default programs, #42), emails and pickup (the sending address,
-the test email, the cap on received emails, the pickup window and hours), and the change
-history. `/console/settings` goes to kilns. Kilns and firing types show their counts and
-default programs as columns; one Edit per row (`?edit=<item>`) swaps that row for its forms.
+elements, firing types' default programs, #42, and clay bodies' statuses, #79), emails and
+pickup (the sending address, the test email, the cap on received emails, the pickup window
+and hours), and the change history. `/console/settings` goes to kilns. Kilns, firing types
+and clay bodies show their counts, default programs and statuses as columns; one Edit per
+row (`?edit=<item>`) swaps that row for its forms.
 
 The domain decides every rule (an address only at asmbly.org, the window's range, unique
 names, retire before delete, a used item kept) and the use cases log every change by
@@ -12,7 +13,7 @@ value in a URL.
 """
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from enum import StrEnum
 from typing import Any
@@ -46,10 +47,12 @@ from asmbly_ceramics.domain.limits import (
     STUDIO_TZ,
 )
 from asmbly_ceramics.domain.studio import (
+    Approval,
     CatalogItem,
     CatalogList,
     SettingChange,
     Studio,
+    approval_label,
     can_delete_item,
     describe_program,
     kind_name,
@@ -132,22 +135,30 @@ DONE = {
     "deleted": "Deleted.",
     "program": "Default program saved.",
     "counts": "Firing counts saved.",
+    "approval": "Status saved.",
     "elements": "New elements recorded. The next firing is number 1.",
 }
 CHECK_PROGRAM = "Check the default program: the fields marked need fixing."
+CHECK_APPROVAL = "Check the status: the form shows what needs fixing."
 CHECK_COUNTS = "Check the firing counts: the form shows what needs fixing."
 PROGRAM_FIELDS = ("cone", "speed", "preheat_hours", "hold_minutes")
 COUNT_FIELDS = ("since_elements", "all_time")
+# A clay body's status as its two radio buttons: the posted value and its label. There is
+# no "Not set" to choose.
+APPROVAL_CHOICES = tuple((approval.value, approval_label(approval)) for approval in Approval)
 # The lists whose rows open for edit, each with its own table; the other lists share one.
 EDIT_TABLES = {
     CatalogList.KILNS: "console/settings/_kilns_table.html",
     CatalogList.FIRING_TYPES: "console/settings/_firing_types_table.html",
+    CatalogList.CLAY_BODIES: "console/settings/_clay_bodies_table.html",
 }
 # The id of the first field in each edit table's open row (`{item}` is the item's ID):
-# the kiln's first count, the firing type's cone ("—", the first of its choices).
+# the kiln's first count, the firing type's cone ("—", the first of its choices), the
+# clay body's "Approved".
 EDIT_FIRST_FIELDS = {
     CatalogList.KILNS: "counts-{item}-since_elements",
     CatalogList.FIRING_TYPES: "prog-{item}-cone",
+    CatalogList.CLAY_BODIES: f"approval-{{item}}-{Approval.APPROVED.value}",
 }
 CONFIRM_ELEMENTS = "elements"  # `?confirm=elements`: "New elements fitted…" asks first
 
@@ -167,11 +178,14 @@ class EmailForm:
 @dataclass(frozen=True)
 class ListForm:
     """A list's add form as typed, after a refusal or a `Conflict`; `flag` is its "Needs a
-    glaze type" or "Needs a message" box."""
+    glaze type" or "Needs a message" box, `approval` a clay body's status, and
+    `error_field` the field the message is about ("name" or "approval")."""
 
     which: CatalogList
     name: str = ""
     flag: bool = False
+    approval: Approval | None = None
+    error_field: str = "name"
     error: str | None = None
 
 
@@ -191,6 +205,15 @@ class CountsForm:
     item: ItemId
     values: Mapping[str, str]
     error_field: str | None = None
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class ApprovalForm:
+    """A clay body's status as chosen, after `InvalidSetting` or a `Conflict`."""
+
+    item: ItemId
+    chosen: Approval | None = None
     error: str | None = None
 
 
@@ -243,6 +266,18 @@ def _counts_row(item: CatalogItem, refused: CountsForm | None) -> dict[str, Any]
     }
 
 
+def _approval_row(item: CatalogItem, refused: ApprovalForm | None) -> dict[str, Any]:
+    """One clay body's "Status" column and its form: `shown` is the status stored, whatever
+    was chosen in a form a conflict refused."""
+    mine = refused is not None and refused.item == item.id
+    return {
+        "shown": approval_label(item.approval),
+        "set": item.approval is not None,
+        "chosen": refused.chosen if mine and refused else item.approval,
+        "error": refused.error if mine and refused else None,
+    }
+
+
 def _email_form(studio: Studio) -> EmailForm:
     return EmailForm(
         studio.sending_address,
@@ -289,6 +324,7 @@ def _list_context(
     list_form: ListForm | None,
     program_form: ProgramForm | None,
     counts_form: CountsForm | None,
+    approval_form: ApprovalForm | None,
     focus: ItemId | None,
     edit: str | None,
     confirm_elements: bool,
@@ -297,12 +333,13 @@ def _list_context(
     (`can_delete_item` decides Delete), and the add form, open or not. A retired item
     in focus (a refused form's, or `focus`) shows the retired items, where it is listed.
 
-    A kiln's or firing type's row in focus, or the one `edit` names, is open for edit;
-    `edit` counts only as the ID of an item listed in the view shown, and is otherwise
-    ignored (never echoed). `confirm_elements` opens an open kiln at "New elements
+    A kiln's, firing type's or clay body's row in focus, or the one `edit` names, is open
+    for edit; `edit` counts only as the ID of an item listed in the view shown, and is
+    otherwise ignored (never echoed). `confirm_elements` opens an open kiln at "New elements
     fitted…"'s confirm."""
     studio = view.studio
-    focus = program_form.item if program_form else counts_form.item if counts_form else focus
+    refused = program_form or counts_form or approval_form
+    focus = refused.item if refused else focus
     items = studio.items(which)
     if focus is not None and any(item.id == focus and item.retired for item in items):
         shown = View.RETIRED  # a refused form is shown where its item is listed
@@ -330,6 +367,7 @@ def _list_context(
                 if which is CatalogList.FIRING_TYPES
                 else None,
                 "counts": _counts_row(item, counts_form) if which is CatalogList.KILNS else None,
+                "approval": _approval_row(item, approval_form) if which is CatalogList.CLAY_BODIES else None,
                 "editing": item.id == editing,
                 "confirming": item.id == editing and confirm_elements and which is CatalogList.KILNS,
                 "edit_href": _section_href(section, **back, edit=item.id) + first_field,
@@ -348,6 +386,7 @@ def _list_context(
             "title": TITLES[which],
             "noun": NOUNS[which],
             "flag": FLAGS.get(which),  # the add form's box: (its field, its label), or None
+            "needs_approval": which is CatalogList.CLAY_BODIES,  # the add form asks for the status
         },
         "view": shown.value,
         "views": {each.name.lower(): each.value for each in View},  # `views.active`, ...
@@ -378,6 +417,7 @@ def _section_page(
     list_form: ListForm | None = None,
     program_form: ProgramForm | None = None,
     counts_form: CountsForm | None = None,
+    approval_form: ApprovalForm | None = None,
     focus: ItemId | None = None,
     edit: str | None = None,
     confirm_elements: bool = False,
@@ -421,6 +461,7 @@ def _section_page(
         list_form=list_form,
         program_form=program_form,
         counts_form=counts_form,
+        approval_form=approval_form,
         focus=focus,
         edit=edit,
         confirm_elements=confirm_elements,
@@ -431,6 +472,7 @@ def _section_page(
         "whole": WHOLE_RANGES,
         "speeds": [(speed.value, speed.value.capitalize()) for speed in Speed],
         "count_max": FIRING_NUMBER_MAX,
+        "approval_choices": APPROVAL_CHOICES,
     }
     return render(request, "console/settings/list.html", context, staff, status=status)
 
@@ -446,7 +488,7 @@ async def settings_page(request: Request) -> Response:
 async def section_page(request: Request) -> Response:
     """A list section or emails and pickup. The history has its own route, matched first
     (`history_page`), so `Section.HISTORY` never reaches here. `?edit=<item>` opens a
-    kiln's or firing type's row, and `?confirm=elements` that kiln's "New elements
+    kiln's, firing type's or clay body's row, and `?confirm=elements` that kiln's "New elements
     fitted…" confirm; `_list_context` keeps them only for an item listed."""
     staff = require_staff(request)
     try:
@@ -572,6 +614,15 @@ def _item_id(form: Mapping[str, str]) -> ItemId:
     return ItemId(raw)
 
 
+def _posted_approval(form: Mapping[str, str]) -> Approval | None:
+    """The status chosen. Anything but the two values is the same as nothing chosen, which
+    the domain refuses, and is never echoed."""
+    try:
+        return Approval(form.get("approval", ""))
+    except ValueError:
+        return None
+
+
 async def add_item(request: Request) -> Response:
     staff, form = await require_staff_post(request)
     which = _list(request)
@@ -580,6 +631,8 @@ async def add_item(request: Request) -> Response:
     ticked = flag is not None and form.get(flag[0]) == "1"
     needs_glaze_type = ticked and which is CatalogList.FIRING_TYPES
     needs_message = ticked and which is CatalogList.REASONS
+    approval = _posted_approval(form) if which is CatalogList.CLAY_BODIES else None
+    typed = ListForm(which, name, ticked, approval)
     section = Section(SLUGS[which])
     try:
         services(request).add_item(
@@ -587,17 +640,16 @@ async def add_item(request: Request) -> Response:
             name,
             needs_glaze_type=needs_glaze_type,
             needs_message=needs_message,
+            approval=approval,
             version=form_version(form),
             staff=staff.member,
         )
     except (InvalidSetting, DuplicateItem) as refused:
-        list_form = ListForm(which, name, ticked, refused.message)
+        error_field = refused.field if isinstance(refused, InvalidSetting) else "name"
+        list_form = replace(typed, error_field=error_field, error=refused.message)
         return _section_page(request, staff, section, list_form=list_form, status=400)
     except Conflict:  # the typed name, open, under the page's new version
-        list_form = ListForm(which, name, ticked)
-        return _section_page(
-            request, staff, section, list_form=list_form, problem=CHANGED_ELSEWHERE, status=409
-        )
+        return _section_page(request, staff, section, list_form=typed, problem=CHANGED_ELSEWHERE, status=409)
     except CommitOutcomeUnknown:
         raise PageError(503, MAYBE_SAVED) from None
     return RedirectResponse(_section_href(section, done="added"), status_code=303)
@@ -617,8 +669,8 @@ async def _change_item(request: Request, action: str) -> Response:
     change = changes[action]
     section = Section(SLUGS[which])
     # A refusal shows the view the button was in: Retire is on the active items, Bring
-    # back and Delete on the retired ones. A kiln's or firing type's Retire is in its
-    # edit row, so a refusal reopens that row.
+    # back and Delete on the retired ones. A kiln's, firing type's or clay body's Retire is
+    # in its edit row, so a refusal reopens that row.
     view = View.ACTIVE if action == "retired" else View.RETIRED
     focus = item if action == "retired" and which in EDIT_TABLES else None
     try:
@@ -649,12 +701,12 @@ async def delete_item(request: Request) -> Response:
     return await _change_item(request, "deleted")
 
 
-# --- POST /console/settings/firing-types/{item}/program, /kilns/{item}/... ------------------
+# --- POST /console/settings/firing-types/{item}/program, /kilns/{item}/..., /clay-bodies/{item}/approval
 
 
 def _view_of(studio: Studio, which: CatalogList, item: ItemId) -> dict[str, str]:
-    """The query that comes back to the view the item is listed in: a retired kiln's or
-    firing type's saved counts or program return to the retired items."""
+    """The query that comes back to the view the item is listed in: a retired kiln's,
+    firing type's or clay body's saved form returns to the retired items."""
     return {"view": View.RETIRED.value} if studio.item(which, item).retired else {}
 
 
@@ -718,6 +770,32 @@ async def set_kiln_counts(request: Request) -> Response:
         raise PageError(503, MAYBE_SAVED) from None
     query = _view_of(studio, CatalogList.KILNS, item)
     return RedirectResponse(_section_href(Section.KILNS, **query, done="counts"), status_code=303)
+
+
+async def set_clay_approval(request: Request) -> Response:
+    """The clay body's status, active or retired (#79)."""
+    staff, form = await require_staff_post(request)
+    item = _path_item(request)
+    version = form_version(form)
+    approval = _posted_approval(form)
+    try:
+        studio = services(request).set_clay_approval(item, approval, version, staff.member)
+    except UnknownItem:
+        raise PageError(404) from None
+    except InvalidSetting as refused:
+        chosen = ApprovalForm(item, approval, refused.message)
+        return _section_page(
+            request, staff, Section.CLAY_BODIES, approval_form=chosen, problem=CHECK_APPROVAL, status=400
+        )
+    except Conflict:  # the choice, open, under the page's new version, beside the status stored
+        chosen = ApprovalForm(item, approval)
+        return _section_page(
+            request, staff, Section.CLAY_BODIES, approval_form=chosen, problem=CHANGED_ELSEWHERE, status=409
+        )
+    except CommitOutcomeUnknown:
+        raise PageError(503, MAYBE_SAVED) from None
+    query = _view_of(studio, CatalogList.CLAY_BODIES, item)
+    return RedirectResponse(_section_href(Section.CLAY_BODIES, **query, done="approval"), status_code=303)
 
 
 def _confirm_elements_href(studio: Studio, item: ItemId) -> str:

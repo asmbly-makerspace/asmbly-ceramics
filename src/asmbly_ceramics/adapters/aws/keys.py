@@ -34,7 +34,8 @@ filter as a kiln's is. `test` is stored only when true. An item written before #
 with the defaults: not a test, no firing stamps, an empty record.
 
 The studio item holds each list as a list of maps. A firing type's map has a
-`default_program` map and a kiln's a `counts` map only when set. A studio stored before
+`default_program` map, a kiln's a `counts` map and a clay body's an `approval` string
+(#79) only when set; a clay body without one reads "Not set". A studio stored before
 #42 and #17 has no `cones` or `clay_bodies` and reads with the starting lists. A studio
 stored before #30 has no `received_emails_per_day` and reads 300.
 
@@ -69,6 +70,7 @@ from asmbly_ceramics.domain.studio import (
     STARTING_CLAY_BODIES,
     STARTING_CONES,
     STARTING_RECEIVED_EMAILS_PER_DAY,
+    Approval,
     CatalogItem,
     ItemStatus,
     KilnCounts,
@@ -448,8 +450,9 @@ def _stored_reading(reading: ConeReading | None) -> object:
 
 
 def _catalog_item(item: CatalogItem) -> dict[str, object]:
-    """A list item's map. `default_program` (a firing type's) and `counts` (a kiln's) are
-    there only when set: DynamoDB's serializer would store a None inside a map as a null."""
+    """A list item's map. `default_program` (a firing type's), `counts` (a kiln's) and
+    `approval` (a clay body's) are there only when set: DynamoDB's serializer would store
+    a None inside a map as a null."""
     stored: dict[str, object] = {
         "id": item.id,
         "name": item.name,
@@ -465,6 +468,8 @@ def _catalog_item(item: CatalogItem) -> dict[str, object]:
             "all_time": item.counts.all_time,
             "as_of": iso(item.counts.as_of),
         }
+    if item.approval is not None:
+        stored["approval"] = item.approval.value
     return stored
 
 
@@ -695,7 +700,8 @@ def _catalog(items: list[dict[str, Any]]) -> tuple[CatalogItem, ...]:
 
 
 def _to_catalog_item(i: dict[str, Any]) -> CatalogItem:
-    """A list item's map; one stored before #42 has no `default_program` or `counts`."""
+    """A list item's map; one stored before #42 has no `default_program` or `counts`,
+    and one stored before #79 no `approval`."""
     refused = ValueError(f"the studio's item {i['id']} doesn't parse")
     stored_program = i.get("default_program")
     return CatalogItem(
@@ -706,7 +712,23 @@ def _to_catalog_item(i: dict[str, Any]) -> CatalogItem:
         needs_message=i["needs_message"],
         default_program=_default_program(i["id"], stored_program, refused),
         counts=_kiln_counts(i["id"], i.get("counts")),
+        approval=_approval(i["id"], i.get("approval")),
     )
+
+
+def _approval(item_id: str, stored: object) -> Approval | None:
+    """A clay body's stored status, or None when none is stored. One this code doesn't
+    know is logged as `unexpected_item` by the clay body's ID and read as None ("Not
+    set"), like a bad default program, so it costs that status, not the whole studio."""
+    if stored is None:
+        return None
+    try:
+        if not isinstance(stored, str):
+            raise ValueError("the status isn't a string")
+        return Approval(stored)
+    except ValueError:
+        log_event("unexpected_item", level=logging.ERROR, error_code="UnexpectedItem", item=item_id)
+        return None
 
 
 def _kiln_counts(item_id: str, stored: object) -> KilnCounts | None:

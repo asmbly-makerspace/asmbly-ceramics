@@ -17,6 +17,7 @@ from asmbly_ceramics.domain.notes import FiringNote, edit_note, remove_note
 from asmbly_ceramics.domain.studio import (
     STARTING_CLAY_BODIES,
     STARTING_CONES,
+    Approval,
     CatalogList,
     SettingChange,
     Studio,
@@ -379,7 +380,9 @@ def a_full_studio() -> Studio:
     studio, _ = starting_studio(a_sending_address(), NOW)
     studio, _ = set_kiln_counts(studio, ItemId("helios"), "97", "251", "kiln-tech", NOW)
     studio, _ = add_item(studio, CatalogList.CONES, "^04", "kiln-tech", NOW)
-    studio, _ = add_item(studio, CatalogList.CLAY_BODIES, "Speckled Buff", "kiln-tech", NOW)
+    studio, _ = add_item(
+        studio, CatalogList.CLAY_BODIES, "Speckled Buff", "kiln-tech", NOW, approval=Approval.NOT_APPROVED
+    )
     studio, _ = set_default_program(studio, ItemId("glaze"), {"cone": "item-04"}, "kiln-tech", NOW)
     return replace(studio, version=3)
 
@@ -420,6 +423,7 @@ def test_old_studio_item_reads_starting_lists() -> None:
     assert isinstance(old, Studio)
     assert old.cones == STARTING_CONES
     assert old.clay_bodies == STARTING_CLAY_BODIES
+    assert all(i.approval is None for i in old.clay_bodies)
     assert all(i.counts is None for i in old.kilns)
     assert all(i.default_program is None for i in old.firing_types)
 
@@ -548,3 +552,39 @@ def test_note_with_no_ruling() -> None:
     parsed = keys.from_item(item)
     assert isinstance(parsed, FiringNote)
     assert parsed.ruling is None
+
+
+def test_a_clay_body_s_status_is_stored_only_when_set() -> None:
+    item = keys.to_item(a_full_studio(), keys.studio_key(), 3)
+    clays = {i["M"]["id"]["S"]: i["M"] for i in item["clay_bodies"]["L"]}
+    assert clays["speckled-buff"]["approval"] == {"S": "not_approved"}
+    assert "approval" not in clays["cinco-blanco"]
+    assert "approval" not in item["cones"]["L"][0]["M"]
+
+
+def test_a_clay_body_stored_before_the_status_reads_as_not_set() -> None:
+    studio = a_full_studio()
+    item = keys.to_item(studio, keys.studio_key(), studio.version)
+    for listed in item["clay_bodies"]["L"]:
+        listed["M"].pop("approval", None)
+    old = keys.from_item(item)
+    assert isinstance(old, Studio)
+    assert [i.name for i in old.clay_bodies] == [i.name for i in studio.clay_bodies]
+    assert all(i.approval is None for i in old.clay_bodies)
+
+
+@pytest.mark.parametrize("approval", [{"S": "perhaps"}, {"S": ""}, {"N": "1"}, {"L": []}])
+def test_an_unknown_clay_status_reads_as_not_set_and_is_logged(
+    approval: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="asmbly_ceramics")
+    studio = a_full_studio()
+    item = keys.to_item(studio, keys.studio_key(), studio.version)
+    item["clay_bodies"]["L"][-1]["M"]["approval"] = approval
+    read = keys.from_item(item)
+    speckled = replace(studio.clay_bodies[-1], approval=None)
+    assert read == replace(studio, clay_bodies=(*studio.clay_bodies[:-1], speckled))
+    [record] = [r for r in caplog.records if getattr(r, "event", "") == "unexpected_item"]
+    assert record.levelno == logging.ERROR
+    assert getattr(record, "item", None) == "speckled-buff"
+    assert getattr(record, "error_code", None) == "UnexpectedItem"

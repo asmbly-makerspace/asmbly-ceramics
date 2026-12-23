@@ -39,6 +39,7 @@ from asmbly_ceramics.web.console.note_views import (
     RULING_CHOICES,
     NoteForm,
     card,
+    choice_label,
     form_context,
 )
 from asmbly_ceramics.web.errors import PageError
@@ -359,7 +360,10 @@ async def search_page(request: Request) -> Response:
         "problems": query.problems,
         "kilns": studio.kilns,
         "glaze_types": studio.items(CatalogList.GLAZE_TYPES),
-        "clay_bodies": studio.items(CatalogList.CLAY_BODIES),
+        "clay_bodies": [
+            {"id": item.id, "name": choice_label(CatalogList.CLAY_BODIES, item)}
+            for item in studio.items(CatalogList.CLAY_BODIES)
+        ],
         "rulings": SEARCH_RULINGS,
         "cards": [card(row, year=True) for row in view.rows],
         "from_value": "" if query.start is None else query.start.isoformat(),

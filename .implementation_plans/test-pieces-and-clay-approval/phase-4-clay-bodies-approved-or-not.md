@@ -10,7 +10,7 @@ estimated_size: L
 
 # Phase 4: Clay bodies are approved or not approved
 
-> **Status:** [ ] Pending
+> **Status:** [~] In progress
 
 ## Required reading
 
@@ -31,6 +31,16 @@ estimated_size: L
 Staff mark each clay body approved or not approved, and see the status beside its name
 when they tag a note or search notes. Nothing else about notes changes.
 
+## First, in a commit of its own: phase 3's review
+
+- `domain/load.py`'s docstring: a fired load's drop-offs never change, except a test
+  tick and note (#78, `dropoff.change_test`).
+- `docs/runbooks/operations.md`, `close-errors`: a lone `Conflict` in `close_failed` is a
+  console edit racing the close; the next run closes that drop-off.
+- `tests/use_cases/test_correct_drop_off.py`: an edit committed between `MarkFired`'s read
+  of the load's drop-offs and its commit gives `Conflict`, with nothing fired or queued.
+- `infra/app.yaml`, the `WriteRecords` comment: name #78's correction. A comment only.
+
 ## Files to create
 
 - `src/asmbly_ceramics/web/templates/console/settings/_clay_bodies_table.html`
@@ -47,7 +57,7 @@ when they tag a note or search notes. Nothing else about notes changes.
   `tests/use_cases/conftest.py`, `test_settings.py`, `tests/test_composition.py`,
   `tests/web/console/conftest.py`, `test_settings.py`, `test_notes.py`, `test_auth.py`,
   `tests/web/test_form.py`, `tests/web/test_style.py`
-- `docs/architecture.md`, `README.md`, `CLAUDE.md`
+- `docs/architecture.md`, `docs/runbooks/operations.md`, `README.md`, `CLAUDE.md`
 
 ## Implementation details
 
@@ -64,9 +74,10 @@ def approval_label(approval: Approval | None) -> str:
 
 
 def set_clay_approval(
-    studio: Studio, id: ItemId, approval: Approval, by: str, at: datetime
+    studio: Studio, id: ItemId, approval: Approval | None, by: str, at: datetime
 ) -> tuple[Studio, SettingChange | None]:
-    """A clay body's status, active or retired, used or not. No change, no line."""
+    """A clay body's status, active or retired, used or not. No change, no line.
+    `UnknownItem`, then `InvalidSetting("approval", …)` for None: nothing chosen."""
 ```
 
 - `CatalogItem.approval: Approval | None = None`, for clay bodies only. Retiring and
@@ -74,7 +85,8 @@ def set_clay_approval(
 - `add_item(…, approval: Approval | None = None)`: for `CLAY_BODIES`, `None` raises
   `InvalidSetting("approval", "Choose Approved or Not approved.")` and nothing is added;
   for any other list, an approval is a caller's bug (`ValueError`). The history line for
-  an added clay body names the status chosen.
+  an added clay body names the status chosen ("Added clay body Speckled Buff: Approved").
+  The name is checked first, so a form with both missing says so about the name.
 - The change's history line: "Clay body Cinco Blanco: Not set → Approved". There is no
   way back to "Not set".
 - `STARTING_CLAY_BODIES` carry no status, so they read "Not set" (the story's rule for
@@ -95,12 +107,15 @@ modelled on `_kilns_table.html`:
 
 - columns: name, "Status" (`approval_label`), "In use" (`.use-col`, header and cell) and
   Edit; a word in each cell, never colour alone;
-- Edit opens the row: two radios, Approved and Not approved, the current one checked and
+- Edit opens the row: "Now: <status>" (as a kiln's counts have, so a conflict that keeps
+  the choice still shows what someone else saved), two radios, Approved and Not approved, the current one checked and
   none checked when "Not set"; Save; Retire for an active item; Cancel. The Retired view
   offers Edit too, since a retired clay keeps a status staff may correct;
 - "Add clay body" gains the same two radios, neither checked. Nothing chosen: 400, the
   message beside them, the typed name kept, nothing added;
-- `EDIT_FIRST_FIELDS` gains the approval's field and `DONE` a fixed sentence.
+- `EDIT_FIRST_FIELDS` gains the approval's field and `DONE` a fixed sentence;
+- a posted status is read once, in `settings.py`: a value that isn't one of the two is
+  the same as none, and is never echoed.
 
 `POST /console/settings/clay-bodies/{item}/approval`, behind `require_staff_post`, with
 `approval` and `version`: 303 to the section on success, 400 with the row open for a
@@ -155,10 +170,10 @@ list). No decision record: the maintainer decided it in epic #1 and it reverses 
 
 ## Verification
 
-- [ ] `uv run ruff check . && uv run ruff format --check .`, `uv run mypy` and
+- [x] `uv run ruff check . && uv run ruff format --check .`, `uv run mypy` and
       `uv run pytest --cov` pass.
-- [ ] The new route checks the token, the group and the CSRF token.
-- [ ] Locally at 390px and 1280px: the table with Edit on screen, the add form's refusal,
+- [x] The new route checks the token, the group and the CSRF token.
+- [x] Locally at 390px and 1280px: the table with Edit on screen, the add form's refusal,
       the note tags with long clay names.
 - [ ] After the merge, on stage: set one clay's status, see it in the history and beside
       its name in a note's tags.
@@ -174,7 +189,10 @@ Someone chooses a status for each existing clay body after the merge.
 
 ## Hand-off
 
-- [ ] `Approval`, `approval_label`, `CatalogItem.approval`, `set_clay_approval`,
-      `SetClayApproval`.
-- [ ] A glaze log could allow the same status on glaze types: one more list in
+- [x] `Approval`, `approval_label`, `CatalogItem.approval`, `set_clay_approval`,
+      `SetClayApproval`; `choice_label` (`web/console/note_views.py`) names a clay with
+      its status; `POST /console/settings/clay-bodies/{item}/approval`.
+- [x] The phase stays in progress until the merge's deploy: the maintainer sets one
+      clay's status on stage (Verification's last item), then marks it complete.
+- [x] A glaze log could allow the same status on glaze types: one more list in
       `add_item`'s check and one more table.

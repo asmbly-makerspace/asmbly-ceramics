@@ -17,7 +17,7 @@ from asmbly_ceramics.use_cases.correct_drop_off import CorrectRequest
 from asmbly_ceramics.use_cases.reject import RejectRequest
 from tests.domain.builders import STAFF, TEST_DROP_OFF_NOTE, TEST_EMAIL
 from tests.use_cases.conftest import World
-from tests.use_cases.flows import STAFF_MEMBER, email_of, fired, loaded, send_all
+from tests.use_cases.flows import STAFF_MEMBER, email_of, fired, loaded, send_all, version
 from tests.use_cases.test_submit import a_request
 
 AC_1 = DropOffId(1)
@@ -160,3 +160,29 @@ def test_a_pending_email_still_sends_after_a_correction(world: World) -> None:
     assert send_all(world) == [EmailStatus.SENT]
     assert email_of(world, AC_1, EmailKind.RECEIVED).status is EmailStatus.SENT
     assert len(world.mailer.sent) == 1
+
+
+def test_a_correction_racing_fired_makes_fired_conflict_and_fires_nothing(world: World) -> None:
+    """The correction lands after "Fired" read the load's drop-offs and before its commit."""
+    waiting(world)
+    load_id = loaded(world, AC_1)
+    load = world.start_firing(load_id, version(world, load_id), STAFF_MEMBER)
+    read = world.records.drop_off
+
+    def then_corrected(id: DropOffId) -> DropOff | None:
+        seen = read(id)
+        world.records.drop_off = read  # type: ignore[method-assign]  # one stale read only
+        world.correct(correction(world))
+        return seen
+
+    world.records.drop_off = then_corrected  # type: ignore[method-assign]  # the fake read replaced to stage a race
+    with pytest.raises(Conflict):
+        world.mark_fired(load_id, load.version, STAFF_MEMBER)
+
+    assert world.records.load(load_id) == load
+    assert (stored(world).state, stored(world).test_note) == (DropOffState.IN_LOAD, NEW_NOTE)
+    assert world.records.email(AC_1, EmailKind.READY, "") is None
+    assert [email.kind for email in world.records.emails_for(AC_1)] == [EmailKind.RECEIVED]
+
+    world.mark_fired(load_id, load.version, STAFF_MEMBER)  # the page tries again
+    assert (stored(world).state, stored(world).test_note) == (DropOffState.FIRED, NEW_NOTE)

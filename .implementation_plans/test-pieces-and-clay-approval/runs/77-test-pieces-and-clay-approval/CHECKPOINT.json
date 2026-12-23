@@ -83,7 +83,8 @@
       ],
       "refs": [
         77
-      ]
+      ],
+      "squashed_sha": "2e263a0de37265453c8791f82c66ebb8057aae5e"
     },
     {
       "id": "phase-4-clay-bodies-approved-or-not",
@@ -95,7 +96,16 @@
         "docs"
       ],
       "depends_on": [],
-      "status": "pending"
+      "status": "done",
+      "base_sha": "2e263a0de37265453c8791f82c66ebb8057aae5e",
+      "review_rounds": 1,
+      "cold_review": "clean",
+      "closes": [
+        79
+      ],
+      "refs": [
+        78
+      ]
     }
   ],
   "gate": {
@@ -252,6 +262,33 @@
       "ts": "2026-12-23T15:47:01Z",
       "type": "phase_done",
       "phase": "3"
+    },
+    {
+      "ts": "2026-12-23T15:47:05Z",
+      "type": "squash",
+      "unit": "phase-3",
+      "sha": "2e263a0de37265453c8791f82c66ebb8057aae5e"
+    },
+    {
+      "ts": "2026-12-23T15:47:05Z",
+      "type": "phase_start",
+      "phase": "4"
+    },
+    {
+      "ts": "2026-12-23T16:05:29Z",
+      "type": "cold_review",
+      "phase": "4",
+      "verdicts": [
+        "APPROVED",
+        "CLEAR"
+      ],
+      "block": 0,
+      "warn": 0
+    },
+    {
+      "ts": "2026-12-23T16:05:29Z",
+      "type": "phase_done",
+      "phase": "4"
     }
   ]
 }

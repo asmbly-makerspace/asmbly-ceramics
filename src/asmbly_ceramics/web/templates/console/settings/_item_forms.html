@@ -8,6 +8,17 @@
   <button type="submit" class="{{ style }}">{{ label }}</button>
 </form>
 {% endmacro %}
+{# A clay body's status as two radio buttons (#79), in the add form and in its edit row;
+   none is checked until one is chosen. #}
+{% macro approval_choice(prefix, chosen, error, focus=false) %}
+<fieldset class="field{% if error %} field-invalid{% endif %}"{% if error %} aria-describedby="{{ prefix }}-error"{% endif %}>
+  <legend>Status</legend>
+  {% if error %}<p class="field-error" id="{{ prefix }}-error">{{ error }}</p>{% endif %}
+  {% for value, label in approval_choices %}
+  <label class="choice" for="{{ prefix }}-{{ value }}"><input type="radio" id="{{ prefix }}-{{ value }}" name="approval" value="{{ value }}"{% if chosen == value %} checked{% endif %}{% if focus and loop.first %} autofocus{% endif %}> <span>{{ label }}</span></label>
+  {% endfor %}
+</fieldset>
+{% endmacro %}
 {% macro retire(item) %}{{ item_post("retire", item, "Retire", "button-quiet") }}{% endmacro %}
 {% macro retired_actions(row) %}
 {{ item_post("restore", row.item, "Bring back", "button-quiet") }}
