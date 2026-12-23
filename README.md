@@ -46,7 +46,7 @@ reworked from
 purple for actions and pink for state, a load's steps and timeline, the waiting tray
 beside the load, one settings page per section, and a firing load that takes a missed
 drop-off after a confirm (#4). Test drop-offs, staff correcting them, and clay bodies
-marked approved or not (#77, #78, #79) are being built from
+marked approved or not (#77, #78, #79) are built from
 [.implementation_plans/test-pieces-and-clay-approval/](.implementation_plans/test-pieces-and-clay-approval/README.md).
 
 | Story | What changes for people |

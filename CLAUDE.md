@@ -100,8 +100,9 @@ the deploy are recorded in
 - **Settings as data.** Nothing a story calls a setting is a constant in the code: the
   studio's lists (kilns, firing types, glaze types, rejection reasons, cones, clay
   bodies), each clay body's status (approved or not, #79), the default programs, the
-  kilns' firing counts, the pickup window and hours, the sending address, and
-  the daily cap on received emails. The limit per recipient address (3 a day) is a rule in `domain/limits.py`, not a setting
+  kilns' firing counts, the pickup window and hours, the sending address, and the daily
+  cap on received emails. The limit per recipient address (3 a day) is a rule in
+  `domain/limits.py`, not a setting
   ([decision 0008](docs/decisions/0008-the-form-caps-received-emails-per-day-and-per-recipient.md)).
 
 ## Done means verified

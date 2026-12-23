@@ -47,14 +47,16 @@ when they tag a note or search notes. Nothing else about notes changes.
 
 ## Files to modify
 
-- `src/asmbly_ceramics/domain/studio.py`, `use_cases/settings.py`,
-  `adapters/aws/keys.py`, `composition.py`
-- `src/asmbly_ceramics/web/console/`: `settings.py`, `note_views.py`, `services.py`,
-  `__init__.py`
+- `src/asmbly_ceramics/domain/studio.py`, `domain/load.py` (docstring),
+  `use_cases/settings.py`, `adapters/aws/keys.py`, `composition.py`
+- `src/asmbly_ceramics/web/console/`: `settings.py`, `note_views.py`, `notes.py`,
+  `services.py`, `__init__.py`
 - `src/asmbly_ceramics/web/templates/console/`: `settings/list.html`,
-  `_note_macros.html`, `notes.html`; `web/static/app.css` if a rule is missing
+  `settings/_item_forms.html`, `notes.html`
+- `infra/app.yaml` (a comment)
 - `tests/domain/test_studio.py`, `tests/adapters/aws/test_keys.py`,
-  `tests/use_cases/conftest.py`, `test_settings.py`, `tests/test_composition.py`,
+  `tests/use_cases/conftest.py`, `test_settings.py`,
+  `test_correct_drop_off.py`, `tests/mail/test_compose.py`, `tests/test_composition.py`,
   `tests/web/console/conftest.py`, `test_settings.py`, `test_notes.py`, `test_auth.py`,
   `tests/web/test_form.py`, `tests/web/test_style.py`
 - `docs/architecture.md`, `docs/runbooks/operations.md`, `README.md`, `CLAUDE.md`

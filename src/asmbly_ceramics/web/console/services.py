@@ -1,5 +1,5 @@
-"""What the console's pages call: the use cases of #3 to #7, #17, #42 and #78, the staff
-sign-in and the session key."""
+"""What the console's pages call: the use cases of #3 to #7, #17, #42, #78 and #79, the
+staff sign-in and the session key."""
 
 from dataclasses import dataclass
 

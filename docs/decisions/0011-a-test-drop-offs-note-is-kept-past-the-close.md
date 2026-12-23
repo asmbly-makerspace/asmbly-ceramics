@@ -32,12 +32,15 @@ firing note would leave two texts to correct, and staff can still write a firing
 with what they learned.
 
 **Consequence, accepted:** the check is by shape, so it can't catch a name, and it misses
-some written forms of an email address or a phone number:
+some written forms of an email address or a phone number, for example:
 
 - a 3-3-4 phone number split by commas;
 - a 7-digit local number, with no area code;
 - an international number written in groups with no leading `+`;
 - an email address with spaces around the `@`.
+
+These are examples, not the whole list: toll-free numbers, other separators and
+spelled-out addresses pass too.
 
 Once the drop-off closes, any of these typed there is a personal detail that nothing
 deletes until staff see it and remove it, with #78's edit on the drop-off's page. The

@@ -10,7 +10,7 @@ decided and why is in
 Built, and tested without AWS: the domain model (`src/asmbly_ceramics/domain/`), the
 ports (`ports/`), in-memory fakes of them (`adapters/memory/`), the use cases
 (`use_cases/`: submit a drop-off, the waiting list, search, one drop-off, rejection,
-loads (with each load's firing record and history), firing notes and their search, the
+correcting a test tick and note, loads (with each load's firing record and history), firing notes and their search, the
 firing log, settings, the daily close, counts, emails needing attention), the email composer
 and its templates (`mail/`), the AWS adapters (`adapters/aws/`: DynamoDB records,
 counters and rate limiter, the S3 photo store, the SES mailer, Cognito staff tokens,
@@ -73,7 +73,7 @@ What the domain code settles, beyond the stories:
 | Part | Who uses it | Stories |
 | --- | --- | --- |
 | **Drop-off form**: public, no sign-in, phone-friendly, reached by the studio's QR code; shows the new ID (`AC-1`, `AC-2`, …) at once | Anyone dropping off | #2, #77 |
-| **Staff console**: the waiting list, search, loads (with each load's firing record and notes), rejections, the firing log, the notes search, settings and their history, weekly counts | Ceramics staff (the `ceramics` staff group) | #3, #4, #5, #6, #7, #17, #42, #77, #78 |
+| **Staff console**: the waiting list, search, loads (with each load's firing record and notes), rejections, the firing log, the notes search, settings and their history, weekly counts | Ceramics staff (the `ceramics` staff group) | #3, #4, #5, #6, #7, #17, #42, #77, #78, #79 |
 | **Emails**: received, ready for pickup (after firing), needs attention (rejected); each with the drop-off's photos in the email, from the sending address set in the console | The person who dropped off | #2, #4, #5, #6 |
 | **Photo storage**: 1 to 6 photos per drop-off, private in S3, seen only through the console | Ceramics staff | #2, #3 |
 | **Closing**: once the pickup window has passed, a drop-off closes and its personal details and photos are deleted | Nobody sees it run | #7 |

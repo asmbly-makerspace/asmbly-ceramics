@@ -129,7 +129,8 @@ All four phases land in one pull request. Its merge deploys stage, runs
   one refused note, a correction, and one clay body's status (each phase's Verification
   has the steps).
 - **Undo:** a revert pull request. The old code ignores the new attributes when it
-  reads.
+  reads. A closed drop-off isn't saved again, so after a revert its stored note stays in
+  the table, with no page to see or remove it until the feature is back.
 - **What old code loses when it writes.** A save replaces the whole item. Old code that
   saves a drop-off (puts it in a load, fires, rejects or closes it) drops its tick and
   note, and old code that saves any setting drops every clay body's status. That can

@@ -51,6 +51,10 @@ with made-up drop-offs only, before staff rely on prod:
 unread. A revert that predates the studio's new lists drops them on the next settings
 save; staff set any they changed again. So does one that predates the clay bodies'
 statuses (#79) with every status.
+A revert that predates test drop-offs (#77) drops a drop-off's tick and note when the old
+code saves it (puts it in a load, fires, rejects or closes it). A closed drop-off isn't
+saved again, so its note stays in the table, with no page to see or remove it until the
+feature is back.
 
 ## Roll back a change
 

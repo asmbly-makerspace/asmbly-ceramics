@@ -144,9 +144,9 @@ def build_console_services(
     clients: ConsoleClients | None = None,
     staff_tokens: StaffTokens | None = None,
 ) -> tuple[ConsoleServices, WebSettings]:
-    """The console's use cases (#3 to #7, #17, #42 and #78). Its role reads `session-key` only. The only
-    email it sends itself is the test email, to the signed-in staff member; every other
-    email goes through the outbox. It refuses to start when a `STAFF_*` variable is
+    """The console's use cases (#3 to #7, #17, #42, #78 and #79). Its role reads `session-key` only.
+    The only email it sends itself is the test email, to the signed-in staff member; every
+    other email goes through the outbox. It refuses to start when a `STAFF_*` variable is
     empty, or the session key can't be read or is shorter than 32 bytes."""
     settings = settings or Settings.from_environment()
     staff = staff or StaffSignIn.from_environment()
