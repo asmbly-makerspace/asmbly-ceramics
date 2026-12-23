@@ -485,6 +485,9 @@ def test_every_message_key_has_a_message() -> None:
         "firing_type.unknown",
         "glaze_type.unknown",
         "glaze_type.not_allowed",
+        "test_note.plain",
+        "test_note.too_long",
+        "test_note.personal",
         "photos.count",
         "form.expired",
     }

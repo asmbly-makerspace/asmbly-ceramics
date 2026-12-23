@@ -58,8 +58,10 @@ class Approval(StrEnum):
     APPROVED = "approved"
     NOT_APPROVED = "not_approved"
 
+
 def approval_label(approval: Approval | None) -> str:
-    """"Approved", "Not approved" or "Not set"."""
+    """The words staff see: "Approved", "Not approved" or "Not set"."""
+
 
 def set_clay_approval(
     studio: Studio, id: ItemId, approval: Approval, by: str, at: datetime

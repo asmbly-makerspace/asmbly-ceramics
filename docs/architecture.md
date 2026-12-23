@@ -82,14 +82,23 @@ What the domain code settles, beyond the stories:
 ### The domain, as the stories describe it
 
 - A **drop-off** has an ID, the person's name, email and phone, a number of pieces
-  (1 to 50), a firing type (bisque or glaze), a glaze type (glaze only), and 1 to 6
-  photos. It is *waiting*, then in a load, *fired*, or *rejected* (with a reason and an
-  optional message; undoable the same day), and finally *closed*, which keeps the ID,
+  (1 to 50), a firing type (bisque or glaze), a glaze type (glaze only), 1 to 6
+  photos, and whether the whole drop-off is a test. It is *waiting*, then in a load,
+  *fired*, or *rejected* (with a reason and an optional message; undoable the same day), and finally *closed*, which keeps the ID,
   dates, firing type, pieces, load and reason and deletes everything personal. A waiting
   drop-off made by mistake (or as a test) can be *deleted* by staff after they type its
   ID: like a close, but at once and with no email, its details and photos are deleted
   and it leaves every list and count, while its ID still finds it. A drop-off still
   waiting after 60 days shows as overdue.
+- A **test drop-off** (#77) can carry a note of what is being tested, up to 500
+  characters; a drop-off that isn't a test has none. The server refuses a note holding
+  something shaped like an email address or a phone number, with the check firing notes
+  use (`domain/plain_text.py`). The close keeps the tick and the note, and deleting the
+  drop-off clears the note at once
+  ([decision 0011](decisions/0011-a-test-drop-offs-note-is-kept-past-the-close.md)). The
+  received email says "Test: Yes", never the note. The tick is separate from a load's
+  test firing: neither sets nor checks the other. The domain, the storage and the email
+  have it; the form doesn't ask yet and the console doesn't show it yet.
 - A **load** is a kiln, a firing type and a date. It goes *loading → firing → fired*;
   drop-offs are added and removed while it is loading; while it is firing, a missed
   drop-off can still be added, one at a time and after a confirm, with a history line;
@@ -221,8 +230,8 @@ setting, and a limit per recipient address, with an alarm on the mailer's send v
 both are built, planned in
 [harden-outgoing-email](../.implementation_plans/harden-outgoing-email/README.md).
 [Decision 0011](decisions/0011-a-test-drop-offs-note-is-kept-past-the-close.md)
-(proposed, not built yet) keeps what a test drop-off is testing after the close, shown to
-staff only; it is planned in
+(proposed) keeps what a test drop-off is testing after the close, shown to staff only;
+the form and the console don't have it yet, planned in
 [test-pieces-and-clay-approval](../.implementation_plans/test-pieces-and-clay-approval/README.md).
 [Decision 0010](decisions/0010-the-form-starts-from-a-snapstart-snapshot.md)
 (proposed) adds to the hosting: the HTTP API invokes the form's function through a

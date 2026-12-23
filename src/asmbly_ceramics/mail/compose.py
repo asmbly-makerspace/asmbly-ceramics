@@ -99,6 +99,9 @@ class JinjaComposer:
             firing_type=_name(drop_off, studio, CatalogList.FIRING_TYPES, drop_off.firing_type),
             glaze_type=glaze,
             dropped_off=austin_time(drop_off.created_at),
+            # That it is a test, never its note (decision 0011): anyone can type any
+            # address into the form, and the note is free text.
+            is_test=drop_off.test,
         )
 
     def ready(

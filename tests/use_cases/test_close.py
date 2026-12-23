@@ -14,9 +14,10 @@ from asmbly_ceramics.ports.errors import PhotosUnavailable, RecordsUnavailable
 from asmbly_ceramics.ports.records import Conflict, Update
 from asmbly_ceramics.use_cases.close import CloseReport
 from asmbly_ceramics.use_cases.reject import RejectRequest
-from tests.domain.builders import NOW, STAFF, TEST_MESSAGE
+from tests.domain.builders import NOW, STAFF, TEST_DROP_OFF_NOTE, TEST_MESSAGE
 from tests.use_cases.conftest import World
 from tests.use_cases.flows import STAFF_MEMBER, dropped_off, email_of, fired, send_all
+from tests.use_cases.test_submit import a_request
 
 AC_1, AC_2 = DropOffId(1), DropOffId(2)
 # NOW is 12:30 on Friday 13 November in Austin. A 14-day window from then names Friday
@@ -179,6 +180,18 @@ def test_closing_deletes_name_email_phone_message_and_photos_and_keeps_the_rest(
     rejection = stored(world, AC_2).rejection
     assert rejection is not None
     assert (rejection.reason, rejection.message, rejection.by) == (ItemId("other"), None, STAFF)
+
+
+def test_a_closed_test_keeps_its_tick_and_note_and_no_details(world: World) -> None:
+    id = world.submit(a_request(world, test=True, test_note=TEST_DROP_OFF_NOTE)).view.id
+    fired(world, id)
+    send_all(world)
+    at(world, WINDOW_ENDS)
+    assert world.close().closed == (id,)
+    closed = stored(world, id)
+    assert (closed.test, closed.test_note) == (True, TEST_DROP_OFF_NOTE)
+    assert (closed.contact, closed.photos) == (None, ())
+    assert world.photos.kept_count(id) == 0
 
 
 def test_a_fired_drop_off_whose_ready_email_failed_closes_a_month_after_the_firing(world: World) -> None:

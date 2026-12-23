@@ -5,8 +5,13 @@
   "feature_branch": "claude/admiring-allen-mxvnn4",
   "worktree": null,
   "status": "in-progress",
-  "stage": "plan",
-  "selected_phases": [],
+  "stage": "phases",
+  "selected_phases": [
+    "1",
+    "2",
+    "3",
+    "4"
+  ],
   "environment": {
     "uv": "ready",
     "jq": true,
@@ -14,8 +19,66 @@
     "sam": false,
     "aws_read": false
   },
-  "plan_sha": null,
-  "phases": [],
+  "plan_sha": "b7996b221b552ba696a494800d313881cddc46a2",
+  "phases": [
+    {
+      "id": "phase-1-a-drop-off-can-be-a-test",
+      "number": "1",
+      "title": "A drop-off can be a test, with a note",
+      "domain": [
+        "app",
+        "docs"
+      ],
+      "depends_on": [],
+      "status": "done",
+      "base_sha": "b7996b221b552ba696a494800d313881cddc46a2",
+      "review_rounds": 1,
+      "cold_review": "clean",
+      "closes": [],
+      "refs": [
+        77
+      ]
+    },
+    {
+      "id": "phase-2-the-form-asks-and-the-console-shows",
+      "number": "2",
+      "title": "The form asks, and the console shows it",
+      "domain": [
+        "web",
+        "docs"
+      ],
+      "depends_on": [
+        "1"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "phase-3-staff-correct-the-test-tick-and-note",
+      "number": "3",
+      "title": "Staff correct the test tick and note",
+      "domain": [
+        "app",
+        "web",
+        "docs"
+      ],
+      "depends_on": [
+        "2"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "phase-4-clay-bodies-approved-or-not",
+      "number": "4",
+      "title": "Clay bodies are approved or not approved",
+      "domain": [
+        "app",
+        "web",
+        "docs"
+      ],
+      "depends_on": [],
+      "status": "pending"
+    }
+  ],
   "gate": {
     "base_sha": null,
     "result": null,
@@ -70,6 +133,52 @@
       "topic": "review-lead model",
       "choice": "opus",
       "reason": "the model its file names is not available to this account"
+    },
+    {
+      "ts": "2026-12-23T15:02:52Z",
+      "type": "planned"
+    },
+    {
+      "ts": "2026-12-23T15:02:52Z",
+      "type": "decision",
+      "topic": "note kept past close",
+      "choice": "decision record 0011, proposed",
+      "reason": "0007 covers staff notes only"
+    },
+    {
+      "ts": "2026-12-23T15:02:52Z",
+      "type": "decision",
+      "topic": "deploy or revert",
+      "choice": "accept that old code saving a drop-off drops its tick and note, and saving settings drops clay statuses",
+      "reason": "minutes long; staff can re-enter"
+    },
+    {
+      "ts": "2026-12-23T15:02:52Z",
+      "type": "phase_start",
+      "phase": "1"
+    },
+    {
+      "ts": "2026-12-23T15:13:49Z",
+      "type": "cold_review",
+      "phase": "1",
+      "verdicts": [
+        "APPROVED",
+        "CLEAR"
+      ],
+      "block": 0,
+      "warn": 3
+    },
+    {
+      "ts": "2026-12-23T15:13:49Z",
+      "type": "decision",
+      "topic": ".claude/agents and prep skill wording",
+      "choice": "left unchanged; listed for the maintainer",
+      "reason": "changing the reviewers own rules is the maintainers call"
+    },
+    {
+      "ts": "2026-12-23T15:13:49Z",
+      "type": "phase_done",
+      "phase": "1"
     }
   ]
 }

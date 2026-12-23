@@ -83,6 +83,7 @@ from asmbly_ceramics.domain.studio import (
 from tests.domain.builders import (
     NOW,
     STAFF,
+    TEST_DROP_OFF_NOTE,
     TEST_EMAIL,
     TEST_NAME,
     a_default_program,
@@ -477,6 +478,24 @@ def test_remove_refuses_a_waiting_drop_off_listed_in_the_load() -> None:
     with pytest.raises(NotInLoad) as caught:
         remove_from_load(a_load(1, members=[1]), a_drop_off(1))
     assert caught.value.message == "AC-1 isn't in load L-1."
+
+
+# A test drop-off (#77) and a load's "test firing" (#42) are separate
+
+
+@pytest.mark.parametrize("test_firing", [False, True])
+def test_a_test_drop_off_goes_through_any_load_and_changes_neither_tick(test_firing: bool) -> None:
+    a_test = a_drop_off(1, test=True, test_note=TEST_DROP_OFF_NOTE)
+    other = a_drop_off(2)
+    load, first = add_to_load(a_load(test=test_firing), a_test, confirmed=False)
+    assert remove_from_load(load, first)[1] == a_test  # back to waiting, as it was
+    load, second = add_to_load(load, other, confirmed=False)
+    result = fire(start_firing(load, STAFF, NOW), [first, second], STAFF, LATER)
+    assert result.load.test is test_firing
+    assert [(d.state, d.test, d.test_note) for d in result.drop_offs] == [
+        (DropOffState.FIRED, True, TEST_DROP_OFF_NOTE),
+        (DropOffState.FIRED, False, None),
+    ]
 
 
 # start_firing and fire

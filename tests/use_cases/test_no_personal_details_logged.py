@@ -3,7 +3,8 @@
 Runs the form's submit (accepted and refused), the waiting list, a search by name, one
 drop-off's view, a rejection's preview, the rejection and its undo, and an add to a
 firing load and its firing, with made-up details, and checks every captured record's
-message and every attribute on it, extras included.
+message and every attribute on it, extras included. The drop-offs are tests, so their
+notes (#77) are checked too.
 """
 
 import logging
@@ -21,6 +22,7 @@ from asmbly_ceramics.use_cases.reject import RejectRequest, UndoRequest
 from tests.domain.builders import (
     NOW,
     STAFF,
+    TEST_DROP_OFF_NOTE,
     TEST_EMAIL,
     TEST_MESSAGE,
     TEST_NAME,
@@ -40,7 +42,10 @@ def test_nothing_logged_holds_personal_details(world: World, caplog: pytest.LogC
 
     with pytest.raises(InvalidDetails):
         world.submit(a_request(world, token=a_token(2), email="not an address", phone="12"))
-    submitted = world.submit(a_request(world))
+    refused_note = "Refused wording, ask " + an_address("someone")
+    with pytest.raises(InvalidDetails):
+        world.submit(a_request(world, token=a_token(3), test=True, test_note=refused_note))
+    submitted = world.submit(a_request(world, test=True, test_note=TEST_DROP_OFF_NOTE))
     id = submitted.view.id
     assert id == DropOffId(1)
 
@@ -67,6 +72,11 @@ def test_nothing_logged_holds_personal_details(world: World, caplog: pytest.LogC
         STAFF_EMAIL,
         TOKEN,
         a_token(2),
+        a_token(3),
+        TEST_DROP_OFF_NOTE,
+        "iron wash",
+        refused_note,
+        "Refused wording",
         DEVICE,
         SOURCE_ADDRESS,
         "test pers",

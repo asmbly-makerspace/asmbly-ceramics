@@ -29,6 +29,7 @@ from asmbly_ceramics.ports.records import Item, Submission
 from tests.domain.builders import (
     NOW,
     STAFF,
+    TEST_DROP_OFF_NOTE,
     TEST_EMAIL,
     TEST_MESSAGE,
     TEST_NAME,
@@ -68,6 +69,10 @@ def every_kind() -> list[Item]:
         replace(ready, version=4),
         new_email(DropOffId(2), EmailKind.REJECTED, NOW, rejection_occasion(NOW)),
         a_submission(),
+        replace(a_submission(), test=True),
+        replace(a_drop_off(21, test=True, test_note=TEST_DROP_OFF_NOTE), version=1),
+        replace(a_drop_off(22, DropOffState.CLOSED, test=True, test_note=TEST_DROP_OFF_NOTE), version=5),
+        replace(a_drop_off(23, test=True), version=1),
         an_event(4, "Started firing"),
         replace(a_note(12, a_load(4)), version=2),
     ]
@@ -120,6 +125,37 @@ def test_a_submission_expires_by_ttl_and_holds_no_contact() -> None:
     assert item["ttl"] == {"N": str(int((NOW + timedelta(days=1)).timestamp()))}
     assert item["PK"] == {"S": "SUBMISSION#made-up-token-hash"}
     assert not {"contact_name", "contact_email", "contact_phone"} & set(item)
+
+
+def test_a_test_drop_off_stores_its_tick_and_note_and_another_stores_neither() -> None:
+    a_test = a_drop_off(12, test=True, test_note=TEST_DROP_OFF_NOTE)
+    item = keys.to_item(a_test, keys.item_key(a_test), 1)
+    assert (item["test"], item["test_note"]) == ({"BOOL": True}, {"S": TEST_DROP_OFF_NOTE})
+    assert not [n for n in ("PK", "SK", "GSI1PK", "GSI1SK") if TEST_DROP_OFF_NOTE in item[n]["S"]]
+    without_note = a_drop_off(12, test=True)
+    item = keys.to_item(without_note, keys.item_key(without_note), 1)
+    assert item["test"] == {"BOOL": True}
+    assert "test_note" not in item
+    other = a_drop_off(12)
+    # As an item stored before #77 is, which `test_keys_round_trip_every_item_kind` reads back.
+    assert not {"test", "test_note"} & set(keys.to_item(other, keys.item_key(other), 1))
+
+
+@pytest.mark.parametrize("stored", [None, {"BOOL": False}, {"S": "true"}, {"N": "1"}])
+def test_a_note_without_the_tick_is_ignored(stored: Any) -> None:
+    drop_off = a_drop_off(12)
+    item = keys.to_item(drop_off, keys.item_key(drop_off), 1) | {"test_note": {"S": "Stray."}}
+    if stored is not None:
+        item["test"] = stored
+    assert keys.from_item(item) == replace(drop_off, version=1)
+
+
+def test_a_submission_holds_the_tick_never_a_note() -> None:
+    submission = replace(a_submission(), test=True)
+    item = keys.to_item(submission, keys.item_key(submission), None)
+    assert item["test"] == {"BOOL": True}
+    assert "test_note" not in item
+    assert "test" not in keys.to_item(a_submission(), keys.item_key(a_submission()), None)
 
 
 def test_times_sort_as_strings_with_fixed_microseconds() -> None:

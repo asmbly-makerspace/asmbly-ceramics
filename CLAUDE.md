@@ -45,7 +45,7 @@ without signing in, which gives each drop-off an ID (`AC-1`, `AC-2`, …) on scr
 **staff console** where ceramics staff build kiln loads, fire them, keep each load's
 firing record and notes, reject drop-offs and manage the studio's settings. People get an email with their drop-off's photos when
 it is received, fired, or rejected. It replaces the studio's ClickUp drop-off form.
-About 80 drop-offs and 6 firings a week. Epic #1 has the stories (#2 to #9, #17 and #42) and what was
+About 80 drop-offs and 6 firings a week. Epic #1 has the stories (#2 to #9, #17, #42 and #77 to #79) and what was
 decided; [decision 0001](docs/decisions/0001-the-ceramics-studio-has-its-own-repository.md)
 has the reasons.
 
@@ -167,12 +167,14 @@ detail, account ID or photo is committed. If you couldn't run a check, say which
 
 - Log, print, return in an error, or put in an issue, a commit, a pull request, a test
   fixture or a run summary: a person's name, email address or phone number, a
-  rejection message's text, a firing note's text, a photo or its contents, a token, or
-  a request body that holds any of them. Log drop-offs by ID (`AC-12`), loads by their ID, and staff by
-  username. AWS's error text can quote what was sent: log its error code, not its
-  message.
+  rejection message's text, a firing note's text, a test drop-off's note, a photo or its
+  contents, a token, or a request body that holds any of them. Log drop-offs by ID
+  (`AC-12`), loads by their ID, and staff by username. AWS's error text can quote what
+  was sent: log its error code, not its message.
 - Keep personal details longer than the stories say: #7 deletes the name, email, phone,
-  rejection message and photos once a drop-off closes.
+  rejection message and photos once a drop-off closes. A test drop-off's note
+  (#77) is kept ([decision 0011](docs/decisions/0011-a-test-drop-offs-note-is-kept-past-the-close.md)),
+  so it is refused when it holds something shaped like an email address or a phone number.
 - Commit secrets, `.env` files, an AWS account ID, a real person's details, or a photo
   ([This repository is public](#this-repository-is-public)).
 - Touch another project's resources in Asmbly's AWS account: AsmblyMCPs' stacks
@@ -203,7 +205,7 @@ detail, account ID or photo is committed. If you couldn't run a check, say which
 ## Tracking
 
 Work is tracked in GitHub Issues on this repository; there is no other tracker. Epic #1
-lists the stories (#2 to #9, #17 and #42) and the work they need in asmbly-staff-login, AsmblyMCPs
+lists the stories (#2 to #9, #17, #42 and #77 to #79) and the work they need in asmbly-staff-login, AsmblyMCPs
 and the facilities repository, which is tracked there. A commit or pull request that
 finishes an issue says `Closes #2`; earlier partial work says `Refs #2`. If you find
 follow-up work you won't do now, open an issue for it. Issues are public: describe a

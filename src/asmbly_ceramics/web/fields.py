@@ -20,6 +20,7 @@ from asmbly_ceramics.domain.limits import (
     PHOTOS_MIN,
     PIECES_MAX,
     PIECES_MIN,
+    TEST_NOTE_MAX,
 )
 from asmbly_ceramics.domain.photos import PHOTO_COUNT_KEY, PhotoRefusal
 from asmbly_ceramics.use_cases.submit import SubmitRequest
@@ -42,6 +43,12 @@ MESSAGES: Mapping[str, str] = MappingProxyType(
         "glaze_type.required": "Choose the glaze you used.",
         "glaze_type.unknown": "Choose the glaze you used.",
         "glaze_type.not_allowed": "This firing type doesn't take a glaze. Clear the glaze choice.",
+        "test_note.plain": "Write this as plain text.",
+        "test_note.too_long": f"Use {TEST_NOTE_MAX} characters or fewer.",
+        "test_note.personal": (
+            "Leave out email addresses and phone numbers: staff keep this note. "
+            "If you typed temperatures, add units, like 200 F."
+        ),
         PHOTO_COUNT_KEY: f"Add {PHOTOS_MIN} to {PHOTOS_MAX} photos.",
         FORM_EXPIRED_KEY: (
             "Something went wrong. Please submit again. If this keeps happening, allow cookies for this site."

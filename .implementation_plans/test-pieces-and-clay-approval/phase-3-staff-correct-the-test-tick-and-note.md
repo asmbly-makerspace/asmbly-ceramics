@@ -58,6 +58,7 @@ shows who changed it last.
 def can_change_test(drop_off: DropOff) -> bool:
     """Every state but deleted (#78), a fired load's drop-offs and closed ones included."""
 
+
 def change_test(drop_off: DropOff, *, test: bool, note: str, by: str, at: datetime) -> DropOff:
     """The tick and the note replaced, stamped with who and when. Nothing else changes.
     The replaced note is kept nowhere. The same drop-off back when neither changes."""

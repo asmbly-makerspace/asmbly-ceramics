@@ -58,7 +58,7 @@ class Submission:
     """One per form submission token, so a refresh makes no second drop-off.
 
     Holds the ID page's summary, so the public form never reads a drop-off item: no
-    name, email, phone, message or photo, ever.
+    name, email, phone, message, test note or photo, ever.
     """
 
     token_hash: str = field(repr=False)  # a keyed hash of the form's token: a lookup handle
@@ -68,6 +68,7 @@ class Submission:
     glaze_type: str | None
     created_at: datetime
     expires_at: datetime  # SUBMISSION_LIFETIME after created_at; the adapter sets TTL from it
+    test: bool = False  # the drop-off is a test (#77); its note stays with the drop-off
 
 
 Item = DropOff | Load | Email | Studio | SettingChange | Submission | LoadEvent | FiringNote

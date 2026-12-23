@@ -99,3 +99,13 @@ def test_a_deleted_drop_off_doesnt_count() -> None:
 def test_an_undone_rejection_doesnt_count() -> None:
     undone = a_drop_off(1, at=austin(MONDAY, 9))  # waiting again: no rejection
     assert count_week(WEEK, [], [], [undone]).rejections == {}
+
+
+def test_a_test_drop_off_counts_as_any_other() -> None:
+    inside = austin(MONDAY, 9)
+    a_test = a_drop_off(1, DropOffState.REJECTED, at=inside, test=True)
+    other = a_drop_off(2, DropOffState.REJECTED, at=inside)
+    counts = count_week(WEEK, [a_test, other], [], [a_test, other])
+    assert dict(counts.drop_offs) == {ItemId("bisque"): 2}
+    assert dict(counts.pieces) == {ItemId("bisque"): 2 * a_test.pieces}
+    assert dict(counts.rejections) == {ItemId("other"): 2}

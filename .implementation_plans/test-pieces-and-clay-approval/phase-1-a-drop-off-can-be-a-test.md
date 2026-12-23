@@ -10,7 +10,7 @@ estimated_size: L
 
 # Phase 1: A drop-off can be a test, with a note
 
-> **Status:** [ ] Pending
+> **Status:** [~] In progress
 
 ## Required reading
 
@@ -60,9 +60,10 @@ with its comments:
 ```python
 class TextRefusal(StrEnum):
     EMPTY = "empty"
-    PLAIN = "plain"        # a control character other than newline or tab
+    PLAIN = "plain"  # a control character other than newline or tab
     TOO_LONG = "too_long"
     PERSONAL = "personal"  # shaped like an email address or a phone number
+
 
 def check_plain_text(text: str, limit: int) -> tuple[str, TextRefusal | None]:
     """The cleaned text, and why it is refused, if it is. Never quotes the text."""
@@ -177,8 +178,16 @@ None in this phase.
 
 ## Hand-off
 
-- [ ] `DropOff.test`, `DropOff.test_note`, `DropOffDetails.create(test=, test_note=)`,
+- [x] `DropOff.test`, `DropOff.test_note`, `DropOffDetails.create(test=, test_note=)`,
       `checked_test_note`, `limits.TEST_NOTE_MAX`.
-- [ ] `SubmitRequest.test`, `SubmitRequest.test_note`, `ReceivedView.test`.
-- [ ] The keys `test_note.plain`, `test_note.too_long`, `test_note.personal` and their
+- [x] `SubmitRequest.test`, `SubmitRequest.test_note`, `ReceivedView.test`.
+- [x] The keys `test_note.plain`, `test_note.too_long`, `test_note.personal` and their
       messages in `web/fields.py`.
+- [x] `domain/plain_text.py`: `check_plain_text(text, limit)`, `TextRefusal`.
+- [x] In tests: `a_drop_off(test=, test_note=)`, `details(test=, test_note=)` and
+      `TEST_DROP_OFF_NOTE` in `tests/domain/builders.py`; `a_request(test=, test_note=)` in
+      `tests/use_cases/test_submit.py`.
+- `web/fields.py` doesn't read the two new form fields yet, so every drop-off from the
+  form is still "not a test" until phase 2.
+- The phase stays in progress until the pull request is merged and the maintainer has
+  seen the Rollout's stage check.
