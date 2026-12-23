@@ -5,7 +5,7 @@
   "feature_branch": "claude/admiring-allen-mxvnn4",
   "worktree": null,
   "status": "in-progress",
-  "stage": "phases",
+  "stage": "pr",
   "selected_phases": [
     "1",
     "2",
@@ -105,34 +105,46 @@
       ],
       "refs": [
         78
-      ]
+      ],
+      "squashed_sha": "c92acc1160614b985a281921ed5bffd72b18b2ea"
     }
   ],
   "gate": {
-    "base_sha": null,
-    "result": null,
+    "base_sha": "c92acc1160614b985a281921ed5bffd72b18b2ea",
+    "result": "clean",
     "squashed_sha": null,
-    "test_count": null,
-    "coverage": null,
-    "steps_skipped": []
+    "test_count": 4473,
+    "coverage": "99.44%",
+    "steps_skipped": [
+      {
+        "step": "sam validate/build",
+        "reason": "sam not installed; CI runs it"
+      }
+    ]
   },
   "final_review": {
-    "base_sha": null,
-    "result": null,
+    "base_sha": "c92acc1160614b985a281921ed5bffd72b18b2ea",
+    "result": "clean",
     "squashed_sha": null
   },
   "docs": {
-    "base_sha": null,
-    "squashed_sha": null
+    "base_sha": "c92acc1",
+    "squashed_sha": "b55ef75"
   },
   "qa": {
-    "base_sha": null,
-    "squashed_sha": null,
-    "closes": [],
-    "refs": []
+    "base_sha": "b55ef75",
+    "squashed_sha": "7a3f8dd",
+    "closes": [
+      77,
+      78,
+      79
+    ],
+    "refs": [
+      1
+    ]
   },
   "pr": {
-    "number": null,
+    "number": 80,
     "result": null,
     "rounds": []
   },
@@ -289,6 +301,37 @@
       "ts": "2026-12-23T16:05:29Z",
       "type": "phase_done",
       "phase": "4"
+    },
+    {
+      "ts": "2026-12-23T16:05:33Z",
+      "type": "squash",
+      "unit": "phase-4",
+      "sha": "c92acc1160614b985a281921ed5bffd72b18b2ea"
+    },
+    {
+      "ts": "2026-12-23T16:14:57Z",
+      "type": "gate_result",
+      "result": "clean",
+      "known_failures": "3 [awk], #68"
+    },
+    {
+      "ts": "2026-12-23T16:14:57Z",
+      "type": "final_review",
+      "verdicts": [
+        "APPROVED",
+        "CLEAR"
+      ],
+      "block": 0,
+      "warn": 0
+    },
+    {
+      "ts": "2026-12-23T16:14:57Z",
+      "type": "qa_written"
+    },
+    {
+      "ts": "2026-12-23T16:14:57Z",
+      "type": "pr_opened",
+      "pr": 80
     }
   ]
 }
