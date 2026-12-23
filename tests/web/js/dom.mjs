@@ -202,6 +202,9 @@ export function makeForm(fixture, options = {}) {
   const form = make(document, document.body, "form", { id: "drop-off-form" });
   make(document, form, "input", { type: "hidden", name: "submission", value: "made-up-token" });
   make(document, form, "input", { id: "pieces", name: "pieces", type: "number", min: fixture.pieces.min, max: fixture.pieces.max, value: fixture.pieces.min });
+  make(document, form, "input", { id: "test", name: "test", type: "checkbox", checked: Boolean(options.test) });
+  const noteField = make(document, form, "div", { id: "test-note-field", className: "field" });
+  make(document, noteField, "textarea", { id: "test_note", name: "test_note", value: options.note || "" });
   const field = make(document, form, "div", { id: "photos-field", className: "field photos", attributes: fixture.field });
   const errors = make(document, field, "div", { id: "photos-error", className: "photo-errors" });
   if (options.serverError) {
@@ -225,7 +228,13 @@ export function makeForm(fixture, options = {}) {
   if (missing.length) { throw new Error(`the stub has no element for: ${missing.join(", ")}`); }
 
   let blobs = 0;
-  const window = {};
+  const windowListeners = [];
+  const window = {
+    addEventListener(type, listener) {
+      if (type !== "pageshow") { throw new Error(`unsupported window event: ${type}`); }
+      windowListeners.push(listener);
+    }
+  };
   if (options.coarse !== undefined) {
     window.matchMedia = (query) => {
       if (query !== "(pointer: coarse)") { throw new Error(`unsupported media query: ${query}`); }
@@ -253,7 +262,9 @@ export function makeForm(fixture, options = {}) {
     HTMLFormElement
   };
   const el = (id) => document.getElementById(id);
-  return { context: vm.createContext(context), el, calls, document };
+  // What a browser does when it shows a page, a restored one (the Back button) included.
+  const pageshow = () => windowListeners.forEach((listener) => listener({ type: "pageshow" }));
+  return { context: vm.createContext(context), el, calls, document, pageshow };
 }
 
 export function run(source, context) {

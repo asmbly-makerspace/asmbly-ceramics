@@ -25,7 +25,7 @@ from asmbly_ceramics.domain.limits import (
 from asmbly_ceramics.domain.photos import PHOTO_COUNT_KEY, PhotoRefusal
 from asmbly_ceramics.use_cases.submit import SubmitRequest
 
-FORM_FIELDS = ("name", "email", "phone", "pieces", "firing_type", "glaze_type")
+FORM_FIELDS = ("name", "email", "phone", "pieces", "firing_type", "glaze_type", "test", "test_note")
 MAX_MB = PHOTO_MAX_BYTES // (1024 * 1024)
 TOO_MANY_VALUES = 64  # far more than the form sends: a body of junk names is refused early
 
@@ -128,6 +128,8 @@ def submit_request(form: PostedForm, *, device: str, source_address: str) -> Sub
         submission_token=form.submission,
         device=device,
         source_address=source_address,
+        test=form.values["test"] == "1",  # "This is a test" ticked; anything else is not a test
+        test_note=form.values["test_note"],
     )
 
 

@@ -155,7 +155,7 @@ h2 { font-size: var(--font-size-h2); margin: var(--none) var(--none) var(--space
 .field label, .field legend { display: block; font-weight: var(--weight-strong); margin-bottom: var(--space-2); padding: var(--none); }
 .hint { margin: var(--none) var(--none) var(--space-2); font-size: var(--font-size-small); }
 
-input[type="text"], input[type="email"], input[type="tel"], input[type="number"], input[type="date"], input[type="datetime-local"] {
+input[type="text"], input[type="email"], input[type="tel"], input[type="number"], input[type="date"], input[type="datetime-local"], .field textarea {
   display: block;
   width: var(--full);
   min-height: var(--tap-target);
@@ -171,7 +171,7 @@ input[type="text"], input[type="email"], input[type="tel"], input[type="number"]
 input[type="file"] { display: block; width: var(--full); min-height: var(--tap-target); font: inherit; font-size: var(--font-size-body); }
 input[type="file"][hidden] { display: none; }
 
-.field-invalid input[type="text"], .field-invalid input[type="email"], .field-invalid input[type="tel"], .field-invalid input[type="number"], .field-invalid input[type="date"], .field-invalid input[type="datetime-local"] {
+.field-invalid input[type="text"], .field-invalid input[type="email"], .field-invalid input[type="tel"], .field-invalid input[type="number"], .field-invalid input[type="date"], .field-invalid input[type="datetime-local"], .field-invalid textarea {
   border: var(--border-width-accent) solid var(--error-edge);
 }
 
@@ -213,7 +213,7 @@ button, .button {
 }
 button:disabled { background: var(--accent-hover); cursor: progress; }
 .submit { width: var(--full); margin-top: var(--space-4); }
-button:focus-visible, .button:focus-visible, input:focus-visible, a:focus-visible, .error-summary:focus {
+button:focus-visible, .button:focus-visible, input:focus-visible, .field textarea:focus-visible, a:focus-visible, .error-summary:focus {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
@@ -587,6 +587,9 @@ a { color: var(--accent-strong); }
 .note-card:last-child { border-bottom: var(--none); }
 .note-tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--none) var(--none) var(--space-2); }
 .note-text { white-space: pre-line; overflow-wrap: anywhere; }
+/* A test drop-off (#77): the tag beside its ID, and what is being tested under its name. */
+.tag-test { font-family: var(--font-body); color: var(--text); background: var(--notice-bg); border: var(--border-width) solid var(--control-edge); }
+.test-note { margin: var(--space-1) var(--none) var(--none); font-size: var(--font-size-small); }
 .note-meta { color: var(--muted); font-size: var(--font-size-small); margin: var(--none); }
 .tag-not-allowed { color: var(--text); background: var(--error-bg); border: var(--border-width) solid var(--error-edge); }
 .choice-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--full), var(--record-col)), 1fr)); gap: var(--none) var(--space-4); }

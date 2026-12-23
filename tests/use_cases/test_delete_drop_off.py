@@ -1,4 +1,4 @@
-"""Deleting a drop-off made by mistake or as a test, against the fakes: what is stored,
+"""Deleting a drop-off made by mistake or only to try the form, against the fakes: what is stored,
 deleted, cancelled, sent and logged."""
 
 import logging

@@ -1,5 +1,5 @@
 """A drop-off: what the public form sends (#2), its rejection and the same-day undo (#5),
-and deleting one made by mistake or as a test.
+and deleting one made by mistake or only to try the form.
 
 Everything the form sends is hostile until `DropOffDetails.create` has checked it, on the
 server, every field at once. The person's name, email, phone and a rejection's message
@@ -63,7 +63,7 @@ class DropOffState(StrEnum):
     FIRED = "fired"
     REJECTED = "rejected"
     CLOSED = "closed"
-    DELETED = "deleted"  # made by mistake or as a test: its details and photos gone at once
+    DELETED = "deleted"  # made by mistake or to try the form: its details and photos gone at once
 
     @property
     def label(self) -> str:
@@ -314,9 +314,9 @@ def require_deletable(drop_off: DropOff) -> None:
 
 
 def delete_drop_off(drop_off: DropOff, by: str, at: datetime) -> DropOff:
-    """Delete a waiting drop-off made by mistake or as a test. Like a close (#7) its
-    name, email, phone and photo refs go, but at once and with no email. Unlike a close,
-    a test's note goes too (decision 0011) and only its tick is kept. The record stays,
+    """Delete a waiting drop-off made by mistake or only to try the form. Like a close
+    (#7) its name, email, phone and photo refs go, but at once and with no email. Unlike
+    a close, a test's note goes too (decision 0011) and only its tick is kept. The record stays,
     marked deleted with who did it and when, so a slip with its ID still finds it.
 
     `DropOffNotDeletable` unless it is waiting (`require_deletable`).

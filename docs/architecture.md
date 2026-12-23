@@ -72,8 +72,8 @@ What the domain code settles, beyond the stories:
 
 | Part | Who uses it | Stories |
 | --- | --- | --- |
-| **Drop-off form**: public, no sign-in, phone-friendly, reached by the studio's QR code; shows the new ID (`AC-1`, `AC-2`, …) at once | Anyone dropping off | #2 |
-| **Staff console**: the waiting list, search, loads (with each load's firing record and notes), rejections, the firing log, the notes search, settings and their history, weekly counts | Ceramics staff (the `ceramics` staff group) | #3, #4, #5, #6, #7, #17, #42 |
+| **Drop-off form**: public, no sign-in, phone-friendly, reached by the studio's QR code; shows the new ID (`AC-1`, `AC-2`, …) at once | Anyone dropping off | #2, #77 |
+| **Staff console**: the waiting list, search, loads (with each load's firing record and notes), rejections, the firing log, the notes search, settings and their history, weekly counts | Ceramics staff (the `ceramics` staff group) | #3, #4, #5, #6, #7, #17, #42, #77 |
 | **Emails**: received, ready for pickup (after firing), needs attention (rejected); each with the drop-off's photos in the email, from the sending address set in the console | The person who dropped off | #2, #4, #5, #6 |
 | **Photo storage**: 1 to 6 photos per drop-off, private in S3, seen only through the console | Ceramics staff | #2, #3 |
 | **Closing**: once the pickup window has passed, a drop-off closes and its personal details and photos are deleted | Nobody sees it run | #7 |
@@ -86,24 +86,27 @@ What the domain code settles, beyond the stories:
   photos, and whether the whole drop-off is a test. It is *waiting*, then in a load,
   *fired*, or *rejected* (with a reason and an optional message; undoable the same day), and finally *closed*, which keeps the ID,
   dates, firing type, pieces, load and reason and deletes everything personal. A waiting
-  drop-off made by mistake (or as a test) can be *deleted* by staff after they type its
-  ID: like a close, but at once and with no email, its details and photos are deleted
+  drop-off made by mistake (or only to try the form) can be *deleted* by staff after they
+  type its ID: like a close, but at once and with no email, its details and photos are deleted
   and it leaves every list and count, while its ID still finds it. A drop-off still
   waiting after 60 days shows as overdue.
-- A **test drop-off** (#77) can carry a note of what is being tested, up to 500
+- A **test drop-off** (#77) is one the person ticked "This is a test" for on the form; the
+  tick covers every piece in it. It can carry a note of what is being tested, up to 500
   characters; a drop-off that isn't a test has none. The server refuses a note holding
   something shaped like an email address or a phone number, with the check firing notes
   use (`domain/plain_text.py`). The close keeps the tick and the note, and deleting the
   drop-off clears the note at once
   ([decision 0011](decisions/0011-a-test-drop-offs-note-is-kept-past-the-close.md)). The
-  received email says "Test: Yes", never the note. The tick is separate from a load's
-  test firing: neither sets nor checks the other. The domain, the storage and the email
-  have it; the form doesn't ask yet and the console doesn't show it yet.
+  ID page and the received email say "Test: Yes", never the note. The console shows a
+  "Test" tag beside the drop-off's ID in the waiting list, the search results, a load's
+  waiting list and contents, and on its own page; the note is on the last two, closed
+  drop-offs included. The tick is separate from a load's test firing: neither sets nor
+  checks the other.
 - A **load** is a kiln, a firing type and a date. It goes *loading → firing → fired*;
   drop-offs are added and removed while it is loading; while it is firing, a missed
   drop-off can still be added, one at a time and after a confirm, with a history line;
-  a fired load and its drop-offs can't change. A load started by mistake (or for a
-  test) can be deleted while it is loading or firing, after staff type its ID to
+  a fired load and its drop-offs can't change. A load started by mistake (or only to
+  try the console) can be deleted while it is loading or firing, after staff type its ID to
   confirm: its drop-offs go back to waiting, and the load is kept, marked *deleted*
   with who did it and when, but shown nowhere again (a soft delete, so the functions
   need no `DeleteItem` right). Every fired drop-off belongs to exactly one load. With

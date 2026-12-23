@@ -37,7 +37,8 @@
       "closes": [],
       "refs": [
         77
-      ]
+      ],
+      "squashed_sha": "4fe21ff69e0ce8132b6eddeb9c4c9a8f17694bf8"
     },
     {
       "id": "phase-2-the-form-asks-and-the-console-shows",
@@ -50,7 +51,15 @@
       "depends_on": [
         "1"
       ],
-      "status": "pending"
+      "status": "done",
+      "base_sha": "4fe21ff69e0ce8132b6eddeb9c4c9a8f17694bf8",
+      "review_rounds": 3,
+      "cold_review": "clean",
+      "closes": [
+        77
+      ],
+      "refs": [],
+      "notes": "small review notes fixed in phase 3; existing bug: after Back, glaze choices stay hidden"
     },
     {
       "id": "phase-3-staff-correct-the-test-tick-and-note",
@@ -179,6 +188,33 @@
       "ts": "2026-12-23T15:13:49Z",
       "type": "phase_done",
       "phase": "1"
+    },
+    {
+      "ts": "2026-12-23T15:13:52Z",
+      "type": "squash",
+      "unit": "phase-1",
+      "sha": "4fe21ff69e0ce8132b6eddeb9c4c9a8f17694bf8"
+    },
+    {
+      "ts": "2026-12-23T15:13:52Z",
+      "type": "phase_start",
+      "phase": "2"
+    },
+    {
+      "ts": "2026-12-23T15:28:54Z",
+      "type": "cold_review",
+      "phase": "2",
+      "verdicts": [
+        "APPROVED",
+        "CLEAR"
+      ],
+      "block": 0,
+      "warn": 1
+    },
+    {
+      "ts": "2026-12-23T15:28:54Z",
+      "type": "phase_done",
+      "phase": "2"
     }
   ]
 }

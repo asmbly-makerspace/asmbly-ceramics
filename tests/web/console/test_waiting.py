@@ -8,7 +8,8 @@ import pytest
 
 from asmbly_ceramics.domain.ids import DropOffId
 from asmbly_ceramics.domain.limits import OVERDUE_AFTER
-from tests.web.console.conftest import Console
+from tests.domain.builders import TEST_DROP_OFF_NOTE
+from tests.web.console.conftest import TEST_TAG, Console
 
 MARKUP = "<script>alert(1)</script>"
 
@@ -221,3 +222,16 @@ def test_an_empty_search_shows_the_plain_list(signed_in: Console) -> None:
 def test_a_filter_with_nothing_says_so(signed_in: Console) -> None:
     signed_in.drop_off(1)
     assert "No waiting drop-offs of this firing type." in signed_in.get("/console?firing=glaze").text
+
+
+@pytest.mark.parametrize("page", ["waiting", "search"])
+def test_a_test_drop_off_is_tagged_beside_its_id(signed_in: Console, page: str) -> None:
+    signed_in.drop_off(1, name="Wren Okafor", test=True, test_note=TEST_DROP_OFF_NOTE)
+    signed_in.drop_off(2, name="Wren Okafor")
+    html = (
+        signed_in.get("/console") if page == "waiting" else signed_in.post("/console/search", {"q": "wren"})
+    ).text
+    assert f'href="/console/drop-offs/AC-1">AC-1</a> {TEST_TAG}</td>' in html
+    assert ids_in(html) == ["AC-2"]  # its cell holds the link and nothing else
+    assert html.count(TEST_TAG) == 1
+    assert TEST_DROP_OFF_NOTE not in html  # the note is on the drop-off's page and in its load

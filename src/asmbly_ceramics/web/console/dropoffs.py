@@ -1,5 +1,5 @@
 """One drop-off's page, its photos, the rejection preview, reject, undo, retrying an
-email (#3, #4, #5), and deleting one made by mistake or as a test.
+email (#3, #4, #5), and deleting one made by mistake or only to try the form.
 
 The use cases decide every rule (who can be rejected, the message, the same-day undo,
 which email can be retried) and log what they did; a page turns their result or refusal

@@ -89,7 +89,7 @@ def test_closed_drop_offs_still_count() -> None:
 
 
 def test_a_deleted_drop_off_doesnt_count() -> None:
-    deleted = a_drop_off(1, DropOffState.DELETED, at=austin(MONDAY, 9))  # made by mistake or as a test
+    deleted = a_drop_off(1, DropOffState.DELETED, at=austin(MONDAY, 9))  # made by mistake
     kept = a_drop_off(2, at=austin(MONDAY, 10))
     counts = count_week(WEEK, [deleted, kept], [], [])
     assert dict(counts.drop_offs) == {ItemId("bisque"): 1}

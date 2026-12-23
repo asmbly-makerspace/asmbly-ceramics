@@ -1,5 +1,5 @@
-"""Deleting a waiting drop-off made by mistake or as a test: its personal details and
-photos go at once, and no email is sent.
+"""Deleting a waiting drop-off made by mistake or only to try the form: its personal
+details and photos go at once, with a test's note, and no email is sent.
 
 Photos are deleted before the record is committed, as the daily close does (#7): a
 failure between the two leaves a waiting drop-off without photos, which staff delete

@@ -2,6 +2,7 @@
    load; folded to one line once firing or fired, unless opened (`?waiting=open`). Once
    firing (`late`), each row adds after a confirm ("Add to L-21…"); once fired, it is view
    only. `tray_count` is the tray's own count, never the Waiting tab's `waiting_count`. #}
+{% from "console/_test_tag.html" import test_tag %}
 {% set base = "/console/loads/" ~ load.id %}
 {% if tray_open %}
 {% set tray_keep = "" if loading else "waiting=open" %}
@@ -45,7 +46,7 @@
       <tr role="row">
         {% if loading %}<td role="cell" class="tray-select"><label class="choice"><input type="checkbox" name="drop_off" value="{{ d.id }}" form="add-many"{% if d.id in ticked %} checked{% endif %}> <span class="visually-hidden">Select {{ d.id }}</span></label></td>{% endif %}
         <td role="cell" class="tray-photo">{% if d.photos and d.contact %}<img class="thumb" src="/console/drop-offs/{{ d.id }}/photos/1/thumb" alt="Photo of {{ d.id }}" width="48" height="48" loading="lazy">{% endif %}</td>
-        <td role="cell" class="mono tray-id">{{ d.id }}</td>
+        <td role="cell" class="mono tray-id">{{ d.id }}{{ test_tag(d) }}</td>
         <td role="cell" class="tray-name">{{ d.contact.name if d.contact else "Closed" }}</td>
         <td role="cell" class="tray-pieces">{{ d.pieces }} piece{{ "s" if d.pieces != 1 }}</td>
         <td role="cell" class="tray-firing"><span class="tag">{{ row.firing_type }}</span></td>

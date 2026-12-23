@@ -57,6 +57,22 @@
   });
   showGlaze();
 
+  // What is being tested: shown, and posted, only while "This is a test" is ticked. The
+  // text stays in the box, so ticking again brings it back. The Back button may restore
+  // the tick and the text after this script ran, and Chrome doesn't restore a disabled
+  // box's text: so the box is only hidden here, and pageshow, which follows every load,
+  // is what disables it.
+  var test = document.getElementById("test");
+  var testNote = document.getElementById("test_note");
+  var testNoteField = document.getElementById("test-note-field");
+  function showTest() {
+    testNoteField.hidden = !test.checked;
+    testNote.disabled = !test.checked;
+  }
+  test.addEventListener("change", showTest);
+  window.addEventListener("pageshow", showTest);
+  testNoteField.hidden = !test.checked;
+
   // The pieces stepper.
   form.querySelectorAll(".step").forEach(function (button) {
     button.addEventListener("click", function () {

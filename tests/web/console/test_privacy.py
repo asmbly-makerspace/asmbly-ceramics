@@ -201,6 +201,43 @@ def test_a_note_s_text_is_never_in_an_address_or_a_log_line(
     assert {"note_written", "note_edited", "note_removed"} <= set(events)
 
 
+def test_a_test_drop_off_s_note_shows_only_in_the_console(
+    console: Console, site: Site, caplog: pytest.LogCaptureFixture
+) -> None:
+    """#77: what a person typed as being tested is on no public page, in no address and in
+    no log line; signed-out visitors and staff outside `ceramics` never see it."""
+    caplog.set_level(logging.DEBUG)
+    sent = site.submit(site.details(test="1", test_note=NOTE_TEXT))
+    public = [
+        sent,
+        site.client.get("/drop-off/received"),
+        site.client.get("/"),
+        console.get("/console/drop-offs/AC-1"),  # signed out
+    ]
+    console.sign_in(groups=("front-desk",), username=OUTSIDER)
+    public.append(console.get("/console/drop-offs/AC-1"))
+    console.sign_in()
+    shown = [console.get("/console/drop-offs/AC-1")]
+    console.post("/console/loads", {"kiln": "athena", "firing_type": "bisque", "date": "2026-11-13"})
+    answers = [
+        console.post("/console/loads/L-1/add", {"drop_off": "AC-1"}),
+        console.post("/console/loads/L-1/remove", {"drop_off": "AC-1"}),
+        console.post("/console/loads/L-1/add", {"drop_off": "AC-1"}),
+    ]
+    shown.append(console.get("/console/loads/L-1"))
+
+    assert [a.status_code for a in (sent, *answers)] == [303] * 4
+    for page in public:
+        assert "Glimmerwick" not in page.text, page.url
+    for page in (*public, *answers):
+        assert "Glimmerwick" not in page.headers.get("location", ""), page.url
+    for page in shown:
+        assert NOTE_TEXT in page.text, page.url
+        assert page.headers["cache-control"] == "no-store"
+    for record in caplog.records:
+        assert not holds(record, "Glimmerwick"), record.getMessage()
+
+
 def test_notes_and_rulings_are_never_on_the_public_form_or_in_emails(console: Console, site: Site) -> None:
     """#17: the received and ready emails, and the public form, hold nothing of a note."""
     from asmbly_ceramics.domain.notes import Ruling

@@ -1,7 +1,9 @@
 """The form page (#2): what it offers, the device cookie, a token per load."""
 
+import html
 import re
 
+from asmbly_ceramics.domain.limits import TEST_NOTE_MAX
 from asmbly_ceramics.domain.studio import CatalogList
 from asmbly_ceramics.web.security import DEVICE_COOKIE, DEVICE_COOKIE_MAX_AGE
 from tests.domain.builders import STAFF
@@ -94,6 +96,30 @@ def test_the_fields_have_labels_and_phone_keyboards(site: Site) -> None:
     assert 'inputmode="numeric" min="1" max="50"' in page
     assert 'autocomplete="name" maxlength="100"' in page
     assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in page
+
+
+def test_the_form_asks_whether_it_is_a_test(site: Site) -> None:
+    page = html.unescape(site.client.get("/").text)
+    [box] = re.findall(r'<input type="checkbox"[^>]*>', page)
+    assert 'id="test" name="test" value="1"' in box
+    assert "checked" not in box
+    assert 'aria-describedby="test-hint"' in box
+    assert "<span>This is a test</span></label>" in page
+    assert (
+        '<p class="hint" id="test-hint">Tick this if you\'re trying something out, like a new glaze or clay. '
+        "It covers every piece in this drop-off, so drop off test pieces separately.</p>"
+    ) in page
+    assert '<label for="test_note">What are you testing? (optional)</label>' in page
+    assert (
+        '<p class="hint" id="test_note-hint">'
+        "Staff keep this note, so leave out names and contact details.</p>"
+    ) in page
+    [note] = re.findall(r"<textarea[^>]*>[^<]*</textarea>", page)
+    assert 'id="test_note" name="test_note"' in note
+    assert f'maxlength="{TEST_NOTE_MAX}"' in note  # the domain's limit
+    assert 'aria-describedby="test_note-hint"' in note
+    assert note.endswith("></textarea>")  # empty: a space inside would be posted
+    assert page.index('id="glaze_type"') < page.index('id="test"') < page.index('id="photos"')
 
 
 def test_the_page_shows_the_logo_and_the_ceramics_band(site: Site) -> None:

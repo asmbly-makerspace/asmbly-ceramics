@@ -1,0 +1,3 @@
+{# "Test" beside a test drop-off's ID (#77): nothing at all, not even a space, for any other.
+   It is the person's tick, not a load's "test firing". #}
+{% macro test_tag(drop_off) %}{% if drop_off.test %} <span class="tag tag-test">Test</span>{% endif %}{% endmacro %}

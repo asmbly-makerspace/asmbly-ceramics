@@ -44,6 +44,7 @@ from asmbly_ceramics.use_cases.reject import RejectRequest
 from tests.domain.builders import (
     NOW,
     STAFF,
+    TEST_DROP_OFF_NOTE,
     TEST_EMAIL,
     TEST_NAME,
     TEST_PHONE,
@@ -53,7 +54,7 @@ from tests.domain.builders import (
     an_address,
 )
 from tests.use_cases.flows import ATHENA, HELIOS, STAFF_MEMBER, fired, loaded, send_all, version
-from tests.web.console.conftest import OUTSIDER, Console, events
+from tests.web.console.conftest import OUTSIDER, TEST_TAG, Console, events
 from tests.web.test_logging import holds
 
 L_1 = LoadId(1)
@@ -1022,6 +1023,7 @@ def test_delete_asks_first_and_names_what_goes_back_to_waiting(staff: Console) -
     assert 'name="typed_id"' in page
     assert "Delete L-1 for good" in page
     assert "Delete L-1…" not in page  # the button that asked is gone while asking
+    assert "never for a real test firing" in page
     assert load_of(staff).status is LoadStatus.LOADING
     assert state(staff, DropOffId(1)) is DropOffState.IN_LOAD
 
@@ -1226,6 +1228,81 @@ def test_change_load_marks_test(staff: Console) -> None:
     fields = edit_fields(staff, "athena", "bisque", "2026-11-13")  # the box left unticked
     assert staff.post("/console/loads/L-1/edit", fields).status_code == 303
     assert load_of(staff).test is False
+
+
+# --- test drop-offs (#77) ------------------------------------------------------------------
+
+NOTE_LINES = f"{TEST_DROP_OFF_NOTE}\nAnd <b>slip</b> on one tile."
+NOTE_SHOWN = html.escape(NOTE_LINES)
+
+
+def contents_of(page: str) -> str:
+    """The table of what is in the load, not the waiting tray or the add field."""
+    return page.split('id="load"')[1].split("</section>")[0].split('id="add"')[0]
+
+
+def test_a_test_drop_off_is_tagged_where_it_can_be_added(staff: Console) -> None:
+    staff.drop_off(1, name="Robin Example", test=True, test_note=TEST_DROP_OFF_NOTE)
+    staff.drop_off(2, name="Robin Sample")
+    start(staff)
+
+    tray = staff.get("/console/loads/L-1").text.split('id="waiting"')[1]
+    assert f'class="mono tray-id">AC-1 {TEST_TAG}</td>' in tray
+    assert 'class="mono tray-id">AC-2</td>' in tray
+
+    found = add(staff, "robin").text.split("Waiting drop-offs matching")[1].split("</table>")[0]
+    assert f'<td class="mono">AC-1 {TEST_TAG}</td>' in found
+    assert '<td class="mono">AC-2</td>' in found
+    assert TEST_DROP_OFF_NOTE not in tray + found
+
+
+def test_a_load_shows_what_is_being_tested(staff: Console) -> None:
+    """While loading, firing and fired, and after the close, which keeps both (decision 0011)."""
+    staff.drop_off(1, test=True, test_note=NOTE_LINES)
+    staff.drop_off(2, test=True)
+    staff.drop_off(3)
+    start(staff)
+    for id in ("AC-1", "AC-2", "AC-3"):
+        add(staff, id)
+
+    def check(name: str) -> None:
+        contents = contents_of(staff.get("/console/loads/L-1").text)
+        assert f">AC-1</a> {TEST_TAG}</td>" in contents
+        assert f'<td>{name}<p class="note-text test-note">{NOTE_SHOWN}</p></td>' in contents
+        assert f">AC-2</a> {TEST_TAG}</td>" in contents
+        assert ">AC-3</a></td>" in contents
+        assert contents.count(f"<td>{name}</td>") == 2  # no note, no paragraph
+        assert contents.count("test-note") == 1
+
+    check(TEST_NAME)
+    version = str(load_of(staff).version)
+    assert staff.post("/console/loads/L-1/start-firing", {"version": version}).status_code == 303
+    check(TEST_NAME)
+    version = str(load_of(staff).version)
+    fired = staff.post("/console/loads/L-1/fire", {"version": version, "confirm": "1"})
+    assert fired.status_code == 303
+    check(TEST_NAME)
+    send_all(staff.world)
+    staff.world.clock.advance(timedelta(days=40))
+    assert len(staff.world.close().closed) == 3
+    check("Closed")
+
+
+@pytest.mark.parametrize("test_firing", [True, False])
+@pytest.mark.parametrize("test_piece", [True, False])
+def test_a_test_drop_off_goes_in_any_load(staff: Console, test_firing: bool, test_piece: bool) -> None:
+    """The drop-off's tick and the load's "test firing" never set or block each other (#77)."""
+    fields = {"kiln": "athena", "firing_type": "bisque", "date": "2026-11-13"}
+    staff.post("/console/loads", fields | ({"test": "1"} if test_firing else {}))
+    id = staff.drop_off(1, test=test_piece)
+
+    assert add(staff, str(id)).headers["location"].startswith("/console/loads/L-1")
+    fire(staff)
+
+    assert load_of(staff).members == (id,)
+    assert load_of(staff).test is test_firing
+    assert drop_off_of(staff, id).test is test_piece
+    assert drop_off_of(staff, id).state is DropOffState.FIRED
 
 
 # --- the firing record (#42) ---------------------------------------------------------------

@@ -7,8 +7,8 @@ covers only notes that staff write. Planned in
 [test-pieces-and-clay-approval](../../.implementation_plans/test-pieces-and-clay-approval/README.md),
 for #77 and #78.
 
-The drop-off form will let someone say their drop-off is a test and, if they like, what
-they are testing. The form is public and has no sign-in, so that note is free text from
+The drop-off form lets someone say their drop-off is a test and, if they like, what they
+are testing. The form is public and has no sign-in, so that note is free text from
 anyone. Staff want to read it next to the firing's result months later. On 23 December
 2026 the maintainer chose to keep it for good.
 
@@ -31,9 +31,18 @@ person. Deleting it at the close would lose what the question is for. Copying it
 firing note would leave two texts to correct, and staff can still write a firing note
 with what they learned.
 
-**Consequence, accepted:** the check is by shape, so it can't catch a name. Once the
-drop-off closes, a name typed there is a personal detail that nothing deletes until staff
-see it and remove it. The table's point-in-time recovery holds replaced or deleted text
+**Consequence, accepted:** the check is by shape, so it can't catch a name, and it misses
+some written forms of an email address or a phone number:
+
+- a 3-3-4 phone number split by commas;
+- a 7-digit local number, with no area code;
+- an international number written in groups with no leading `+`;
+- an email address with spaces around the `@`.
+
+Once the drop-off closes, any of these typed there is a personal detail that nothing
+deletes until staff see it and remove it, with #78's edit on the drop-off's page. The
+check isn't made stricter here: firing notes share it, and a stricter one would refuse
+the temperatures and times these notes are about. The table's point-in-time recovery holds replaced or deleted text
 for up to 7 days, as it does a closed drop-off's details
 ([0002](0002-how-the-app-is-built-and-deployed.md)). And three numbers of 3, 3 and 4
 digits look like a phone number and are refused; the message says to add units.
@@ -57,5 +66,20 @@ can correct it.
 
 ## What has and has not been seen to work
 
-Nothing is built yet. The shape check itself has been in use for firing notes since
-November 2026. The plan's phases say what each test and stage check must show.
+Built and tested on the in-memory fakes and stubbed AWS clients, on 23 December 2026:
+
+- the form's checkbox and note, their limits and refusals, and a refused form that keeps
+  everything typed; the form was also tried in Chromium at 390 and 1280 pixels wide;
+- the note is stored with its drop-off, kept by the close and cleared by a delete;
+- the ID page and the received email say "Test: Yes" and never hold the note, and no
+  address or log line in the tests holds it;
+- the console's "Test" tag, and the note on the drop-off's page and in its load, shown
+  as escaped plain text.
+
+Not built yet: staff changing or removing a note (#78), which is phase 3 of the plan and
+lands in the same pull request.
+
+Only stage will show, after the merge: the note stored in and read from the real table,
+the real received email, and the form on a real phone.
+
+The shape check itself has been in use for firing notes since November 2026.

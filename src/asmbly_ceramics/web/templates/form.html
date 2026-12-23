@@ -48,6 +48,20 @@
   {{ radio_choices("firing_type", "Firing type", choices.firing_types, values.firing_type, messages.by_field.get("firing_type")) }}
   {{ radio_choices("glaze_type", "Glaze type", choices.glaze_types, values.glaze_type, messages.by_field.get("glaze_type"), extra_class="glaze-types", glaze=True) }}
 
+  <div class="field">
+    <label class="choice" for="test"><input type="checkbox" id="test" name="test" value="1"{% if values.test == "1" %} checked{% endif %} aria-describedby="test-hint"> <span>This is a test</span></label>
+    <p class="hint" id="test-hint">Tick this if you're trying something out, like a new glaze or clay. It covers every piece in this drop-off, so drop off test pieces separately.</p>
+  </div>
+  {# Shown only while the box is ticked (upload.js); without the script it always shows,
+     and the server drops the note of a drop-off that isn't a test. #}
+  {% set test_note_error = messages.by_field.get("test_note") %}
+  <div class="field{% if test_note_error %} field-invalid{% endif %}" id="test-note-field">
+    <label for="test_note">What are you testing? (optional)</label>
+    <p class="hint" id="test_note-hint">Staff keep this note, so leave out names and contact details.</p>
+    {% if test_note_error %}<p class="field-error" id="test_note-error">{{ test_note_error }}</p>{% endif %}
+    <textarea id="test_note" name="test_note" rows="3" maxlength="{{ limits.TEST_NOTE_MAX }}" aria-describedby="test_note-hint{% if test_note_error %} test_note-error{% endif %}"{% if test_note_error %} aria-invalid="true"{% endif %}>{{ values.test_note }}</textarea>
+  </div>
+
   <div class="field photos{% if messages.photos or messages.by_field.get('photos') %} field-invalid{% endif %}" id="photos-field"
     data-photos-min="{{ limits.PHOTOS_MIN }}" data-photos-max="{{ limits.PHOTOS_MAX }}" data-photo-max-bytes="{{ limits.PHOTO_MAX_BYTES }}"
     data-message-count="{{ photo_messages.count }}" data-message-too-large="{{ photo_messages.too_large }}"

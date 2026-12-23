@@ -153,6 +153,45 @@ test("the camera button shows only on a touch screen and opens the camera", () =
   }
 });
 
+const note = (page) => ({
+  hidden: page.el("test-note-field").hidden,
+  disabled: page.el("test_note").disabled, // a disabled control isn't posted
+  text: page.el("test_note").value,
+});
+const tick = (page, checked) => {
+  page.el("test").checked = checked;
+  page.el("test").dispatch("change");
+};
+
+test("the test note is hidden and not posted until the box is ticked", () => {
+  const page = start();
+  page.pageshow();
+  assert.deepEqual(note(page), { hidden: true, disabled: true, text: "" });
+  tick(page, true);
+  assert.deepEqual(note(page), { hidden: false, disabled: false, text: "" });
+});
+
+test("unticking hides the test note and keeps its text for a second tick", () => {
+  const page = start({ test: true, note: "a made-up slip" });
+  assert.deepEqual(note(page), { hidden: false, disabled: false, text: "a made-up slip" }, "ticked at load");
+  tick(page, false);
+  assert.deepEqual(note(page), { hidden: true, disabled: true, text: "a made-up slip" });
+  tick(page, true);
+  assert.deepEqual(note(page), { hidden: false, disabled: false, text: "a made-up slip" });
+});
+
+test("a page the Back button restores agrees with its box", () => {
+  const page = start();
+  assert.deepEqual(note(page), { hidden: true, disabled: false, text: "" }, "Chrome won't restore a disabled box");
+  page.el("test").checked = true; // restored by the browser, with no change event
+  page.el("test_note").value = "a made-up slip";
+  page.pageshow();
+  assert.deepEqual(note(page), { hidden: false, disabled: false, text: "a made-up slip" });
+  page.el("test").checked = false;
+  page.pageshow();
+  assert.deepEqual(note(page), { hidden: true, disabled: true, text: "a made-up slip" });
+});
+
 test("too few photos stop the submit before anything is sent", () => {
   const page = start();
   const event = page.el("drop-off-form").dispatch("submit");

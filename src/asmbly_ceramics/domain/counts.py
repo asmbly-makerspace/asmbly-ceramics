@@ -62,8 +62,8 @@ def count_week(
     week: Week, created: Iterable[DropOff], fired_loads: Iterable[Load], rejected: Iterable[DropOff]
 ) -> WeekCounts:
     """Counts what falls in `week`; anything outside it, a load not fired, a deleted
-    drop-off (made by mistake or as a test), or a drop-off without a rejection (an undone
-    one) is left out, whatever the caller passed."""
+    drop-off (made by mistake or only to try the form), or a drop-off without a
+    rejection (an undone one) is left out, whatever the caller passed."""
     drop_offs: Counter[ItemId] = Counter()
     pieces: Counter[ItemId] = Counter()
     for drop_off in created:

@@ -17,9 +17,16 @@ from asmbly_ceramics.ports.composer import cid
 from asmbly_ceramics.ports.errors import PhotosUnavailable
 from asmbly_ceramics.ports.records import CommitOutcomeUnknown
 from asmbly_ceramics.web.console.dropoffs import Panel
-from tests.domain.builders import STAFF, TEST_EMAIL, TEST_MESSAGE, TEST_NAME, TEST_PHONE_DIGITS
+from tests.domain.builders import (
+    STAFF,
+    TEST_DROP_OFF_NOTE,
+    TEST_EMAIL,
+    TEST_MESSAGE,
+    TEST_NAME,
+    TEST_PHONE_DIGITS,
+)
 from tests.use_cases.flows import STAFF_MEMBER, email_of, fired, loaded, pending, send_all
-from tests.web.console.conftest import Console
+from tests.web.console.conftest import TEST_TAG, Console
 
 AC_1 = DropOffId(1)
 PAGE = "/console/drop-offs/AC-1"
@@ -464,7 +471,78 @@ def test_the_reject_panel_s_repr_holds_no_message() -> None:
     assert TEST_MESSAGE not in str(panel)
 
 
-# --- deleting a drop-off made by mistake or as a test ----------------------------------------
+# --- a test drop-off (#77) -------------------------------------------------------------------
+
+
+def section_of_test(page: str) -> str:
+    return page.split('<section class="panel" id="test"')[1].split("</section>")[0]
+
+
+def test_the_page_tags_a_test_and_shows_its_note_escaped(console: Console) -> None:
+    note = f"{TEST_DROP_OFF_NOTE}\n<script>alert(1)</script> https://example.org"
+    console.drop_off(1, test=True, test_note=note)
+    console.sign_in()
+
+    page = console.get(PAGE).text
+
+    assert f'<h2 class="drop-off-title mono">AC-1 {TEST_TAG}</h2>' in page
+    section = section_of_test(page)
+    assert "<dt>Test</dt><dd>Yes</dd>" in section
+    assert f'<dt>What is being tested</dt><dd class="note-text">{html.escape(note)}</dd>' in section
+    assert "<script>alert" not in page
+    assert "<a " not in section  # no link is made from what a stranger typed
+
+
+def test_the_page_says_no_note_or_not_a_test(console: Console) -> None:
+    console.drop_off(1, test=True)
+    console.drop_off(2)
+    console.sign_in()
+
+    assert "<dt>What is being tested</dt><dd>No note</dd>" in section_of_test(console.get(PAGE).text)
+    ordinary = console.get("/console/drop-offs/AC-2").text
+    assert "<dt>Test</dt><dd>No</dd>" in section_of_test(ordinary)
+    assert "What is being tested" not in ordinary
+    assert TEST_TAG not in ordinary
+    assert '<h2 class="drop-off-title mono">AC-2</h2>' in ordinary
+
+
+def test_a_closed_test_drop_off_keeps_its_tag_and_note(console: Console) -> None:
+    console.drop_off(1, test=True, test_note=TEST_DROP_OFF_NOTE)
+    console.sign_in()
+    fired(console.world, AC_1)
+    send_all(console.world)
+    console.world.clock.advance(timedelta(days=40))
+    assert console.world.close().closed == (AC_1,)
+
+    page = console.get(PAGE).text
+
+    assert TEST_NAME not in page
+    assert TEST_TAG in page
+    assert TEST_DROP_OFF_NOTE in section_of_test(page)
+
+
+def test_a_deleted_test_drop_off_shows_no_note(console: Console) -> None:
+    console.drop_off(1, test=True, test_note=TEST_DROP_OFF_NOTE)
+    console.sign_in()
+    assert delete(console, "AC-1").status_code == 303
+
+    page = console.get(PAGE).text
+
+    assert TEST_DROP_OFF_NOTE not in page
+    assert TEST_TAG in page
+    assert "<dt>Test</dt><dd>Yes</dd>" in section_of_test(page)
+    assert "What is being tested" not in page
+
+
+def test_delete_does_not_tell_staff_to_delete_test_pieces(console: Console) -> None:
+    console.drop_off(1, test=True, test_note=TEST_DROP_OFF_NOTE)
+    console.sign_in()
+    panel = delete(console).text.split('id="confirm-delete"')[1].split("</section>")[0]
+    assert "photos are deleted now, with the note of what is being tested, and no one" in panel
+    assert "Only for a drop-off made by mistake or only to try the form, never for real test pieces." in panel
+
+
+# --- deleting a drop-off made by mistake or only to try the form ----------------------------------------
 
 
 def delete(console: Console, typed: str | None = None, *, version: str | None = None) -> httpx2.Response:
