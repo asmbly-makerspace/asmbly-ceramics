@@ -5,7 +5,7 @@
   "feature_branch": "claude/admiring-allen-mxvnn4",
   "worktree": null,
   "status": "in-progress",
-  "stage": "pr",
+  "stage": "briefing",
   "selected_phases": [
     "1",
     "2",
@@ -171,8 +171,8 @@
     {
       "ts": "2026-12-23T14:54:59Z",
       "type": "decision",
-      "topic": "review-lead model",
-      "choice": "opus",
+      "topic": "review-lead",
+      "choice": "a different model",
       "reason": "the model its file names is not available to this account"
     },
     {
